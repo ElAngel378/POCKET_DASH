@@ -61,7 +61,7 @@ static uint16_t bs_resume;              // bs_reached before the last reset
 // mirrored; CGB mirrors with the X flip attribute
 // (CGB: a tile for a VRAM bank 1 slot has its top bit set, tools/bg_stream.py BANK1_SLOTS)
 static uint16_t tile_of(uint16_t t) {
-    t &= 0x1FFFu;   // (the VRAM bank bit, STRIPE_BIT, STRIPE_C2)
+    t &= 0x0FFFu;   // (the VRAM bank bit, STRIPE_BIT, STRIPE_C2, STRIPE_FULL)
     return bs_tile_base + (bs_rev ? bs_pool + t : t);
 }
 
@@ -78,7 +78,11 @@ static uint16_t run_tile;
 #define STRIPED(t) (((t) & 0x4000u) && setting_bg_stripes)
 static void stripe_tiles(uint8_t *p, uint8_t n, uint16_t t) {
     uint8_t c2 = (t & 0x2000u) ? 1u : 0u;
-    uint16_t at = (uint16_t)((t & 0x1FFFu) << 3);         // the first tile's mask, bytes from the base
+    if (t & 0x1000u) {   // (STRIPE_FULL: on all its sky, no mask to read)
+        for (uint16_t r = (uint16_t)n << 3; r; r--, p += 2) p[c2] |= (uint8_t)(~(p[0] | p[1]) & 0x55u);
+        return;
+    }
+    uint16_t at = (uint16_t)((t & 0x0FFFu) << 3);         // the first tile's mask, bytes from the base
     uint16_t base = bs_mask_first[bs_level];    // (not a static: stack headroom)
     uint8_t m[8];
     for (; n; n--, at += 8u) {

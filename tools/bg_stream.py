@@ -421,6 +421,7 @@ class Stream:
 STRIPE_COLOUR = {0: 1, 2: 1, 5: 1, 6: 2, 7: 2}
 STRIPE_BIT = 0x40      # in the tile's high byte
 STRIPE_C2 = 0x20       # ... the stripes in colour 2
+STRIPE_FULL = 0x10     # ... on all its sky (the plain pattern: bg_stream.c reads no mask)
 
 
 def _fd_palettes():
@@ -609,7 +610,7 @@ def record_bytes(st, starts=None, start_cols=None):
     starts: a list to get where each column's records begin"""
     tiles = [t for rec in st.records for t, _ in rec]
     n = len(st.pool)
-    assert n < 0x1E00, "%s: %d tiles" % (st.name, n)   # (tile high bytes 0xFE, 0xFF are special; STRIPE_BIT, STRIPE_C2)
+    assert n < 0x0E00, "%s: %d tiles" % (st.name, n)   # (tile high bytes 0xFE, 0xFF are special; STRIPE_BIT, STRIPE_C2, STRIPE_FULL)
     out = bytearray([n & 0xFF, n >> 8, 1 if len(tiles) == len(set(tiles)) and not any(st.repoint)
                      and not any(st.pal_rec) else 0])
     # the empty quarters of the level's own metatiles show the transparent tile: records of no tile
@@ -771,6 +772,8 @@ def write(pools):
                     m &= sky_bits(st.pool[t][0] if len(st.pool[t]) == SPIN_FRAMES else st.pool[t])
                     if m:
                         st.smask[t] = m
+                        if m == ODD_COLUMNS & sky_bits(st.pool[t][0] if len(st.pool[t]) == SPIN_FRAMES else st.pool[t]):
+                            st.stripes[t] |= STRIPE_FULL
                     else:
                         del st.stripes[t]
             if cgb:
