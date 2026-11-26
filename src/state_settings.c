@@ -139,6 +139,8 @@ static const SettingItem settings_list[] = {
     { "PARALLAX",     SETTING_TYPE_TOGGLE, &setting_parallax_enabled, 0, 1, toggle_labels, on_parallax_change, NULL },
     // the background boxes' shades: OFF the old ones (more contrast), ON GDA's (brighter)
     { "BG SHADES",    SETTING_TYPE_TOGGLE, &setting_bg_shades,        0, 1, toggle_labels,  on_setting_change, NULL },
+    // Famidash-style stripes instead of a flat box of sky behind spikes and other objects (CGB)
+    { "STRIPES",      SETTING_TYPE_TOGGLE, &setting_bg_stripes,       0, 1, toggle_labels,  on_setting_change, NULL },
     { "EFFECTS",      SETTING_TYPE_TOGGLE, &setting_effects_enabled,  0, 1, toggle_labels, on_setting_change, NULL },
     { "SHOW %",       SETTING_TYPE_TOGGLE, &setting_show_percent,     0, 1, toggle_labels, on_setting_change, NULL },
     { "CUBE CAM",     SETTING_TYPE_CHOICE, &setting_cube_cam,         0, 2, cube_cam_labels, on_setting_change, NULL },

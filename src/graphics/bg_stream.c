@@ -13,6 +13,7 @@
 #include "furplayer.h"
 #include "bg_stream_tables.h"
 #include "bg_parallax.h"
+#include "settings.h"
 #include "collision.h"
 #define BKG_MT_H 16
 
@@ -60,7 +61,7 @@ static uint16_t bs_resume;              // bs_reached before the last reset
 // mirrored; CGB mirrors with the X flip attribute
 // (CGB: a tile for a VRAM bank 1 slot has its top bit set, tools/bg_stream.py BANK1_SLOTS)
 static uint16_t tile_of(uint16_t t) {
-    t &= 0x7FFFu;
+    t &= 0x1FFFu;   // (the VRAM bank bit, STRIPE_BIT, STRIPE_C2)
     return bs_tile_base + (bs_rev ? bs_pool + t : t);
 }
 
@@ -70,6 +71,15 @@ static uint16_t tile_of(uint16_t t) {
 // Display off: runs of tiles going to consecutive slots, copied in one go
 static uint8_t run_slot, run_n;
 static uint16_t run_tile;
+// STRIPES setting (CGB): a tile whose record has bit 14 (tools/bg_stream.py STRIPE_BIT) gets
+// Famidash's stripes: colour 0 on the odd pixel columns becomes the darker sky, colour 1 (bit 13,
+// STRIPE_C2: colour 2)
+#define STRIPED(t) (((t) & 0x4000u) && setting_bg_stripes)
+static void stripe_tiles(uint8_t *p, uint8_t n, uint16_t t) {
+    uint8_t c2 = (t & 0x2000u) ? 1u : 0u;
+    for (uint16_t r = (uint16_t)n << 3; r; r--, p += 2) p[c2] |= (uint8_t)(~(p[0] | p[1]) & 0x55u);
+}
+
 static void run_flush(void) {
     uint8_t s = run_slot;
     uint16_t g = tile_of(run_tile);
@@ -78,6 +88,7 @@ static void run_flush(void) {
         uint16_t k = 1024u - (g & 1023u);     // up to the end of the bank
         if (k > run_n) k = run_n;
         vram_copy_banked(BG_TILE_ADDR(s), TILE_ADDR(g), k << 4, TILE_BANK(g));
+        if (STRIPED(run_tile)) stripe_tiles(BG_TILE_ADDR(s), (uint8_t)k, run_tile);   // (display off)
         s += (uint8_t)k;
         g += k;
         run_n -= (uint8_t)k;
@@ -605,6 +616,7 @@ void bg_stream_feed(void) BANKED {
         bs_up_slot[k] = (t & 0x8000u) ? (uint8_t)(bs_q_slot[i] + 96u) : bs_q_slot[i];
         uint16_t g = tile_of(t);
         fur_copy_banked(bs_up_buf + (k << 4), TILE_ADDR(g), 16, TILE_BANK(g));
+        if (STRIPED(t)) stripe_tiles(bs_up_buf + (k << 4), 1, t);
         bs_q_head = (uint8_t)((i + 1u) & (BS_QUEUE - 1));
         bs_q_n--;
         k++;

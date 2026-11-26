@@ -231,8 +231,12 @@ def main():
     (out_dir / "bg_extra_tiles.bin").write_bytes(extra)
     # saw animation frames for the CGB VBlank handler: contiguous 16 byte tiles, 3 frames
     # (the art as drawn: bg_extra_tiles has the DMG version, see dmg_saw_outline)
+    # then the same 3 frames striped (STRIPES setting: colour 0 on odd pixel columns becomes colour 1,
+    # the darker sky; tools/bg_stream.py STRIPE_BIT)
     (out_dir / "saw_anim_tiles.bin").write_bytes(b"".join(
-        gb_bytes(t) for f in range(SAW_FRAMES) for t in cgb_saws[f]))
+        gb_bytes(t) for f in range(SAW_FRAMES) for t in cgb_saws[f]) + b"".join(
+        gb_bytes([[1 if v == 0 and x & 1 else v for x, v in enumerate(r)] for r in t])
+        for f in range(SAW_FRAMES) for t in cgb_saws[f]))
 
     # levels in game_levels order
     assets = (ROOT / "src" / "assets.c").read_text()

@@ -7,6 +7,7 @@
 #include "famidash_metatiles.h"
 #include "bg_level_info.h"
 #include "bg_parallax.h"
+#include "settings.h"
 #include "scratch.h"
 #include "furplayer.h"
 #include "bg_stream.h"
@@ -95,7 +96,9 @@ void saw_anim_request(void) BANKED {
         if (bg_saw_pending) return;    // a spinning object's chunk: next frame
         bg_saw_vbk = 1;
         bg_saw_bank = BANK(saw_anim);
-        bg_saw_src = saw_anim_tiles + ((uint16_t)(saw_frame * SAW_ANIM_TILES + saw_pos) << 4);
+        // (STRIPES: the striped copy of the frames, after the plain ones)
+        bg_saw_src = saw_anim_tiles + ((uint16_t)((setting_bg_stripes ? SAW_ANIM_FRAMES * SAW_ANIM_TILES : 0)
+                                                  + saw_frame * SAW_ANIM_TILES + saw_pos) << 4);
         bg_saw_dst = (uint16_t)0x1000 + ((uint16_t)(SAW_VRAM_BASE + saw_pos) << 4);
         bg_saw_blocks = SAW_CHUNK_TILES;
         bg_saw_pending = 1;

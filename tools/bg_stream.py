@@ -100,6 +100,7 @@ class Stream:
     def __init__(self, art, name, grid, cgb, slots, novel=None, spin_max=SPIN_MAX, bank1=BANK1_SLOTS):
         """novel: the level's own metatiles (tools/compose.py): id -> {"cgb": 4 quarters, "dmg": ...}"""
         self.name, self.cgb = name, cgb
+        self.stripes = {}       # pool tile -> its STRIPE_BIT | STRIPE_C2 bits (write)
         self.b1slots = list(bank1)
         self.own = sorted(novel or {})
         big_saw = any(m in BG.BIG_SAW_PARTS and m not in (novel or {}) for col in grid for m in col)
@@ -405,6 +406,61 @@ class Stream:
                                              % (self.name, k, c, v, q))
 
 
+# STRIPES setting (CGB): bg_stream.c gives the see-through colour 0 of a tile vertical stripes of
+# the darker sky (3/4 of the sky) on every odd pixel column as it uploads it, like Famidash's
+# object tiles: the box behind an object reads as a mix of the sky and its darker shade (the
+# parallax' look) instead of a flat block of sky. A record's tile has STRIPE_BIT set for a tile
+# every use of which shows it in palettes with the darker sky as the same colour (STRIPE_COLOUR,
+# famidash_bg.c: colour 1 of 0 objects, 2 BG spikes, 5 fake spikes; colour 2 of 7, the faded looks
+# and the player colour 2 decorations; STRIPE_C2 set), never X flipped (the stripes would land on
+# even columns there), and not spinning (its other frames come straight from ROM).
+STRIPE_COLOUR = {0: 1, 2: 1, 5: 1, 7: 2}
+STRIPE_BIT = 0x40      # in the tile's high byte
+STRIPE_C2 = 0x20       # ... the stripes in colour 2
+
+
+def _fd_palettes():
+    import re
+    src = (ROOT / "include" / "famidash_metatiles.c").read_text()
+    a = src.index("famidash_metatile_palettes[FAMIDASH_NUM_METATILES] =")
+    return list(map(int, re.findall(r'\d+', src[src.index("{", a):src.index("};", a)])))
+
+
+# (tools/compose.py QUARTER_PAIRS: a palette byte 0x81 | quarter bits << 1 | pair << 5)
+QUARTER_PAIRS = ((0, 2), (0, 7), (2, 7), (0, 6))
+
+
+def stripe_tiles(st, novel, fd_pal):
+    """The pool tiles (indexes) that get stripes: their STRIPE_BIT | STRIPE_C2 bits. Each use of a
+    tile in each column: the palette its quarter shows there (an id's palette can change by column,
+    "pal_at", and a cell can have a palette per quarter)"""
+    if not st.cgb:
+        return {}
+    pal_at = {m: novel[m]["pal_at"] for m in novel if novel[m].get("pal_at")}
+
+    def pal_of(m, c):
+        if m not in novel:
+            return fd_pal[m]
+        if m in pal_at:
+            return pal_at[m][max(i for i, (first, _) in enumerate(pal_at[m]) if first <= c or not i)][1]
+        return novel[m]["pal"]
+
+    def colour_of(p, q):
+        if (p & 0x81) == 0x81:
+            return STRIPE_COLOUR.get(QUARTER_PAIRS[(p >> 5) & 3][(p >> (1 + q)) & 1])
+        return None if p & 0x60 else STRIPE_COLOUR.get(p & 7)
+    colour = {}            # pool tile -> the stripe colours of its uses (None: no stripes)
+    for c, col in enumerate(st.grid):
+        for v in set(col):
+            m = v[0] if isinstance(v, tuple) else v
+            p = pal_of(m, c)
+            for q, px in enumerate(st.mq[v]):
+                k = None if px is None else st.key(v, px)
+                if k in st.index:
+                    colour.setdefault(st.index[k], set()).add(colour_of(p, q) if len(px) != SPIN_FRAMES else None)
+    return {t: STRIPE_BIT | (STRIPE_C2 if c == {2} else 0) for t, c in colour.items() if len(c) == 1 and None not in c}
+
+
 def tile_bytes(px):
     out = bytearray()
     for y in range(8):
@@ -424,7 +480,7 @@ def record_bytes(st, starts=None, start_cols=None):
     starts: a list to get where each column's records begin"""
     tiles = [t for rec in st.records for t, _ in rec]
     n = len(st.pool)
-    assert n < 0x7E00, "%s: %d tiles" % (st.name, n)
+    assert n < 0x1E00, "%s: %d tiles" % (st.name, n)   # (tile high bytes 0xFE, 0xFF are special; STRIPE_BIT, STRIPE_C2)
     out = bytearray([n & 0xFF, n >> 8, 1 if len(tiles) == len(set(tiles)) and not any(st.repoint)
                      and not any(st.pal_rec) else 0])
     # the empty quarters of the level's own metatiles show the transparent tile: records of no tile
@@ -451,7 +507,8 @@ def record_bytes(st, starts=None, start_cols=None):
             uses = st.uses[t]
             assert len(uses) < 256, "%s: tile %d in %d metatile quarters" % (st.name, t, len(uses))
             # (a VRAM bank 1 slot: the tile's top bit, bs_apply / bg_stream_to)
-            out += bytes([s & 0xFF, t & 0xFF, (t >> 8) | (0x80 if st.pbank[t] else 0), len(uses)])
+            out += bytes([s & 0xFF, t & 0xFF, (t >> 8) | (0x80 if st.pbank[t] else 0)
+                          | st.stripes.get(t, 0), len(uses)])
             for m, q in uses:
                 out += bytes([m, q])
         for sl, g in points.items():
@@ -501,7 +558,7 @@ def snapshot_bytes(st, every=SKIP_EVERY):
                 for i in range(0, max(len(mqs), 1), 255):
                     g = mqs[i:i + 255]
                     if i == 0 and t is not None:
-                        hi = (t >> 8) | (0x80 if st.pbank[t] else 0)
+                        hi = (t >> 8) | (0x80 if st.pbank[t] else 0) | st.stripes.get(t, 0)
                         b = bytes([sl & 0xFF, t & 0xFF, hi, len(g)])
                     else:
                         if not g:
@@ -544,6 +601,7 @@ def write(pools):
     start in VRAM bank 1 (their palette table entries, build_bg_tiles.py)."""
     import re
     art = Art()
+    fd_pal = _fd_palettes()
     gfx = ROOT / "src" / "graphics"
     files = {}
     space = bytearray()    # the tile space
@@ -570,6 +628,7 @@ def write(pools):
                     if not limit:
                         raise
             st.simulate(cols)
+            st.stripes = stripe_tiles(st, novel, fd_pal)
             if cgb:
                 bank1[name] = {m: v for m, v in st.pal_start.items() if v & BANK1_PAL}
             # DMG: all the tiles, then all of them mirrored (runs of tiles copy in one go)
