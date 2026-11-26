@@ -14,6 +14,7 @@ void fade_to_black(uint8_t delay_frames) BANKED;
 void fade_from_black(uint8_t delay_frames) BANKED;
 void fade_apply_pause_box_palettes(void) BANKED;
 void fade_restore_pause_box_palettes(void) BANKED;
+void fade_dim_palettes(uint8_t bkg_mask) BANKED;   // CGB: BG palettes in the mask and all sprites at half; 0: back
 
 extern palette_color_t shadow_bkg_palettes[32];
 // 1: fade_set_* only store the palettes (a menu loading behind a black screen); fade_from_black

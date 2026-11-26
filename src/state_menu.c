@@ -16,6 +16,9 @@ extern uint8_t selected;   // main.c: the level of the level selects
 #include "icon_catalog.h"
 #include "mini_cube_frames.h"
 #include "menu_icon_cut.h"
+void help_load_tiles(uint8_t dst, uint8_t what) BANKED;   // pause_button_tiles.c
+void help_load_dmg_icons(uint8_t dst) BANKED;             // famidash_sprite_tiles.c
+extern const uint16_t gbc_sprite_palettes[32];           // gbc_palettes.c (bank 0)
 #include "music.h"
 #include "furnace_songs.h"
 #include <gb/gb.h>
@@ -42,6 +45,16 @@ extern uint8_t selected;   // main.c: the level of the level selects
 #define SEL_SETTINGS 2
 #define SEL_ICON     3
 #define SEL_WRENCH   4
+#define SEL_HELP     5   // the ? on the ground: Credits / How to play
+#define SEL_POPUP    0xFFu   // update_menu_sprites: the help box is open (no ground buttons, no cursor)
+
+#define HELP_BTN_TILE 16   // sprite tiles 16..19: the ? button (free on the title)
+
+// Back on the title from the help box's screens: the cursor on the ?. Two bytes at the end of
+// scratch_buf (past the icon's state; no new statics: the stack), read and cleared on entry.
+#define MENU_AT_HELP_0 scratch_buf[SCRATCH_SIZE - 2u]
+#define MENU_AT_HELP_1 scratch_buf[SCRATCH_SIZE - 1u]
+#define MENU_AT_HELP_SET() do { MENU_AT_HELP_0 = 0x5Cu; MENU_AT_HELP_1 = 0xA7u; } while (0)
 
 #define MENU_BTN_PAL 5   // CGB: music and settings share a big button rim palette (lime, black, yellow)
 
@@ -95,7 +108,7 @@ typedef struct {
     uint8_t q_valid, q_copied, q_id, q_flip, q_cut, q_y;
     int16_t q_x;
 } mc_state_t;
-typedef char mc_state_fits[(sizeof(mc_state_t) <= SCRATCH_SIZE - 64u) ? 1 : -1];
+typedef char mc_state_fits[(sizeof(mc_state_t) <= SCRATCH_SIZE - 64u - 2u) ? 1 : -1];   // (2: MENU_AT_HELP)
 #define mc_s (*(mc_state_t *)(scratch_buf + 64u))
 #define mc_solid mc_s.solid
 #define mc_art mc_s.art
@@ -131,31 +144,28 @@ typedef char mc_state_fits[(sizeof(mc_state_t) <= SCRATCH_SIZE - 64u) ? 1 : -1];
 static uint8_t tb_cgb_place(uint8_t slot) __nonbanked;
 
 static void update_menu_sprites(uint8_t sel) {
-    // Music button (16x16) on left of ground bar (Screen X = 56..72, OAM X = 64)
-    uint8_t mx = 64;
-    uint8_t my = (sel == SEL_MUSIC) ? 138 : 140; // Screen Y = 122 (selected) / 124 (unselected)
-    // Settings cog button (16x16) on right of ground bar (Screen X = 88..104, OAM X = 96)
-    uint8_t sx = 96;
-    uint8_t sy = (sel == SEL_SETTINGS) ? 138 : 140;
+    // The ground buttons (16x16): music, settings, ? (screen x 40, 72, 104: centred), 2 px higher
+    // when selected. Hidden while the help box is open (SEL_POPUP): it covers the ground.
+    static const uint8_t gb_tile[3] = { 22, 28, HELP_BTN_TILE };
+    static const uint8_t gb_sel[3] = { SEL_MUSIC, SEL_SETTINGS, SEL_HELP };
+    uint8_t gy[3];
+    for (uint8_t b = 0; b < 3; b++)
+        gy[b] = (sel == SEL_POPUP) ? 0u : (sel == gb_sel[b]) ? 138u : 140u;   // screen y 122 / 124
+#define GB_X(b) ((uint8_t)(48u + ((b) << 5)))   // OAM x
 
     uint8_t slot;
     if (_cpu == CGB_TYPE) {
         slot = 0;
-        for (uint8_t b = 0; b < 2; b++) {
-            uint8_t x = b ? sx : mx, y = b ? sy : my, t = b ? 28 : 22;
+        for (uint8_t b = 0; b < 3; b++) {
+            uint8_t x = GB_X(b), y = gy[b], t = gb_tile[b];
             for (uint8_t i = 0; i < 4; i++, slot++) {   // top and bottom of the left, then right column
                 set_sprite_tile(slot, (uint8_t)(t + i));
-                move_sprite(slot, (uint8_t)(x + ((i & 2u) << 2)), (uint8_t)(y + ((i & 1u) << 3)));
+                move_sprite(slot, (uint8_t)(x + ((i & 2u) << 2)), y ? (uint8_t)(y + ((i & 1u) << 3)) : 0u);
                 set_sprite_prop(slot, MENU_BTN_PAL);
             }
         }
         slot = tb_cgb_place(slot);
     } else {
-        set_sprite_tile(0, 22); move_sprite(0, mx, my);      set_sprite_prop(0, 0);
-        set_sprite_tile(1, 24); move_sprite(1, mx + 8, my);  set_sprite_prop(1, 0);
-        set_sprite_tile(2, 28); move_sprite(2, sx, sy);      set_sprite_prop(2, 0);
-        set_sprite_tile(3, 30); move_sprite(3, sx + 8, sy);  set_sprite_prop(3, 0);
-
         // Play button sprites (OAM 4..11) - centered at Screen X = 64..96 (OAM X = 72)
         uint8_t bx = 72;
         uint8_t by = 68;   // Screen Y = 52 (the big buttons do not move when selected)
@@ -163,7 +173,13 @@ static void update_menu_sprites(uint8_t sel) {
             set_sprite_tile(4 + 2 * c, 4 * c);     move_sprite(4 + 2 * c, bx + 8 * c, by);      set_sprite_prop(4 + 2 * c, 0);
             set_sprite_tile(5 + 2 * c, 4 * c + 2); move_sprite(5 + 2 * c, bx + 8 * c, by + 16); set_sprite_prop(5 + 2 * c, 0);
         }
-        slot = 12;
+        // ground buttons: OAM 0..3 (music, settings), 12..13 (?)
+        for (uint8_t b = 0; b < 3; b++) {
+            uint8_t s0 = (b < 2u) ? (uint8_t)(b << 1) : 12u;
+            set_sprite_tile(s0, gb_tile[b]);              move_sprite(s0, GB_X(b), gy[b]);              set_sprite_prop(s0, 0);
+            set_sprite_tile(s0 + 1u, (uint8_t)(gb_tile[b] + 2u)); move_sprite(s0 + 1u, (uint8_t)(GB_X(b) + 8u), gy[b]); set_sprite_prop(s0 + 1u, 0);
+        }
+        slot = 14;
     }
 
     // Select arrow cursor (tile 26) on top of the selected button, pointing down. Last in OAM:
@@ -171,11 +187,13 @@ static void update_menu_sprites(uint8_t sel) {
     uint8_t prop_c = (_cpu == CGB_TYPE) ? 4 : 0;
     uint8_t cx, cy = TB_CURSOR_Y + 16;
     switch (sel) {
-        case SEL_PLAY:   cx = TB_PLAY_CURSOR_X + 8; break;
-        case SEL_ICON:   cx = TB_ICON_CURSOR_X + 8; break;
-        case SEL_WRENCH: cx = (uint8_t)(TB_WRENCH_CURSOR_X + 8); break;
-        case SEL_MUSIC:  cx = mx + 4; cy = my - 9; break;
-        default:         cx = sx + 4; cy = sy - 9; break;
+        case SEL_PLAY:     cx = TB_PLAY_CURSOR_X + 8; break;
+        case SEL_ICON:     cx = TB_ICON_CURSOR_X + 8; break;
+        case SEL_WRENCH:   cx = (uint8_t)(TB_WRENCH_CURSOR_X + 8); break;
+        case SEL_MUSIC:    cx = GB_X(0) + 4; cy = gy[0] - 9; break;
+        case SEL_SETTINGS: cx = GB_X(1) + 4; cy = gy[1] - 9; break;
+        case SEL_HELP:     cx = GB_X(2) + 4; cy = gy[2] - 9; break;
+        default:           cx = 0; cy = 0; break;   // SEL_POPUP
     }
     set_sprite_tile(slot, 26);
     set_sprite_prop(slot, prop_c);
@@ -1073,7 +1091,99 @@ static void mc_update(void) {
     mc_q_valid = 1;
 }
 
+// ---------------------------------------------------------------------------------------------
+// The help box: the ? button opens it at the bottom of the screen (the window, 20 x 6 tiles, the
+// settings screen's frame), Pokemon style: CREDITS / HOW TO PLAY, a > before the one picked.
+// Its tiles: BG tiles 101..126, the only ones free on the title (DMG: the sky is 53..100, the side
+// buttons' buffers 168..247 over the font): the frame, < >, and the 14 letters of its text.
+
+
+#define HB_TILE   101u
+#define HB_LT     (HB_TILE + 11u)   // <
+#define HB_ARROW  (HB_TILE + 12u)   // >
+#define HB_FONT   (HB_TILE + 13u)   // the letters of hb_letters (.. 126)
+#define HB_ROWS   6u
+#define HB_Y      (144u - HB_ROWS * 8u)   // WY
+#define HB_PAL_CORNER 0u                  // CGB: the frame's corners and clasp (the rainbow's 0: no tile uses it)
+#define HB_PAL_EDGE   4u                  // the frame (the ground's: the box covers the ground)
+#define HB_PAL_BOARD  7u                  // the brown board and its text (unused on the title)
+// settings_bg's tiles (help_box_load): board, top, top left, top right, left, right, bottom,
+// clasp left, clasp right, bottom left, bottom right -> HB_TILE + 0 .. 10
+#define HB_BOARD (HB_TILE + 0u)
+// (corner, edge, board): in mj_out, mt_renderer.c's gameplay buffer (no new statics: the stack)
+extern uint8_t mj_out[];
+#define hb_pals_ram ((palette_color_t *)mj_out)
+void help_box_load(uint8_t first, palette_color_t *pals) BANKED;   // state_settings.c
+extern const unsigned char FontPusab[];   // (bank 0)
+static const char hb_letters[] = "CREDITSHOWPLAY";   // the box's letters, each once
+
+static void hb_load_gfx(void) {
+    help_box_load(HB_TILE, hb_pals_ram);
+    for (uint8_t i = 0; i < 14u; i++)
+        set_bkg_data((uint8_t)(HB_FONT + i), 1, FontPusab + ((uint16_t)(13u + (uint8_t)(hb_letters[i] - 'A')) << 4));
+}
+
+static uint8_t hb_char(char c) {
+    if (c == '>') return HB_ARROW;
+    for (uint8_t i = 0; i < 14u; i++) if (hb_letters[i] == c) return (uint8_t)(HB_FONT + i);
+    return HB_BOARD;
+}
+
+// The box's text rows: option o at row 2 + o, the > before option sel
+static void hb_draw_text(uint8_t sel) {
+    static const char * const opts[2] = { "CREDITS", "HOW TO PLAY" };
+    uint8_t row[18];
+    for (uint8_t o = 0; o < 2u; o++) {
+        memset(row, HB_BOARD, 18);
+        row[1] = (o == sel) ? hb_char('>') : HB_BOARD;
+        const char *t = opts[o];
+        for (uint8_t x = 3; *t; t++, x++) row[x] = hb_char(*t);
+        set_win_tiles(1, (uint8_t)(2u + o), 18, 1, row);
+    }
+}
+
+// The window map: the frame and the board (attributes on CGB). Built hidden, at the menu's start.
+static void hb_build(void) {
+    uint8_t row[20];
+    for (uint8_t r = 0; r < HB_ROWS; r++) {
+        uint8_t edge = (r == 0u) ? 1u : (r == HB_ROWS - 1u) ? 6u : 0u;   // the middle tile
+        memset(row, HB_TILE + edge, 20);
+        if (r == 0u) { row[0] = HB_TILE + 2u; row[19] = HB_TILE + 3u; }
+        else if (r == HB_ROWS - 1u) { row[0] = HB_TILE + 9u; row[19] = HB_TILE + 10u; row[9] = HB_TILE + 7u; row[10] = HB_TILE + 8u; }
+        else { row[0] = HB_TILE + 4u; row[19] = HB_TILE + 5u; }
+        set_win_tiles(0, r, 20, 1, row);
+        if (_cpu == CGB_TYPE) {
+            for (uint8_t x = 0; x < 20u; x++) {
+                uint8_t t = row[x];
+                row[x] = (t == HB_TILE + 2u || t == HB_TILE + 3u || t == HB_TILE + 9u || t == HB_TILE + 10u
+                          || t == HB_TILE + 7u || t == HB_TILE + 8u) ? HB_PAL_CORNER
+                       : (t == HB_BOARD) ? HB_PAL_BOARD : HB_PAL_EDGE;
+            }
+            VBK_REG = 1;
+            set_win_tiles(0, r, 20, 1, row);
+            VBK_REG = 0;
+        }
+    }
+    hb_draw_text(0);
+    WX_REG = 7;
+    WY_REG = HB_Y;
+}
+
+// CGB: the box's palettes over the rainbow's 0 and the ground's 4 (put back by the rainbow on close)
+static void hb_palettes(void) {
+    if (_cpu != CGB_TYPE) return;
+    fade_set_bkg_palette(HB_PAL_CORNER, 1, &hb_pals_ram[0]);
+    fade_set_bkg_palette(HB_PAL_EDGE, 1, &hb_pals_ram[4]);
+    fade_set_bkg_palette(HB_PAL_BOARD, 1, &hb_pals_ram[8]);
+}
+
+static void help_screen(void);
+
 GameState update_menu_state(void) BANKED {
+    // back from the help box's screens: on the ? (read before scratch_buf is used below)
+    uint8_t at_help = (MENU_AT_HELP_0 == 0x5Cu && MENU_AT_HELP_1 == 0xA7u);
+    MENU_AT_HELP_0 = MENU_AT_HELP_1 = 0;
+
     // load with the display on (off shows white); fade_from_black shows the palettes
     fade_set_black();
     fade_hold = 1;
@@ -1178,6 +1288,19 @@ GameState update_menu_state(void) BANKED {
     };
     load_ground_button_tiles(28, settings_button_tiles);
 
+    // Help button: a ? (tools: drawn in the music / settings buttons' style)
+    static const uint8_t help_button_tiles[64] = {
+        0x00, 0x00, 0x0F, 0x0F, 0x18, 0x1F, 0x27, 0x3F, 0x4F, 0x7C, 0x4F, 0x79, 0x4F, 0x7F, 0x43, 0x7F,
+        0x43, 0x7E, 0x43, 0x7E, 0x43, 0x7F, 0x43, 0x7E, 0x23, 0x3F, 0x18, 0x1F, 0x0F, 0x0F, 0x00, 0x00,
+        0x00, 0x00, 0xF0, 0xF0, 0x18, 0xF8, 0xE4, 0xFC, 0xF2, 0x3E, 0xF2, 0x9E, 0xF2, 0x9E, 0xF2, 0x3E,
+        0xE2, 0x7E, 0xC2, 0x7E, 0xC2, 0xFE, 0xC2, 0x7E, 0xC4, 0xFC, 0x18, 0xF8, 0xF0, 0xF0, 0x00, 0x00
+    };
+    load_ground_button_tiles(HELP_BTN_TILE, help_button_tiles);
+
+    // the help box (window, hidden until the ? is pressed)
+    hb_load_gfx();
+    hb_build();
+
     // Cursor indicator tiles (downward-pointing chevron, 8x16 mode: white body, black border)
     static const uint8_t pause_cursor_tiles[32] = {
         0x7E, 0x7E, 0x7E, 0x42, 0x7E, 0x42, 0x3C, 0x24,
@@ -1189,8 +1312,11 @@ GameState update_menu_state(void) BANKED {
 
     if (_cpu == CGB_TYPE) SPRITES_8x8; else SPRITES_8x16;
     // Top row: icon, play, wrench. Ground row: music, settings.
-    uint8_t menu_sel = SEL_PLAY;
-    uint8_t last_ground_sel = SEL_MUSIC;
+    uint8_t menu_sel = at_help ? SEL_HELP : SEL_PLAY;
+    uint8_t last_ground_sel = at_help ? SEL_HELP : SEL_MUSIC;
+    uint8_t popup = 0;          // the help box: 0 closed, else 1 + the option picked
+    uint8_t hb_closing = 0;     // it slides back down
+    uint8_t hb_wy = 144;        // its WY, written in VBlank (changed mid-frame the window tore)
 
     update_menu_sprites(menu_sel);
 
@@ -1251,6 +1377,7 @@ GameState update_menu_state(void) BANKED {
             }
         }
         bg_wait_vbl();
+        if (popup) WY_REG = hb_wy;
         if (dmg_scroll) {
             // DMG: the sky moves a pixel every 2 frames, once the side buttons' tiles for the next
             // position are ready (below; a step put off a frame is not seen). In VBlank: the STAT
@@ -1265,7 +1392,7 @@ GameState update_menu_state(void) BANKED {
                 dmg_buf = nb; dmg_scx = scx; dmg_prep = 0; dmg_wait = 0;
             }
         }
-        mc_update();
+        if (!popup) mc_update();   // (the box covers the ground: the icon waits, hidden)
         draw_ground(ground_x);
         if (dmg_scroll && dmg_prep < 2) {
             // the next scroll position into the buffer not shown, a side per frame: ~42 lines of
@@ -1277,13 +1404,63 @@ GameState update_menu_state(void) BANKED {
             }
         }
         if (_cpu == CGB_TYPE && (frame_counter & 15) == 0) {
+            // with the box open: the rainbow into the shadow palettes only, the box's own 0 / 4 / 7
+            // over it, then all written at once with the title above the box darker
+            if (popup) fade_hold = 1;
             apply_rainbow_palette((uint8_t)(frame_counter >> 4));
+            if (popup) {
+                hb_palettes();
+                fade_hold = 0;
+                fade_dim_palettes(0x6Eu);
+            }
         }
 
         uint8_t joy = joypad();
         uint8_t pressed = joy & ~prev_joy;
         prev_joy = joy;
         uint8_t old_sel = menu_sel;
+
+        uint8_t go = (pressed & (J_A | J_START)) != 0;
+        if (popup) {
+            // the help box slides up from the bottom (easing out), or back down when closing
+            uint8_t wy = hb_wy;
+            if (hb_closing) {
+                wy = (uint8_t)(wy + 8u);
+                if (wy >= 144u) {   // gone: the title as it was
+                    popup = hb_closing = 0;
+                    HIDE_WIN;
+                    if (_cpu == CGB_TYPE) {
+                        apply_rainbow_palette((uint8_t)(frame_counter >> 4));   // palettes 0 and 4 back
+                        fade_dim_palettes(0);
+                    }
+                    update_menu_sprites(menu_sel);
+                }
+            } else if (wy > HB_Y) {
+                wy = (uint8_t)(wy - (uint8_t)(((uint8_t)(wy - HB_Y) >> 2) + 1u));
+            }
+            hb_wy = wy;
+            // UP / DOWN pick, A / START go, B closes it
+            if (hb_closing) {
+                go = 0;
+            } else if (pressed & (J_UP | J_DOWN)) {
+                popup ^= 3u;   // 1 <-> 2
+                hb_draw_text((uint8_t)(popup - 1u));
+            } else if (pressed & J_B) {
+                hb_closing = 1;
+                go = 0;
+            }
+        } else if (go && menu_sel == SEL_HELP) {
+            popup = 1;
+            hb_draw_text(0);
+            update_menu_sprites(SEL_POPUP);
+            for (uint8_t i = 0; i < 4u; i++) hide_sprite((uint8_t)(MC_OAM + i));
+            hb_palettes();
+            // CGB: the title above the box darker (logo 1, buttons 2 5 6, sky 3; the box has 0 4 7)
+            fade_dim_palettes(0x6Eu);
+            WY_REG = hb_wy = 144;
+            SHOW_WIN;
+            go = 0;
+        } else
 
         if (pressed & (J_LEFT | J_RIGHT)) {
             uint8_t left = (pressed & J_LEFT) != 0;
@@ -1292,22 +1469,21 @@ GameState update_menu_state(void) BANKED {
                 case SEL_ICON:     if (!left) menu_sel = SEL_PLAY; break;
                 case SEL_WRENCH:   if (left) menu_sel = SEL_PLAY; break;
                 case SEL_MUSIC:    if (!left) menu_sel = SEL_SETTINGS; break;
-                case SEL_SETTINGS: if (left) menu_sel = SEL_MUSIC; break;
+                case SEL_SETTINGS: menu_sel = left ? SEL_MUSIC : SEL_HELP; break;
+                case SEL_HELP:     if (left) menu_sel = SEL_SETTINGS; break;
             }
         } else if (pressed & J_DOWN) {
             if (menu_sel == SEL_PLAY) menu_sel = last_ground_sel;
             else if (menu_sel == SEL_ICON) menu_sel = SEL_MUSIC;
-            else if (menu_sel == SEL_WRENCH) menu_sel = SEL_SETTINGS;
+            else if (menu_sel == SEL_WRENCH) menu_sel = SEL_HELP;
         } else if (pressed & J_UP) {
-            if (menu_sel == SEL_MUSIC || menu_sel == SEL_SETTINGS) menu_sel = SEL_PLAY;
+            if (menu_sel == SEL_MUSIC || menu_sel == SEL_SETTINGS || menu_sel == SEL_HELP) menu_sel = SEL_PLAY;
         }
         if (menu_sel != old_sel) {
-            if (menu_sel == SEL_MUSIC || menu_sel == SEL_SETTINGS) last_ground_sel = menu_sel;
+            if (menu_sel == SEL_MUSIC || menu_sel == SEL_SETTINGS || menu_sel == SEL_HELP) last_ground_sel = menu_sel;
             update_menu_sprites(menu_sel);
         }
 
-        uint8_t credits = (pressed & J_SELECT) != 0;   // SELECT: the credits again
-        uint8_t go = credits || (pressed & (J_A | J_START));
         if (go) {
             fade_capture_current();   // the rainbow palette changes: fade out from the current one
             fade_to_black(2);
@@ -1316,7 +1492,13 @@ GameState update_menu_state(void) BANKED {
             HIDE_SPRITES;
             HIDE_WIN;
             for (uint8_t s = 0; s < 40; s++) hide_sprite(s);
-            if (credits) return STATE_CREDITS;
+            if (popup) {   // from the help box: back on the ? afterwards
+                MENU_AT_HELP_SET();
+                if (popup == 1u) return STATE_CREDITS;
+                help_screen();
+                MENU_AT_HELP_SET();   // (help_screen uses scratch_buf)
+                return STATE_MENU;
+            }
             switch (menu_sel) {
                 case SEL_PLAY:
                     if (selected >= NUM_MAIN_LEVELS) selected = 0;
@@ -1336,7 +1518,7 @@ GameState update_menu_state(void) BANKED {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Credits (settings, or SELECT on the title): the title's sky, ground and running icon, with a
+// Credits (settings, or the title's help box): the title's sky, ground and running icon, with a
 // text band in place of the logo and the buttons. A page at a time, wiped in and out a column a
 // frame. A: the next page, B / START: back.
 
@@ -1664,4 +1846,298 @@ GameState update_credits_state(GameState back) BANKED {
         music_ready = 1;
     }
     return back;
+}
+
+// ---------------------------------------------------------------------------------------------
+// How to play (the title's help box): GD's How To Play pages. The credits' text band on top (a
+// brown board), below it a still picture on the title's sky and ground, like GD's: the player's
+// icons, the game's portals, orbs, pads and practice art as sprites. A / RIGHT: the next page,
+// LEFT: back a page, B / START: back to the title.
+
+#define HP_PAGES 8
+#define HP_PAL_TEXT  5   // CGB band palettes: white, the words GD colours green, yellow, blue
+#define HP_PAL_GREEN 6
+#define HP_PAL_GOLD  7
+#define HP_PAL_BLUE  2
+#define HP_PAL_HINT  1   // (the logo's: no logo here)
+
+void help_text_row(uint8_t p, uint8_t r, uint8_t *tiles, uint8_t *attrs) BANKED;   // state_settings.c
+
+// Sprite tiles (8x16 pairs; BG and sprites only share tiles 128 and up here)
+#define HP_T_ICON   0u    // the page's icon
+#define HP_T_SPIKE  4u
+#define HP_T_ARROW  8u
+#define HP_T_PORTAL 12u   // 12 tiles
+#define HP_T_PAD    24u
+#define HP_T_ORB    28u
+#define HP_T_CP     32u
+#define HP_T_PRAC   36u   // 12 tiles, CGB: the inside of its diamond at 48..51
+#define HP_T_ORB_RING 52u // the orb's and the pad's outlines (level metatiles' art)
+#define HP_T_PAD_RING 56u
+#define HP_T_DMGI   64u   // DMG: the gameplay's orb / pad icons and portal badges (26 tiles)
+#define HP_DMGI_ORB    (HP_T_DMGI + 0u)    // the yellow orb (sp_draw.c DMG_ICON_ORB_YELLOW)
+#define HP_DMGI_PAD    (HP_T_DMGI + 6u)    // the yellow pad
+#define HP_T_DMGP   92u   // DMG: the page's portal as DMG gameplay paints it (18 tiles)
+#define HP_DMG_OBJ  S_PALETTE   // DMG: the objects' colours in OBP1 (outline black)
+
+// the page's icon: through mc_art_load (bank 0), into scratch_buf
+static void hp_icon_tiles(const uint8_t *src) {
+    mc_art = (uint8_t *)(((uint16_t)mc_s.art_ram + 15u) & 0xFFF0u);
+    mc_bank = BANK(cube_icon_frames);
+    mc_art_load(src);
+    set_sprite_data(HP_T_ICON, 4, mc_art);
+}
+
+#define hp_n (mj_out[127])   // OAM slots used (mj_out: see hb_pals_ram)
+// an 8x16 sprite at screen (x, y)
+static void hp_spr(uint8_t x, uint8_t y, uint8_t tile, uint8_t prop) {
+    OAM_item_t *o = &shadow_OAM[hp_n++];
+    o->y = (uint8_t)(y + 16u); o->x = (uint8_t)(x + 8u); o->tile = tile; o->prop = prop;
+}
+// 16 x 16: tiles t (left column) and t + 2
+static void hp_spr16(uint8_t x, uint8_t y, uint8_t t, uint8_t prop) {
+    hp_spr(x, y, t, prop);
+    hp_spr((uint8_t)(x + 8u), y, (uint8_t)(t + 2u), prop);
+}
+// the mode portal (famidash_sprites.c famidash_*_portal: 3 x 3 sprites, its bottom row the top one
+// flipped), CGB palette pal
+static void hp_portal(uint8_t x, uint8_t y, uint8_t pal) {
+    if (_cpu != CGB_TYPE) {   // DMG: gameplay's look, the ring and its mode badge (HP_T_DMGP)
+        for (uint8_t i = 0; i < 9u; i++)
+            hp_spr((uint8_t)(x + (uint8_t)((i % 3u) << 3)), (uint8_t)(y + (uint8_t)((i / 3u) << 4)), (uint8_t)(HP_T_DMGP + (i << 1)), 0);
+        return;
+    }
+    uint8_t prop = pal;
+    for (uint8_t r = 0; r < 3u; r++) {
+        for (uint8_t c = 0; c < 3u; c++) {
+            uint8_t t = (uint8_t)(HP_T_PORTAL + (c << 1) + ((r == 1u) ? 6u : 0u));
+            hp_spr((uint8_t)(x + (c << 3)), (uint8_t)(y + (r << 4)), t, (r == 2u) ? (uint8_t)(prop | S_FLIPY) : prop);
+        }
+    }
+}
+// orb / pad (famidash_sprites.c TWO_TILE: the right half the right tile mirrored)
+static void hp_two(uint8_t x, uint8_t y, uint8_t t, uint8_t pal) {
+    uint8_t prop = (_cpu == CGB_TYPE) ? pal : HP_DMG_OBJ;
+    hp_spr(x, y, t, prop);
+    hp_spr((uint8_t)(x + 8u), y, (uint8_t)(t + 2u), (uint8_t)(prop | S_FLIPX));
+}
+static void hp_arrow(uint8_t x, uint8_t y) {
+    hp_spr16(x, y, HP_T_ARROW, (_cpu == CGB_TYPE) ? 7u : HP_DMG_OBJ);
+}
+
+// band row r of the page (help_text_row)
+static void hp_row(uint8_t page, uint8_t r) {
+    uint8_t tiles[20], attrs[20];
+    help_text_row(page, r, tiles, attrs);
+    set_bkg_tiles(0, r, 20, 1, tiles);
+    if (_cpu == CGB_TYPE) {
+        VBK_REG = 1;
+        set_bkg_tiles(0, r, 20, 1, attrs);
+        VBK_REG = 0;
+    }
+}
+
+// CGB sprite palettes: the game's (gbc_palettes.c: 0 the player, 1 checkpoints, 3 yellow orbs and
+// pads, 4 / 5 / 6 the ship / ball / UFO portals), 2 the orb / pad outlines, 7 the spike and the arrows. The practice page:
+// the pause menu's Practice button colours in 4 and 3 (gameplay.c pause_menu).
+static void hp_sprite_palettes(uint8_t page) {
+    if (_cpu != CGB_TYPE) return;
+    palette_color_t pal[32];
+    for (uint8_t i = 0; i < 32u; i++) pal[i] = gbc_sprite_palettes[i];
+    palette_color_t sky = shadow_bkg_palettes[0];
+    pal[28] = pal[29] = RGB(31, 31, 31);
+    pal[30] = (palette_color_t)((sky >> 1) & 0x3DEFu);
+    pal[31] = RGB(0, 0, 0);
+    pal[9] = pal[30];   // 2: the outlines (level palette 0: the sky's dark shade, white)
+    pal[11] = RGB(31, 31, 31);
+    if (page == 6u) {
+        static const palette_color_t prac[8] = {
+            RGB8(0, 0, 0), RGB8(176, 244, 176), RGB8(92, 240, 56), RGB8(255, 255, 255),   // 3: diamond
+            RGB8(0, 0, 0), RGB8(255, 255, 255), RGB8(176, 232, 96), RGB8(116, 196, 52)    // 4: button
+        };
+        for (uint8_t i = 0; i < 8u; i++) pal[12 + i] = prac[i];
+    }
+    fade_set_sprite_palette(0, 8, pal);
+}
+
+static void hp_page(uint8_t page) {
+    // the band
+    for (uint8_t r = 0; r < 8u; r++) hp_row(page, r);
+
+    // the picture
+    const uint8_t *icon;
+    switch (page) {
+        case 1:  icon = SHIP_FRAME(SHIP_FRAME_LEVEL + 4); break;
+        case 2:  icon = BALL_FRAME(0); break;
+        case 3:  icon = UFO_FRAME(UFO_FRAME_LEVEL); break;
+        case 0:  case 5: icon = cube_icon_frames + 3u * 64u; break;   // 22.5 degrees: jumping
+        default: icon = cube_icon_frames; break;
+    }
+    hp_icon_tiles(icon);
+    hp_sprite_palettes(page);
+
+    hp_n = 0;
+    uint8_t gy = GROUND_ROW * 8u;   // the ground's top
+    uint8_t spike_pal = (_cpu == CGB_TYPE) ? 7u : 0u;
+    uint8_t cp_pal = (_cpu == CGB_TYPE) ? 1u : 0u;
+    uint8_t ring_pal = 2u;   // CGB: the outlines (white ring, dark sky inside)
+    switch (page) {
+        case 0:   // cube: a jump over a spike
+            hp_arrow(36, (uint8_t)(gy - 28u));
+            hp_spr16(58, (uint8_t)(gy - 44u), HP_T_ICON, 0);
+            hp_spr16(84, (uint8_t)(gy - 16u), HP_T_SPIKE, spike_pal);
+            break;
+        case 1:   // ship / ball / UFO: through the portal
+        case 2:
+        case 3:
+            if (_cpu != CGB_TYPE) help_load_tiles(HP_T_DMGP, (uint8_t)(7u + page));   // 8 ship, 9 ball, 10 UFO
+            hp_portal(24, (uint8_t)(gy - 52u), (page == 1u) ? 4u : (page == 2u) ? 5u : 6u);
+            if (page == 1u) {
+                hp_spr16(84, (uint8_t)(gy - 34u), HP_T_ICON, 0);
+            } else if (page == 2u) {
+                hp_spr16(80, (uint8_t)(gy - 16u), HP_T_ICON, 0);
+                hp_arrow(98, (uint8_t)(gy - 34u));
+            } else {
+                hp_arrow(62, (uint8_t)(gy - 26u));
+                hp_spr16(84, (uint8_t)(gy - 46u), HP_T_ICON, 0);
+            }
+            break;
+        case 4:   // a jump from an orb (its outline behind it: a later OAM slot)
+            hp_arrow(24, (uint8_t)(gy - 20u));
+            if (_cpu == CGB_TYPE) {
+                hp_two(48, (uint8_t)(gy - 34u), HP_T_ORB, 3);
+                hp_spr16(48, (uint8_t)(gy - 34u), HP_T_ORB_RING, ring_pal);
+            } else {   // DMG gameplay's orb: its icon (the right half mirrored), the ring under it
+                hp_spr(48, (uint8_t)(gy - 34u), HP_DMGI_ORB, 0);
+                hp_spr(56, (uint8_t)(gy - 34u), HP_DMGI_ORB, S_FLIPX);
+                hp_spr16(48, (uint8_t)(gy - 34u), HP_T_ORB_RING, 0);
+            }
+            hp_arrow(70, (uint8_t)(gy - 50u));
+            hp_spr16(90, (uint8_t)(gy - 54u), HP_T_ICON, 0);
+            break;
+        case 5:   // a pad on the ground
+            if (_cpu == CGB_TYPE) {
+                hp_two(52, (uint8_t)(gy - 16u), HP_T_PAD, 3);
+                hp_spr16(52, (uint8_t)(gy - 16u), HP_T_PAD_RING, ring_pal);
+            } else {   // DMG gameplay's pad: its icon (one 8x16 sprite, centred, in the cell's
+                       // bottom half) in front of the pad (the level's outline metatile)
+                hp_spr(56, (uint8_t)(gy - 8u), HP_DMGI_PAD, 0);
+                hp_spr16(52, (uint8_t)(gy - 16u), HP_T_PAD_RING, 0);
+            }
+            hp_arrow(70, (uint8_t)(gy - 36u));
+            hp_spr16(90, (uint8_t)(gy - 52u), HP_T_ICON, 0);
+            break;
+        case 6:   // the pause menu's Practice button (pause_button_tiles.c draw_pause_menu_sprites)
+            for (uint8_t c = 0; c < 3u; c++) {
+                uint8_t t = (uint8_t)(HP_T_PRAC + (c << 2));
+                uint8_t prop = (_cpu == CGB_TYPE) ? 4u : 0u;
+                hp_spr((uint8_t)(68u + (c << 3)), (uint8_t)(gy - 44u), t, prop);
+                hp_spr((uint8_t)(68u + (c << 3)), (uint8_t)(gy - 28u), (uint8_t)(t + 2u), prop);
+            }
+            if (_cpu == CGB_TYPE) {   // the inside of its diamond
+                hp_spr(76, (uint8_t)(gy - 44u), (uint8_t)(HP_T_PRAC + 12u), 3);
+                hp_spr(76, (uint8_t)(gy - 28u), (uint8_t)(HP_T_PRAC + 14u), 3);
+            }
+            break;
+        default:  // checkpoints behind the player
+            hp_spr16(40, (uint8_t)(gy - 24u), HP_T_CP, cp_pal);
+            hp_spr16(72, (uint8_t)(gy - 24u), HP_T_CP, cp_pal);
+            hp_spr16(104, (uint8_t)(gy - 16u), HP_T_ICON, 0);
+            break;
+    }
+    for (uint8_t i = hp_n; i < 40u; i++) shadow_OAM[i].y = 0;
+}
+
+static void help_screen(void) {
+    fade_set_black();
+    fade_hold = 1;
+    fade_set_dmg_palettes(0xE4, 0xE4, 0x6C);   // OBP1: the objects (colour 1 black, 3 light)
+    HIDE_SPRITES;
+    for (uint8_t s = 0; s < 40; s++) hide_sprite(s);
+    HIDE_WIN;
+    SCX_REG = 0;
+    SCY_REG = 0;
+
+    sky_ty0_init();
+    menu_load_bg_gfx();
+    static const uint8_t blank_tile[16] = { 0 };
+    set_bkg_data(0, 1, blank_tile);
+    fill_bkg_rect(0, 0, 32, 32, 0);
+    build_ground_variants();
+    setup_menu_font();
+    hb_load_gfx();   // (the < > glyphs: HB_LT, HB_ARROW)
+    if (_cpu == CGB_TYPE) draw_sky();   // (DMG: no sky, like DMG gameplay)
+    fill_bkg_rect(0, 0, 32, CR_ROWS, 0);   // the band
+    if (_cpu == CGB_TYPE) {
+        VBK_REG = 1;
+        fill_bkg_rect(0, 0, 20, CR_ROWS, HP_PAL_TEXT);
+        fill_bkg_rect(0, GROUND_ROW, 20, GROUND_ROWS, 4); // ground: palette 4
+        VBK_REG = 0;
+        apply_rainbow_palette(77);   // the title's open blue, still
+        // the band: the settings board's brown and its text colours (white, then GD's word colours)
+#define HP_BROWN RGB8(153, 78, 0), RGB8(96, 48, 0), RGB8(0, 0, 0)
+        static const palette_color_t hp_pals[20] = {
+            HP_BROWN, RGB8(255, 255, 255),   // 5 text
+            HP_BROWN, RGB8(80, 240, 40),     // 6 green
+            HP_BROWN, RGB8(255, 230, 20),    // 7 yellow
+            HP_BROWN, RGB8(70, 180, 255),    // 2 blue
+            HP_BROWN, RGB8(240, 190, 140)    // 1 the page
+        };
+        palette_color_t pals[20];   // fade_set_bkg_palette is banked: a RAM copy
+        for (uint8_t i = 0; i < 20u; i++) pals[i] = hp_pals[i];
+        fade_set_bkg_palette(HP_PAL_TEXT, 3, pals);
+        fade_set_bkg_palette(HP_PAL_BLUE, 1, &pals[12]);
+        fade_set_bkg_palette(HP_PAL_HINT, 1, &pals[16]);
+    }
+    draw_ground(0);
+
+    // sprite tiles
+    set_sprite_data(HP_T_SPIKE, 4, cr_spike_tiles);
+    help_load_tiles(HP_T_ARROW, 7);
+    help_load_tiles(HP_T_ORB_RING, 5);
+    help_load_tiles(HP_T_PAD_RING, 6);
+    help_load_tiles(HP_T_PORTAL, 0);
+    help_load_tiles(HP_T_PAD, 1);
+    help_load_tiles(HP_T_ORB, 2);
+    help_load_tiles(HP_T_CP, 3);
+    help_load_tiles(HP_T_PRAC, 4);
+    if (_cpu != CGB_TYPE) help_load_dmg_icons(HP_T_DMGI);
+    SPRITES_8x16;
+
+    if (_cpu == CGB_TYPE && setting_show_bg_enabled) {
+        wait_vbl_done();   // the display is on: the parallax GDMA has to run in VBlank
+        set_bg_parallax_phase(0);
+    }
+
+    uint8_t page = 0;
+    hp_page(page);
+    SHOW_BKG;
+    SHOW_SPRITES;
+    DISPLAY_ON;
+    fade_from_black(2);
+
+    uint8_t prev_joy = joypad();
+    while (1) {
+        wait_vbl_done();
+        uint8_t joy = joypad();
+        uint8_t pressed = joy & ~prev_joy;
+        prev_joy = joy;
+        if (pressed & (J_B | J_START)) break;
+        if (pressed & (J_A | J_RIGHT)) {
+            if (page + 1u == HP_PAGES) {
+                if (pressed & J_A) break;   // A on the last page: done
+            } else {
+                hp_page(++page);
+            }
+        } else if ((pressed & J_LEFT) && page) {
+            hp_page(--page);
+        }
+    }
+
+    fade_capture_current();
+    fade_to_black(2);
+    HIDE_SPRITES;
+    for (uint8_t s = 0; s < 40; s++) hide_sprite(s);
+    SCX_REG = 0;
+    SCY_REG = 0;
 }

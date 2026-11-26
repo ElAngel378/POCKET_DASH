@@ -194,6 +194,19 @@ void fade_apply_pause_box_palettes(void) BANKED {
     }
 }
 
+// CGB, the title's help box: the BG palettes in bkg_mask (bit i: palette i) and all the sprite
+// palettes at half brightness, the rest as they are (shadow_*_palettes, unchanged). 0: all back.
+void fade_dim_palettes(uint8_t bkg_mask) BANKED {
+    if (_cpu != CGB_TYPE) return;
+    for (uint8_t i = 0; i < 32u; i++) {
+        uint8_t dim = (bkg_mask >> (i >> 2)) & 1u;
+        step_bkg[i] = dim ? dim_color(shadow_bkg_palettes[i], 2) : shadow_bkg_palettes[i];
+        step_spr[i] = bkg_mask ? dim_color(shadow_spr_palettes[i], 2) : shadow_spr_palettes[i];
+    }
+    set_bkg_palette(0, 8, step_bkg);
+    set_sprite_palette(0, 8, step_spr);
+}
+
 void fade_restore_pause_box_palettes(void) BANKED {
     if (_cpu == CGB_TYPE) {
         set_bkg_palette(0, 8, shadow_bkg_palettes);

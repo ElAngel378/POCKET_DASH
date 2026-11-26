@@ -74,3 +74,9 @@ void reload_bg_shared_sprite_tiles(void) BANKED {
         spr_data(l[2], l[3], sprite_tiles + ((uint16_t)l[4] | ((uint16_t)l[5] << 8)) * 16u);
     }
 }
+
+// How to play (state_menu.c), DMG: the gameplay's orb / pad icons and portal badges
+// (dmg_object_icons.h: orbs 0..5, pads 6..11, badges 12..25) into sprite tiles dst..
+void help_load_dmg_icons(uint8_t dst) BANKED {
+    spr_data(dst, DMG_OBJECT_ICON_TILES, dmg_object_icon_tiles);
+}
