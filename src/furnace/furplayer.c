@@ -38,6 +38,7 @@ void fur_play(const fur_song_t *song, uint8_t bank) FUR_API {
     fur_copy_banked(&fur_ac_step, &song->ac_step, 2, bank);
     fur_copy_banked(&fur_period, &song->period, 4, bank);
     fur_copy_banked(&chunks, &song->chunks, 2, bank);
+    if (wave_chunk != 0xFF) n = wave_chunk;   /* the wave pool: last, not in fur_chunks */
     fur_copy_banked(fur_chunks, chunks, n * sizeof(fur_chunk_t), bank);
     for (i = 0; i < FUR_STREAMS; i++) {
         uint8_t *c = fur_ctx + i * FUR_CTX_SIZE;
@@ -53,8 +54,8 @@ void fur_play(const fur_song_t *song, uint8_t bank) FUR_API {
         c[4] = 0;
     }
     if (wave_chunk != 0xFF) {
-        fur_wave_bank = fur_chunks[wave_chunk].bank;
-        fur_wave_ptr = fur_chunks[wave_chunk].ptr;
+        fur_copy_banked(&fur_wave_bank, &chunks[wave_chunk].bank, 1, bank);
+        fur_copy_banked(&fur_wave_ptr, &chunks[wave_chunk].ptr, 2, bank);
     }
     fur_ac_cnt = 0;
     fur_ac_pos = 0;

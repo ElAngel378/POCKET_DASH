@@ -43,14 +43,14 @@ typedef struct {
     uint16_t sample_len;
 } SfxItem;
 
-static const SfxItem sfx_items[4] = {
+static const SfxItem sfx_items[] = {
     { "PLAY SOUND",     SFX_SAMPLE, BANK_SFX_DATA,            play_sound_data,        PLAY_SOUND_LEN },
     { "QUIT SOUND",     SFX_SAMPLE, BANK_SFX_DATA,            quit_sound_data,        QUIT_SOUND_LEN },
     { "LEVEL COMPLETE", SFX_SAMPLE, BANK_LEVEL_COMPLETE_SFX, level_complete_sfx_data, LEVEL_COMPLETE_SFX_LEN },
     { "DEATH CRASH",    SFX_NOISE,  0,                        NULL,                   0 }
 };
 
-#define NUM_SFX_ITEMS 4
+#define NUM_SFX_ITEMS (uint8_t)(sizeof(sfx_items) / sizeof(sfx_items[0]))
 // Furnace songs first, then the hUGETracker ones (menu theme, the 13 level songs in level order,
 // practice; levels without one, or with another level's, are skipped). Those only show with
 // LEGACY, or after SELECT is held HUGE_UNLOCK_FRAMES.
@@ -184,23 +184,27 @@ static void get_music_entry(uint8_t idx, MusicEntry *entry) {
     }
 }
 
+// "< 01/12 > " into buf[0..9]
+static void put_counter(char *buf, uint8_t num, uint8_t total) {
+    buf[0] = '<';
+    buf[1] = ' ';
+    buf[2] = (char)('0' + (num / 10));
+    buf[3] = (char)('0' + (num % 10));
+    buf[4] = '/';
+    buf[5] = (char)('0' + (total / 10));
+    buf[6] = (char)('0' + (total % 10));
+    buf[7] = ' ';
+    buf[8] = '>';
+    buf[9] = ' ';
+}
+
 static void render_music_section(uint8_t track_idx, uint8_t playing, uint8_t total) {
     MusicEntry me;
     get_music_entry(track_idx, &me);
 
     // Number & Status: "< 01/12 > STOPPED" or "< 01/12 > PLAYING"
     char num_buf[19];
-    uint8_t num = track_idx + 1;
-    num_buf[0] = '<';
-    num_buf[1] = ' ';
-    num_buf[2] = (char)('0' + (num / 10));
-    num_buf[3] = (char)('0' + (num % 10));
-    num_buf[4] = '/';
-    num_buf[5] = (char)('0' + (total / 10));
-    num_buf[6] = (char)('0' + (total % 10));
-    num_buf[7] = ' ';
-    num_buf[8] = '>';
-    num_buf[9] = ' ';
+    put_counter(num_buf, (uint8_t)(track_idx + 1), total);
     if (playing) {
         num_buf[10] = 'P'; num_buf[11] = 'L'; num_buf[12] = 'A';
         num_buf[13] = 'Y'; num_buf[14] = 'I'; num_buf[15] = 'N';
@@ -222,21 +226,107 @@ static void render_sfx_section(uint8_t sfx_idx) {
 
     // Number indicator: "< 01/04 >"
     char num_buf[10];
-    uint8_t num = sfx_idx + 1;
-    num_buf[0] = '<';
-    num_buf[1] = ' ';
-    num_buf[2] = '0';
-    num_buf[3] = (char)('0' + num);
-    num_buf[4] = '/';
-    num_buf[5] = '0';
-    num_buf[6] = '4';
-    num_buf[7] = ' ';
-    num_buf[8] = '>';
+    put_counter(num_buf, (uint8_t)(sfx_idx + 1), NUM_SFX_ITEMS);
     num_buf[9] = '\0';
     draw_fixed_text(2, 10, num_buf, 10);
 
     // SFX name (row 11, width 16 columns: cols 2..17)
     draw_fixed_text(2, 11, item->name, 16);
+}
+
+// Play time "M:SS" / "MM:SS" right of the tracker name (row 7, cols 14-18); blank when stopped
+#define TIME_X 14
+#define TIME_Y 7
+static void render_time(uint8_t playing, uint16_t secs) {
+    char buf[6];
+    if (!playing) {
+        buf[0] = '\0';
+    } else {
+        uint8_t m = (uint8_t)(secs / 60u), sec = (uint8_t)(secs % 60u);
+        if (m > 99u) { m = 99u; sec = 59u; }
+        buf[0] = m >= 10u ? (char)('0' + m / 10u) : ' ';
+        buf[1] = (char)('0' + m % 10u);
+        buf[2] = ':';
+        buf[3] = (char)('0' + sec / 10u);
+        buf[4] = (char)('0' + sec % 10u);
+        buf[5] = '\0';
+    }
+    draw_fixed_text(TIME_X, TIME_Y, buf, 5);
+}
+
+// Channel level bars: 4 bars, 15 px tall, right of LEVEL MUSIC (rows 3-4, cols 15-18). The bottom
+// tile keeps its last line empty (clear of the text below): BAR_BOT + n (0..7) lights lines 6-n..6
+// (0: only a dim floor line on line 6), BAR_TOP + n (0..7) lights lines 7-n..7 (n + 1 lines).
+#define BAR_BOT 0xC0u
+#define BAR_TOP 0xC8u
+#define BAR_X 15
+#define BAR_Y 3
+static void load_bar_tiles(void) {
+    uint8_t t[16];
+    for (uint8_t k = 0; k < 16u; k++) {
+        uint8_t n = k & 7u, top = k >> 3;
+        for (uint8_t r = 0; r < 8u; r++) {
+            uint8_t lit = top ? (uint8_t)(r + n) >= 7u
+                              : (n && r < 7u && (uint8_t)(r + n) >= 7u);
+            t[r * 2]     = (lit || (!top && r == 6u)) ? 0x7Cu : 0u;   // lo plane only: the floor, colour 1
+            t[r * 2 + 1] = lit ? 0x7Cu : 0u;
+        }
+        set_bkg_data((uint8_t)(BAR_BOT + k), 1, t);
+    }
+}
+
+// h: 0..15 px
+static void draw_bar(uint8_t ch, uint8_t h) {
+    uint8_t top = h > 7u ? (uint8_t)(BAR_TOP + h - 8u) : (uint8_t)FONT_PUSAB_START;
+    uint8_t bot = h > 7u ? (uint8_t)(BAR_BOT + 7u) : (uint8_t)(BAR_BOT + h);
+    set_bkg_tile_xy((uint8_t)(BAR_X + ch), BAR_Y, top);
+    set_bkg_tile_xy((uint8_t)(BAR_X + ch), (uint8_t)(BAR_Y + 1), bot);
+}
+
+// Each channel's loudness (0..15) this frame.
+// CGB: the PCM12 / PCM34 output registers (the real amplitude, envelope included).
+// DMG has none: a channel that is on counts as its NRx2 starting volume, its envelope stepped here
+// (env / env_cnt / last_nrx2 kept by the caller). A retrigger with the same NRx2 is not seen.
+static void measure_levels(uint8_t *out, uint8_t *env, uint8_t *env_cnt, uint8_t *last_nrx2) {
+    out[0] = out[1] = out[2] = out[3] = 0;
+    if (_cpu == CGB_TYPE) {
+        // called in VBlank: through the rest of it, then the frame down to LY 130
+        uint8_t ly, past_top = 0;
+        do {
+            uint8_t a = PCM12_REG, b = PCM34_REG, v;
+            v = a & 15u;  if (v > out[0]) out[0] = v;
+            v = a >> 4;   if (v > out[1]) out[1] = v;
+            v = b & 15u;  if (v > out[2]) out[2] = v;
+            v = b >> 4;   if (v > out[3]) out[3] = v;
+            ly = LY_REG;
+            if (ly < 130u) past_top = 1;
+        } while (!past_top || ly < 130u);
+        return;
+    }
+    static const uint8_t wave_vol[4] = { 0x00u, 0xF0u, 0x70u, 0x30u };   // 0 / 100 / 50 / 25 %
+    uint8_t on = NR52_REG;
+    uint8_t regs[4];
+    regs[0] = NR12_REG;
+    regs[1] = NR22_REG;
+    regs[2] = (NR30_REG & 0x80u) ? wave_vol[(NR32_REG >> 5) & 3u] : 0u;   // as an NRx2, no envelope
+    regs[3] = NR42_REG;
+    for (uint8_t c = 0; c < 4u; c++) {
+        uint8_t r = regs[c];
+        if (!(on & (uint8_t)(1u << c))) {
+            last_nrx2[c] = 0xFFu;   // off: whatever comes next is a new note
+            continue;
+        }
+        if (r != last_nrx2[c]) {
+            last_nrx2[c] = r;
+            env[c] = r >> 4;
+            env_cnt[c] = 0;
+        } else if ((r & 7u) && ++env_cnt[c] >= (uint8_t)(r & 7u)) {   // a step per period/64 s ~ a frame
+            env_cnt[c] = 0;
+            if (r & 8u) { if (env[c] < 15u) env[c]++; }
+            else if (env[c]) env[c]--;
+        }
+        out[c] = env[c];
+    }
 }
 
 static void update_cursor_sprite(uint8_t active_section) {
@@ -256,7 +346,7 @@ static void update_section_highlights(uint8_t active_section) {
     uint8_t pal_music = (active_section == 0) ? 1 : 2;
     uint8_t pal_sfx   = (active_section == 1) ? 1 : 2;
 
-    fill_bkg_rect(0, 4, 20, 4, pal_music); // rows 4-7: Level Music
+    fill_bkg_rect(0, 3, 20, 5, pal_music); // rows 3-7: Level Music (row 3: the bars' tops)
     fill_bkg_rect(0, 9, 20, 3, pal_sfx);   // rows 9, 10, 11: Sound Effects
     VBK_REG = 0;
 }
@@ -311,6 +401,7 @@ GameState update_music_test_state(void) BANKED {
     // Load font and extra tiles
     setup_menu_font();
     set_bkg_data((uint8_t)(FONT_PUSAB_START + 39), 4, extra_font_tiles);
+    load_bar_tiles();
 
     // Setup cursor sprite (right-pointing arrow ►)
     SPRITES_8x16;
@@ -370,6 +461,15 @@ GameState update_music_test_state(void) BANKED {
     uint8_t num_tracks = FUR_NUM_SONGS + (show_huge ? NUM_HUGE_TRACKS : 0);
     uint8_t select_held = 0;
 
+    uint8_t level[4], bar_h[4], env[4], env_cnt[4], last_nrx2[4];
+    for (uint8_t c = 0; c < 4u; c++) {
+        level[c] = bar_h[c] = 0;
+        last_nrx2[c] = 0xFFu;
+        draw_bar(c, 0);
+    }
+    uint16_t play_secs = 0;
+    uint8_t play_frames = 0;
+
     render_music_section(current_music, music_playing, num_tracks);
     render_sfx_section(current_sfx);
     update_cursor_sprite(current_section);
@@ -385,6 +485,25 @@ GameState update_music_test_state(void) BANKED {
 
     while (1) {
         wait_vbl_done();
+
+        // the bars first (in VBlank), then the time
+        for (uint8_t c = 0; c < 4u; c++) {
+            uint8_t h = level[c];                                    // 0..15 px
+            if (h < bar_h[c]) h = (uint8_t)(bar_h[c] - 1u);         // falls 1 px a frame
+            if (h != bar_h[c]) { bar_h[c] = h; draw_bar(c, h); }
+        }
+        if (music_playing) {
+            if (!music_ready) {   // a song without a loop ended
+                music_playing = 0;
+                render_music_section(current_music, music_playing, num_tracks);
+                render_time(0, 0);
+            } else if (++play_frames >= 60u) {
+                play_frames = 0;
+                play_secs++;
+                render_time(1, play_secs);
+            }
+        }
+        measure_levels(level, env, env_cnt, last_nrx2);
 
         uint8_t joy = joypad();
         uint8_t pressed = joy & ~prev_joy;
@@ -429,6 +548,7 @@ GameState update_music_test_state(void) BANKED {
                 if (music_playing) {
                     stop_music_safe();
                     music_playing = 0;
+                    render_time(0, 0);
                 }
                 render_music_section(current_music, music_playing, num_tracks);
             } else {
@@ -443,6 +563,7 @@ GameState update_music_test_state(void) BANKED {
                 if (music_playing) {
                     stop_music_safe();
                     music_playing = 0;
+                    render_time(0, 0);
                 }
                 render_music_section(current_music, music_playing, num_tracks);
             } else {
@@ -464,8 +585,11 @@ GameState update_music_test_state(void) BANKED {
                     stop_sample();
                     play_current_music(current_music);
                     music_playing = 1;
+                    play_secs = 0;
+                    play_frames = 0;
                 }
                 render_music_section(current_music, music_playing, num_tracks);
+                render_time(music_playing, 0);
             } else {
                 play_current_sfx(current_sfx, music_playing);
             }
@@ -480,6 +604,7 @@ GameState update_music_test_state(void) BANKED {
             // Restore menu loop song if enabled
             if (setting_music_enabled) {
                 music_play_menu();
+                music_ready = 1;
             }
 
             HIDE_SPRITES;

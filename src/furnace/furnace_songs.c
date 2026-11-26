@@ -36,6 +36,8 @@ BANKREF_EXTERN(fs_clubstep)
 extern const fur_song_t fs_clubstep;
 BANKREF_EXTERN(fs_electrodynamix)
 extern const fur_song_t fs_electrodynamix;
+BANKREF_EXTERN(fs_hexagonforce)
+extern const fur_song_t fs_hexagonforce;
 BANKREF_EXTERN(fs_toe2)
 extern const fur_song_t fs_toe2;
 BANKREF_EXTERN(fs_deadlocked)
@@ -66,6 +68,7 @@ const FurSong fur_songs[] = {
     { &fs_electromanadventures, BANK(fs_electromanadventures) },
     { &fs_clubstep, BANK(fs_clubstep) },
     { &fs_electrodynamix, BANK(fs_electrodynamix) },
+    { &fs_hexagonforce, BANK(fs_hexagonforce) },
     { &fs_toe2, BANK(fs_toe2) },
     { &fs_deadlocked, BANK(fs_deadlocked) },
     { &fs_ultimate, BANK(fs_ultimate) },
@@ -81,8 +84,8 @@ void fur_beats_start_1(uint8_t k) BANKED;
 uint8_t fur_beats_poll_1(void) BANKED;
 void fur_beats_start_2(uint8_t k) BANKED;
 uint8_t fur_beats_poll_2(void) BANKED;
-static const uint8_t fbeat_group[] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2 };
-static const uint8_t fbeat_index[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 1 };
+static const uint8_t fbeat_group[] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2 };
+static const uint8_t fbeat_index[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1 };
 extern const uint8_t *fur_bp;
 extern uint8_t fur_bgroup;   // music_select.c: the group of the song playing, 0xFF none
 

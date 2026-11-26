@@ -72,9 +72,10 @@ $(TEMPDIR)/state_menu.o $(TEMPDIR)/state_level_complete.o $(TEMPDIR)/icon_pages.
 # level maps (INCBIN): any changed map rebuilds the small level wrappers
 $(TEMPDIR)/level_%.o: $(wildcard levels/level_data/*.bin)
 
+# -autobank: bankpack puts the #pragma bank 255 files (the Furnace songs) in free bank space
 $(BINDIR)/$(PROJECT_NAME).gb: $(OBJS)
 	-rm -f $@
-	$(GBCC) $(LCCFLAGS) -o $@ $(OBJS) $(LIBS)
+	$(GBCC) $(LCCFLAGS) -tempdir=$(TEMPDIR) -autobank -Wb-ext=.rel -Wb-yt0x1B -Wl-l$(LIBS) -o $@ $(OBJS)
 	@python tools/check_banks.py $(BINDIR)/$(PROJECT_NAME).map || (rm -f $@ && exit 1)
 
 clean:

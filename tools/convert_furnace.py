@@ -20,8 +20,8 @@ song and checks the result against Furnace tick by tick (fur2gb's player model),
   src/furnace/furplayer_core.c, furplayer_tick.s   bank 0 (the per-tick player, fur_tick)
   src/furnace/furplayer.c, include/furplayer.h     bank FUR_CODE_BANK (fur_play, fur_set_mute)
 Writes:
-  src/furnace/fs_<song>*.c   the song streams, in fixed banks from FIRST_SONG_BANK up
-  src/furnace/furnace_songs.c (bank FUR_CODE_BANK) the song table and the songs' beat timelines
+  src/furnace/fs_<song>*.c   the song streams, auto-banked (#pragma bank 255: bankpack at link time)
+  src/furnace/furnace_songs.c (bank FUR_CODE_BANK) the song table; furnace_beats_*.c (auto-banked) the songs' beat timelines
                              for the pulsing rods (tools/make_music_beats.py does the hUGE songs)
   include/furnace_songs.h    song ids, names (for the music test), level -> song map
 Converted songs are kept in music/Furnace/converted (by file contents, fur2gb and Furnace version), so
@@ -69,10 +69,10 @@ OUT = ROOT / "src" / "furnace"
 HDR = ROOT / "include"
 CACHE = SRC / "converted"      # in the repository: only a changed song is converted again
 FUR_CODE_BANK = 25            # fur_play etc., the song table, the beat timelines
-FIRST_SONG_BANK = 130         # songs go in the banks from here that nothing else in src/ uses
-LAST_SONG_BANK = 254          # (the level maps, sprite lists and hUGE songs are among them)
 # The player's state goes to HRAM (WRAM is full: the stack needs every byte left), so it is cut
-# down: call depth 1 (songs grow ~25%) and at most 4 chunks of 16 KB per song.
+# down: call depth 1 (songs grow ~25%) and at most 4 chunks of 16 KB of song per song. The wave
+# pool is a chunk more but takes no table slot: fur_play() keeps it in fur_wave_bank / fur_wave_ptr
+# only (copy_player), so a song is up to 4 song chunks + its waves.
 FRAMES = 1
 CHUNKS = 4
 CHUNK_SIZE = 16300            # leave room for GBDK's BANKREF stubs in each bank
@@ -81,33 +81,10 @@ CHUNK_SIZE = 16300            # leave room for GBDK's BANKREF stubs in each bank
 # Dash ones; songs not listed come last in file order
 SONG_ORDER = ["menuloop", "stereomadness", "backontrack", "polargeist", "dryout", "baseafterbase",
               "cantletgo", "jumper", "timemachine", "cycles", "xstep", "clutterfunk", "toe",
-              "electromanadventures", "clubstep", "electrodynamix", "toe2", "deadlocked",
+              "electromanadventures", "clubstep", "electrodynamix", "hexagonforce", "toe2", "deadlocked",
               "ultimate", "schemingweasel", "stayinsideme"]
 NAME_WIDTH = 18               # music test name field
 STRONG, WEAK, FILL, END, LOOP = 2, 1, 0, 0xFE, 0xFF
-
-
-class Banks:
-    """First fit of the generated files into the free banks: the banks of FIRST_SONG_BANK..
-    LAST_SONG_BANK no #pragma bank in src/ names, except the files written here (src/furnace)."""
-
-    def __init__(self):
-        taken = set()
-        for p in (ROOT / "src").rglob("*.c"):
-            if p.parent == OUT:
-                continue
-            m = re.search(r"^#pragma\s+bank\s+(\d+)", p.read_text(errors="ignore"), re.M)
-            if m:
-                taken.add(int(m.group(1)))
-        self.free = {b: 16384 for b in range(FIRST_SONG_BANK, LAST_SONG_BANK + 1) if b not in taken}
-
-    def __call__(self, size):
-        size += 16  # GBDK's per-file bank padding
-        for b in sorted(self.free):
-            if self.free[b] >= size:
-                self.free[b] -= size
-                return b
-        raise SystemExit("out of free banks for the Furnace songs")
 
 
 def noise_hz(nr43):
@@ -183,9 +160,20 @@ def copy_player():
         assert tick.count(a) == 1, a
         tick = tick.replace(a, b)
     (OUT / "furplayer_tick.s").write_text(tick)
+    # the wave pool (always the last chunk) takes no fur_chunks slot: only the song chunks are
+    # copied there, the pool's bank and address straight into fur_wave_bank / fur_wave_ptr
+    play = (drv / "furplayer.c").read_text()
+    for a, b in (("    fur_copy_banked(fur_chunks, chunks, n * sizeof(fur_chunk_t), bank);\n",
+                  "    if (wave_chunk != 0xFF) n = wave_chunk;   /* the wave pool: last, not in fur_chunks */\n"
+                  "    fur_copy_banked(fur_chunks, chunks, n * sizeof(fur_chunk_t), bank);\n"),
+                 ("        fur_wave_bank = fur_chunks[wave_chunk].bank;\n        fur_wave_ptr = fur_chunks[wave_chunk].ptr;\n",
+                  "        fur_copy_banked(&fur_wave_bank, &chunks[wave_chunk].bank, 1, bank);\n"
+                  "        fur_copy_banked(&fur_wave_ptr, &chunks[wave_chunk].ptr, 2, bank);\n")):
+        assert play.count(a) == 1, a
+        play = play.replace(a, b)
     (OUT / "furplayer.c").write_text(f"#pragma bank {FUR_CODE_BANK}\n// Copied from fur2gb by tools/convert_furnace.py\n"
                                      "#define FUR_NO_FRAME  // the timer interrupt ticks the player (main.c)\n"
-                                     + (drv / "furplayer.c").read_text())
+                                     + play)
     h = (drv / "furplayer.h").read_text()
     for a, b in (("#ifndef FUR_API\n#define FUR_API\n#endif\n", "#define FUR_API BANKED  /* furplayer.c is banked here */\n"),
                  ("#define FUR_MAX_CHUNKS 8 ", f"#define FUR_MAX_CHUNKS {CHUNKS} "),
@@ -350,7 +338,7 @@ def convert(levels=None):
         return
     fur2gb.CHUNK_SIZE = CHUNK_SIZE
     fur2gb.MAX_DEPTH = FRAMES
-    fur2gb.MAX_CHUNKS = CHUNKS
+    fur2gb.MAX_CHUNKS = CHUNKS + 1   # the wave pool on top (see CHUNKS); song chunks checked in convert()
     tools = tool_hash()
 
     src = next((d for d in (ROOT / "music").glob("*") if d.is_dir() and d.name.lower() == "furnace"), SRC)
@@ -409,10 +397,19 @@ def convert(levels=None):
 
     songs.sort(key=lambda sg: SONG_ORDER.index(sg[0]) if sg[0] in SONG_ORDER else len(SONG_ORDER))   # stable
 
+    for sg in [sg for sg in songs if len(sg[5]["song"]["chunks"]) > CHUNKS]:   # before anything is deleted
+        print(f"  ! {sg[4].name} skipped: song needs {len(sg[5]['song']['chunks'])} 16 KB chunks (waves aside), "
+              f"the player has room for {CHUNKS}")
+        songs.remove(sg)
+
     copy_player()
     for f in OUT.glob("fs_*.c"):
         f.unlink()
-    banks = Banks()
+    # the song files are auto-banked (#pragma bank 255): GBDK's bankpack puts them in the free
+    # space of any bank when the ROM is linked (Makefile: -autobank). Fixed song banks ran out
+    # while a megabyte sat free in half-empty banks (a level's sprite list or a hUGE song takes a
+    # whole bank).
+    banks = lambda size: 255
     table, beat_arrays = [], []
     for ident, name, level, use, fur, conv in songs:
         song = conv["song"]
@@ -428,15 +425,7 @@ def convert(levels=None):
         print(f"  {fur.name} -> {name}: {use}; {song['bytes'] + song['wave_bytes']} B"
               + (", approximate loop (intro and first pass exact)" if conv["approx"] else ""))
     write_sources(songs, table, beat_arrays, levels, banks)
-    used_banks = sorted(b for b, f in banks.free.items() if f < 16384)
-    runs = []
-    for b in used_banks:
-        if runs and runs[-1][1] == b - 1:
-            runs[-1][1] = b
-        else:
-            runs.append([b, b])
-    print(f"  {len(songs)} Furnace song(s) in banks " + ", ".join(f"{a}..{b}" if a < b else f"{a}" for a, b in runs)
-          if used_banks else "  no Furnace songs")
+    print(f"  {len(songs)} Furnace song(s), banks assigned when the ROM is linked")
 
 
 def write_sources(songs, table, beat_arrays, levels, banks):

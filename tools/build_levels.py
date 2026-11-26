@@ -197,7 +197,7 @@ def used_banks(generated=()):
         if p.parent == LEVELS_DIR or p.resolve() in generated:
             continue
         m = re.search(r'^#pragma\s+bank\s+(\d+)', p.read_text(errors="ignore"), re.M)
-        if m:
+        if m and int(m.group(1)) != 255:   # 255: auto-banked at link time (the Furnace songs)
             used.add(int(m.group(1)))
     return used
 

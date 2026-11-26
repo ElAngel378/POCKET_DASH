@@ -11,6 +11,7 @@
 *.rst
 *.noi
 *.lk
+*.rel
 
 # Python
 __pycache__/
