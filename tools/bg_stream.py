@@ -467,7 +467,7 @@ def stripe_tiles(st, novel, fd_pal):
 
 def _sky_parts(px):
     """The 4-connected areas of colour 0 in a tile: [(pixel mask, edge masks: top, bottom, left,
-    right as 8-bit row / column masks)]"""
+    right as 8-bit row / column masks, pixels, has a 3x3 square)]"""
     seen, parts = 0, []
     for i in range(64):
         if px[i] or seen >> i & 1:
@@ -486,14 +486,21 @@ def _sky_parts(px):
         seen |= mask
         edge = [sum(1 << x for x in range(8) if mask >> x & 1), sum(1 << x for x in range(8) if mask >> (56 + x) & 1),
                 sum(1 << y for y in range(8) if mask >> (8 * y) & 1), sum(1 << y for y in range(8) if mask >> (8 * y + 7) & 1)]
-        parts.append((mask, edge))
+        wide = any(all(mask >> (8 * (y + j) + x + i) & 1 for i in range(3) for j in range(3))
+                   for y in range(6) for x in range(6))
+        parts.append((mask, edge, bin(mask).count("1"), wide))
     return parts
+
+
+POCKET = 64
 
 
 def outside_masks(st, art):
     """STRIPES only outside the objects' borders: for each pool tile, the masks (64 bits) of its
-    colour 0 pixels that join the open sky (the parallax) in its uses, over the whole level (a hole
-    in a block, a line between two blocks: not). Empty quarters are open; ground and saws are walls"""
+    colour 0 pixels that are background in its uses, over the whole level: the sky that joins the
+    open sky (the parallax), or a closed pocket of at least POCKET pixels and 3 x 3 somewhere (between
+    spikes and a ceiling); not a spike's hollow or a line in a block. Empty quarters are open; ground
+    and saws are walls"""
     cache = {}
 
     def parts_of(px):
@@ -536,26 +543,34 @@ def outside_masks(st, art):
     SIDES = ((1, 0, 3, 2), (0, 1, 1, 0))     # (dx, dy, my edge, its edge)
     for (X, Y), (_, ps) in tiles.items():
         base = node[(X, Y)]
-        for i, (_, edge) in enumerate(ps):
+        for i, (_, edge, _, _) in enumerate(ps):
             if (Y == 0 and edge[0]) or (X == 0 and edge[2]) or (X == W - 1 and edge[3]):
                 union(base + i, 0)
         for dx, dy, mine, theirs in SIDES + ((-1, 0, 2, 3), (0, -1, 0, 1)):
             n = node.get((X + dx, Y + dy))
             if n == OPEN:
-                for i, (_, edge) in enumerate(ps):
+                for i, (_, edge, _, _) in enumerate(ps):
                     if edge[mine]:
                         union(base + i, 0)
             elif n is not None and n >= 0 and (dx, dy) in ((1, 0), (0, 1)):
-                for i, (_, edge) in enumerate(ps):
-                    for j, (_, e2) in enumerate(tiles[(X + dx, Y + dy)][1]):
+                for i, (_, edge, _, _) in enumerate(ps):
+                    for j, (_, e2, _, _) in enumerate(tiles[(X + dx, Y + dy)][1]):
                         if edge[mine] & e2[theirs]:
                             union(base + i, n + j)
+    size, wide = {}, set()
+    for (X, Y), (_, ps) in tiles.items():
+        for i, (_, _, n, w) in enumerate(ps):
+            r = find(node[(X, Y)] + i)
+            size[r] = size.get(r, 0) + n
+            if w:
+                wide.add(r)
+    back = {r for r in size if r == 0 or (size[r] >= POCKET and r in wide)}
     out = {}
     for (X, Y), (t, ps) in tiles.items():
         if t is None:
             continue
         base = node[(X, Y)]
-        out.setdefault(t, set()).add(sum(mask for i, (mask, _) in enumerate(ps) if find(base + i) == 0))
+        out.setdefault(t, set()).add(sum(mask for i, (mask, _, _, _) in enumerate(ps) if find(base + i) in back))
     return out
 
 
