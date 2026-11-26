@@ -595,7 +595,9 @@ void bg_stream_spin(void) BANKED {
     }
     uint8_t k = (uint8_t)(bs_spin_n - bs_spin_pos);
     if (k > BS_SPIN_CHUNK) k = BS_SPIN_CHUNK;
-    uint16_t g = bs_spin_tile + (uint16_t)bs_spin_frame * bs_spin_n + bs_spin_pos;
+    // (STRIPES: the striped frames, after the plain ones: tools/bg_stream.py)
+    uint8_t f = setting_bg_stripes ? (uint8_t)(bs_spin_frame + BS_SPIN_FRAMES) : bs_spin_frame;
+    uint16_t g = bs_spin_tile + (uint16_t)f * bs_spin_n + bs_spin_pos;
     bg_saw_src = TILE_ADDR(g);
     bg_saw_bank = TILE_BANK(g);
     bg_saw_dst = (uint16_t)0x1000 + ((uint16_t)(BS_SPIN_BASE + bs_spin_pos) << 4);

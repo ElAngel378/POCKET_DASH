@@ -457,8 +457,16 @@ def stripe_tiles(st, novel, fd_pal):
             for q, px in enumerate(st.mq[v]):
                 k = None if px is None else st.key(v, px)
                 if k in st.index:
-                    colour.setdefault(st.index[k], set()).add(colour_of(p, q) if len(px) != SPIN_FRAMES else None)
+                    colour.setdefault(st.index[k], set()).add(colour_of(p, q))
     return {t: STRIPE_BIT | (STRIPE_C2 if c == {2} else 0) for t, c in colour.items() if len(c) == 1 and None not in c}
+
+
+def striped(px, bits):
+    """px with the stripes bg_stream.c stripe_tiles draws for a tile with these record bits"""
+    if not bits & STRIPE_BIT:
+        return px
+    c = 2 if bits & STRIPE_C2 else 1
+    return [c if v == 0 and i & 1 else v for i, v in enumerate(px)]
 
 
 def tile_bytes(px):
@@ -643,7 +651,10 @@ def write(pools):
             space += tiles
             if st.spin:
                 # the frames, one after the other, in one bank (one DMA reads them)
+                # then the same frames striped (STRIPES, bg_stream.c bg_stream_spin)
                 data = b"".join(tile_bytes(st.pool[t][f]) for f in range(SPIN_FRAMES) for t in st.spin)
+                data += b"".join(tile_bytes(striped(st.pool[t][f], st.stripes.get(t, 0)))
+                                 for f in range(SPIN_FRAMES) for t in st.spin)
                 if len(space) // 16384 != (len(space) + len(data) - 1) // 16384:
                     space += bytes(16384 - len(space) % 16384)
                 spin[name] = (len(space) // 16, len(st.spin))
