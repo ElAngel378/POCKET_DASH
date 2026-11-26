@@ -585,6 +585,18 @@ void famidash_dmg_band_step(uint8_t *idx) BANKED {
     --famidash_fade_left;
 }
 
+// a + b - c per 5-bit channel, kept to 0..31
+static palette_color_t stripe_mate(palette_color_t a, palette_color_t b, palette_color_t c) {
+    palette_color_t out = 0;
+    for (uint8_t sh = 0; sh < 15u; sh += 5u) {
+        int8_t v = (int8_t)((int8_t)((a >> sh) & 31u) + (int8_t)((b >> sh) & 31u) - (int8_t)((c >> sh) & 31u));
+        if (v < 0) v = 0;
+        if (v > 31) v = 31;
+        out |= (palette_color_t)((uint16_t)(uint8_t)v << sh);
+    }
+    return out;
+}
+
 void famidash_apply_bg_trigger(uint8_t color_id, uint8_t time) BANKED {
     palette_color_t c = level_colour(color_id)->color;
     if (c == current_sky_color) return;
@@ -611,9 +623,11 @@ void famidash_apply_bg_trigger(uint8_t color_id, uint8_t time) BANKED {
     uint8_t k = setting_bg_shades ? SH_BORDER : SH_OLD_BORDER;   // border, body, shadow in a row
     famidash_bg_target[13] = shade(c, k);
     famidash_bg_target[14] = shade(c, (uint8_t)(k + 1u));
-    // colour 3: the parallax stripes (tools/stripe_parallax.py): the sky with STRIPES on (Famidash's
-    // look), else the body colour (no stripes)
-    famidash_bg_target[15] = setting_bg_stripes ? c : famidash_bg_target[14];
+    // colour 3: the parallax stripes (tools/stripe_parallax.py). STRIPES on: sky + darker - body, so
+    // a stripe pair averages (LCD frame blending) to the object stripes' (sky, darker sky) shade;
+    // off: the body colour (no stripes)
+    famidash_bg_target[15] = setting_bg_stripes ? stripe_mate(c, darker, famidash_bg_target[14])
+                                                : famidash_bg_target[14];
 
     // Palette 4: Ground Grid (Color 0 is the top white line, always pure white)
     famidash_bg_target[16] = RGB(31, 31, 31);

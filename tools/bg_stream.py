@@ -11,6 +11,7 @@ Not streamed (handled as before): the transparent tile 12 (CGB: the parallax sho
 saws (CGB: VRAM bank 1; DMG: their own slots, see build_bg_tiles.py), CGB's ground look metatiles
 (drawn with the ground strip tiles).
 """
+import os
 import sys
 from pathlib import Path
 
@@ -101,6 +102,7 @@ class Stream:
         """novel: the level's own metatiles (tools/compose.py): id -> {"cgb": 4 quarters, "dmg": ...}"""
         self.name, self.cgb = name, cgb
         self.stripes = {}       # pool tile -> its STRIPE_BIT | STRIPE_C2 bits (write)
+        self.smask = {}         # pool tile -> its pixels that get stripes (64 bits; write)
         self.b1slots = list(bank1)
         self.own = sorted(novel or {})
         big_saw = any(m in BG.BIG_SAW_PARTS and m not in (novel or {}) for col in grid for m in col)
@@ -463,12 +465,114 @@ def stripe_tiles(st, novel, fd_pal):
     return {t: STRIPE_BIT | (STRIPE_C2 if c == {2} else 0) for t, c in colour.items() if len(c) == 1 and None not in c}
 
 
-def striped(px, bits):
-    """px with the stripes bg_stream.c stripe_tiles draws for a tile with these record bits"""
+def _sky_parts(px):
+    """The 4-connected areas of colour 0 in a tile: [(pixel mask, edge masks: top, bottom, left,
+    right as 8-bit row / column masks)]"""
+    seen, parts = 0, []
+    for i in range(64):
+        if px[i] or seen >> i & 1:
+            continue
+        mask, todo = 0, [i]
+        while todo:
+            j = todo.pop()
+            if mask >> j & 1 or px[j]:
+                continue
+            mask |= 1 << j
+            x, y = j & 7, j >> 3
+            if x: todo.append(j - 1)
+            if x < 7: todo.append(j + 1)
+            if y: todo.append(j - 8)
+            if y < 7: todo.append(j + 8)
+        seen |= mask
+        edge = [sum(1 << x for x in range(8) if mask >> x & 1), sum(1 << x for x in range(8) if mask >> (56 + x) & 1),
+                sum(1 << y for y in range(8) if mask >> (8 * y) & 1), sum(1 << y for y in range(8) if mask >> (8 * y + 7) & 1)]
+        parts.append((mask, edge))
+    return parts
+
+
+def outside_masks(st, art):
+    """STRIPES only outside the objects' borders: for each pool tile, the masks (64 bits) of its
+    colour 0 pixels that join the open sky (the parallax) in its uses, over the whole level (a hole
+    in a block, a line between two blocks: not). Empty quarters are open; ground and saws are walls"""
+    cache = {}
+
+    def parts_of(px):
+        if px not in cache:
+            cache[px] = _sky_parts(px)
+        return cache[px]
+    W, H = 2 * len(st.grid), 2 * len(st.grid[0])
+    OPEN, WALL = -1, -2
+    node = {}                 # (X, Y) -> first union-find id of its parts, or OPEN / WALL
+    parent = [0]              # 0: the open sky
+    tiles = {}                # (X, Y) -> (pool tile, its parts)
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    def union(a, b):
+        a, b = find(a), find(b)
+        if a != b:
+            parent[max(a, b)] = min(a, b)
+    for c, col in enumerate(st.grid):
+        for r, v in enumerate(col):
+            m = v[0] if isinstance(v, tuple) else v
+            for q, px in enumerate(st.mq[v]):
+                X, Y = 2 * c + (q & 1), 2 * r + (q >> 1)
+                if px is None:
+                    famidash = m not in st.own and not isinstance(v, tuple)
+                    node[(X, Y)] = WALL if famidash and (m in CGB_GROUND_LOOK or m in BG.SAW_METATILES
+                                                         or m == BG.SAW_CENTER_MT) else OPEN
+                    continue
+                f = px[0] if len(px) == SPIN_FRAMES else px
+                k = st.key(v, px)
+                ps = parts_of(f)
+                node[(X, Y)] = len(parent)
+                parent.extend(range(len(parent), len(parent) + len(ps)))
+                tiles[(X, Y)] = (st.index.get(k), ps)
+    # joins: right and down neighbours; the level's top, left and right edges are open sky
+    SIDES = ((1, 0, 3, 2), (0, 1, 1, 0))     # (dx, dy, my edge, its edge)
+    for (X, Y), (_, ps) in tiles.items():
+        base = node[(X, Y)]
+        for i, (_, edge) in enumerate(ps):
+            if (Y == 0 and edge[0]) or (X == 0 and edge[2]) or (X == W - 1 and edge[3]):
+                union(base + i, 0)
+        for dx, dy, mine, theirs in SIDES + ((-1, 0, 2, 3), (0, -1, 0, 1)):
+            n = node.get((X + dx, Y + dy))
+            if n == OPEN:
+                for i, (_, edge) in enumerate(ps):
+                    if edge[mine]:
+                        union(base + i, 0)
+            elif n is not None and n >= 0 and (dx, dy) in ((1, 0), (0, 1)):
+                for i, (_, edge) in enumerate(ps):
+                    for j, (_, e2) in enumerate(tiles[(X + dx, Y + dy)][1]):
+                        if edge[mine] & e2[theirs]:
+                            union(base + i, n + j)
+    out = {}
+    for (X, Y), (t, ps) in tiles.items():
+        if t is None:
+            continue
+        base = node[(X, Y)]
+        out.setdefault(t, set()).add(sum(mask for i, (mask, _) in enumerate(ps) if find(base + i) == 0))
+    return out
+
+
+ODD_COLUMNS = sum(1 << (8 * y + x) for y in range(8) for x in range(1, 8, 2))
+
+
+def sky_bits(px):
+    return sum(1 << i for i in range(64) if px[i] == 0)
+
+
+def striped(px, bits, mask):
+    """px with the stripes bg_stream.c stripe_tiles draws for a tile with these record bits, on the
+    pixels of mask (64 bits) that are sky"""
     if not bits & STRIPE_BIT:
         return px
     c = 2 if bits & STRIPE_C2 else 1
-    return [c if v == 0 and i & 1 else v for i, v in enumerate(px)]
+    return [c if v == 0 and mask >> i & 1 else v for i, v in enumerate(px)]
 
 
 def tile_bytes(px):
@@ -617,6 +721,7 @@ def write(pools):
     space = bytearray()    # the tile space
     first = {}             # (level, platform) -> its first tile in the space
     spin = {}              # level -> (its spinning tiles' first tile in the space, their number)
+    masks = {}             # level -> its STRIPES masks' first tile in the space (CGB)
     bank1 = {}             # level -> {id: its palette byte at the start} of the ids in VRAM bank 1 there
     snaps = {}             # (level, platform) -> (snapshot_bytes, record starts, their columns)
     piece_at = {}          # (level, platform) -> each record piece's first byte in the records
@@ -640,6 +745,20 @@ def write(pools):
             st.simulate(cols)
             st.stripes = stripe_tiles(st, novel, fd_pal)
             if cgb:
+                # only the sky outside the objects (outside_masks; a tile shown both ways: where
+                # every use has open sky), on the odd columns; no such pixel: no stripes
+                om = outside_masks(st, art)
+                st.smask = {}
+                for t in list(st.stripes):
+                    m = ODD_COLUMNS
+                    for x in om.get(t, {0}):
+                        m &= x
+                    m &= sky_bits(st.pool[t][0] if len(st.pool[t]) == SPIN_FRAMES else st.pool[t])
+                    if m:
+                        st.smask[t] = m
+                    else:
+                        del st.stripes[t]
+            if cgb:
                 bank1[name] = {m: v for m, v in st.pal_start.items() if v & BANK1_PAL}
             # DMG: all the tiles, then all of them mirrored (runs of tiles copy in one go)
             tiles = b"".join(tile_bytes(px[0] if len(px) == SPIN_FRAMES else px) for px in st.pool)
@@ -655,11 +774,24 @@ def write(pools):
                 # the frames, one after the other, in one bank (one DMA reads them)
                 # then the same frames striped (STRIPES, bg_stream.c bg_stream_spin)
                 data = b"".join(tile_bytes(st.pool[t][f]) for f in range(SPIN_FRAMES) for t in st.spin)
-                data += b"".join(tile_bytes(striped(st.pool[t][f], st.stripes.get(t, 0)))
+                # (the other frames: their sky where frame 0 has open sky or the object)
+                data += b"".join(tile_bytes(striped(st.pool[t][f], st.stripes.get(t, 0), st.smask.get(t, 0)
+                                                    | (ODD_COLUMNS & ~sky_bits(st.pool[t][0]))))
                                  for f in range(SPIN_FRAMES) for t in st.spin)
                 if len(space) // 16384 != (len(space) + len(data) - 1) // 16384:
                     space += bytes(16384 - len(space) % 16384)
                 spin[name] = (len(space) // 16, len(st.spin))
+                space += data
+            if cgb:
+                # STRIPES: each tile's outside mask, a byte a row (its odd columns; bg_stream.c
+                # stripe_tiles), two tiles to a space tile, in one bank
+                data = bytes(sum(1 << (7 - x) for x in range(8) if st.smask.get(t, 0) >> (8 * y + x) & 1)
+                             for t in range(len(st.pool)) for y in range(8))
+                data += bytes(len(data) % 16)
+                assert len(data) <= 16384, "%s: masks over a bank" % name
+                if len(space) // 16384 != (len(space) + len(data) - 1) // 16384:
+                    space += bytes(16384 - len(space) % 16384)
+                masks[name] = len(space) // 16
                 space += data
             parts[tag] = (recs, starts)
         # A level with more records than a bank: each platform's first MAIN_PART bytes here, the
@@ -786,6 +918,9 @@ def write(pools):
           % ", ".join(str(spin.get(n, (0, 0))[0]) for n, *_ in pools),
           "static const uint8_t bs_spin_count[BS_LEVEL_COUNT] = { %s };"
           % ", ".join(str(spin.get(n, (0, 0))[1]) for n, *_ in pools)]
+    H += ["// per level: its STRIPES masks (CGB): first tile in the space (8 bytes a pool tile)",
+          "static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { %s };"
+          % ", ".join(str(masks.get(n, 0)) for n, *_ in pools)]
     H += ["// per level: the CGB data, then the DMG data (DMG: the tiles, then the same tiles mirrored)",
           "static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {"]
     H += ["    %d, %d," % (first[(n, "cgb")], first[(n, "dmg")]) for n, *_ in pools] + ["};"]

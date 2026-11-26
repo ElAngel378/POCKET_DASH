@@ -73,11 +73,18 @@ static uint8_t run_slot, run_n;
 static uint16_t run_tile;
 // STRIPES setting (CGB): a tile whose record has bit 14 (tools/bg_stream.py STRIPE_BIT) gets
 // Famidash's stripes: colour 0 on the odd pixel columns becomes the darker sky, colour 1 (bit 13,
-// STRIPE_C2: colour 2)
+// STRIPE_C2: colour 2); only where the sky is outside the objects: the tile's mask, a byte a row
+// (bs_mask_first: 8 bytes a pool tile, in one bank)
 #define STRIPED(t) (((t) & 0x4000u) && setting_bg_stripes)
 static void stripe_tiles(uint8_t *p, uint8_t n, uint16_t t) {
     uint8_t c2 = (t & 0x2000u) ? 1u : 0u;
-    for (uint16_t r = (uint16_t)n << 3; r; r--, p += 2) p[c2] |= (uint8_t)(~(p[0] | p[1]) & 0x55u);
+    uint16_t at = (uint16_t)((t & 0x1FFFu) << 3);         // the first tile's mask, bytes from the base
+    uint16_t base = bs_mask_first[bs_level];    // (not a static: stack headroom)
+    uint8_t m[8];
+    for (; n; n--, at += 8u) {
+        fur_copy_banked(m, TILE_ADDR(base) + at, 8, TILE_BANK(base));
+        for (uint8_t r = 0; r < 8u; r++, p += 2) p[c2] |= (uint8_t)(~(p[0] | p[1]) & m[r]);
+    }
 }
 
 static void run_flush(void) {
@@ -88,7 +95,8 @@ static void run_flush(void) {
         uint16_t k = 1024u - (g & 1023u);     // up to the end of the bank
         if (k > run_n) k = run_n;
         vram_copy_banked(BG_TILE_ADDR(s), TILE_ADDR(g), k << 4, TILE_BANK(g));
-        if (STRIPED(run_tile)) stripe_tiles(BG_TILE_ADDR(s), (uint8_t)k, run_tile);   // (display off)
+        // (display off; the run's tiles from here: its first + those done)
+        if (STRIPED(run_tile)) stripe_tiles(BG_TILE_ADDR(s), (uint8_t)k, (uint16_t)(run_tile + (uint8_t)(s - run_slot)));
         s += (uint8_t)k;
         g += k;
         run_n -= (uint8_t)k;
