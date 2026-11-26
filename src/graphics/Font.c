@@ -1,3 +1,7 @@
+// Profiling ROM only (make PROFILE=1): bank 0 is full, its section markers push it over
+#ifdef DEBUG_PROFILE
+#pragma bank 19
+#endif
 /*
 
  FONT.C
