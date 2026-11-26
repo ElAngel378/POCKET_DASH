@@ -6,6 +6,7 @@
 #include "fade.h"
 #include "bg_parallax.h"
 #include "assets.h"
+#include "settings.h"
 
 // Sky/ground colours per NES colour id live in famidash_bg_tables.h, generated
 // by tools/gen_famidash_bg_tables.py from Famidash's own NES palette.
@@ -421,7 +422,9 @@ static void shadow_fake_spike_palette(void) {
     uint8_t sr = s[0] & 31u, sg = (uint8_t)((s[0] >> 5) | (s[1] << 3)) & 31u, sb = (s[1] >> 2) & 31u;
     uint8_t r = s[6] & 31u, g = (uint8_t)((s[6] >> 5) | (s[7] << 3)) & 31u, b = (s[7] >> 2) & 31u;
     uint8_t r3 = (uint8_t)(sr + sr + sr), g3 = (uint8_t)(sg + sg + sg), b3 = (uint8_t)(sb + sb + sb);
-    shadow_bkg_palettes[26] = RGB((uint8_t)(sr >> 2), (uint8_t)(sg >> 2), (uint8_t)(sb >> 2));
+    // (STRIPES: the darker sky instead, the stripes of palette 6's tiles: tools/bg_stream.py)
+    shadow_bkg_palettes[26] = setting_bg_stripes ? famidash_bg_palettes[1]
+        : RGB((uint8_t)(sr >> 2), (uint8_t)(sg >> 2), (uint8_t)(sb >> 2));
     shadow_bkg_palettes[30] = RGB((uint8_t)(r3 >> 2), (uint8_t)(g3 >> 2), (uint8_t)(b3 >> 2));
     r = (uint8_t)(r + r + r); g = (uint8_t)(g + g + g); b = (uint8_t)(b + b + b);
     shadow_bkg_palettes[27] = shadow_bkg_palettes[31] =

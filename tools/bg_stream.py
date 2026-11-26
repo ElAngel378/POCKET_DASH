@@ -412,9 +412,10 @@ class Stream:
 # parallax' look) instead of a flat block of sky. A record's tile has STRIPE_BIT set for a tile
 # every use of which shows it in palettes with the darker sky as the same colour (STRIPE_COLOUR,
 # famidash_bg.c: colour 1 of 0 objects, 2 BG spikes, 5 fake spikes; colour 2 of 7, the faded looks
-# and the player colour 2 decorations; STRIPE_C2 set), never X flipped (the stripes would land on
-# even columns there), and not spinning (its other frames come straight from ROM).
-STRIPE_COLOUR = {0: 1, 2: 1, 5: 1, 7: 2}
+# and the player colour 2 decorations; and of 6, GDA's shades: famidash_bg.c turns its quarter sky
+# into the darker sky with STRIPES on; STRIPE_C2 set), never X flipped (the stripes would land on
+# even columns there). Spinning tiles: a striped copy of their frames (write).
+STRIPE_COLOUR = {0: 1, 2: 1, 5: 1, 6: 2, 7: 2}
 STRIPE_BIT = 0x40      # in the tile's high byte
 STRIPE_C2 = 0x20       # ... the stripes in colour 2
 
