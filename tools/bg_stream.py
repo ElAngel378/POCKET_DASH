@@ -145,9 +145,10 @@ class Stream:
                 moving += new
             else:
                 print("  %s: no room for %s to spin (%d tiles, %d of %d used; a tile layer with the property Spin = false keeps its objects still)" % (name, key, len(new), len(moving), spin_max))
+        # (a still quarter with nothing in its frame 0: empty, the parallax shows, not a tile of sky)
         for m in used:
-            self.mq[m] = [px[0] if px is not None and len(px) == SPIN_FRAMES and px not in moving else px
-                          for px in self.mq[m]]
+            self.mq[m] = [(px[0] if any(px[0]) else None) if px is not None and len(px) == SPIN_FRAMES
+                          and px not in moving else px for px in self.mq[m]]
         pinned = list(range(SPIN_BASE, SPIN_BASE + len(moving)))
         self.slots = [s for s in slots if s not in pinned]
         # CGB: when a part of the level needs more tiles than the bank 0 slots, some looks go to

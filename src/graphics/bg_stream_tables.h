@@ -78,7 +78,7 @@ extern const uint8_t bs_test2_dmg_recs[];
 #define BS_SPIN_BASE 28
 #define BS_SPIN_FRAMES 3
 // per level: its spinning tiles (CGB): first tile in the space, number
-static const uint16_t bs_spin_first[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5398, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12712, 0 };
+static const uint16_t bs_spin_first[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5398, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12709, 0 };
 static const uint8_t bs_spin_count[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0 };
 // per level: the CGB data, then the DMG data (DMG: the tiles, then the same tiles mirrored)
 static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
@@ -94,17 +94,17 @@ static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
     3689, 3812,
     4472, 4556,
     5224, 5548,
-    6588, 7157,
-    8785, 8894,
-    9642, 9700,
-    9932, 9992,
-    10272, 10330,
-    10696, 10744,
-    10982, 11045,
-    11335, 11412,
-    11976, 12035,
-    12469, 12736,
-    13224, 13240,
+    6588, 7154,
+    8782, 8891,
+    9639, 9697,
+    9929, 9989,
+    10269, 10327,
+    10693, 10741,
+    10979, 11042,
+    11332, 11409,
+    11973, 12032,
+    12466, 12733,
+    13221, 13237,
 };
 // per level: the CGB, then the DMG saved stream states (tools/bg_stream.py snapshot_bytes)
 typedef struct { uint16_t k, col; const uint8_t *rp, *sp; uint8_t rbank, sbank; } BsSkip;
