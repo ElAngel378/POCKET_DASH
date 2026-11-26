@@ -306,7 +306,13 @@ static void menu_vbl_isr(void) __nonbanked {
 static void menu_load_dmg_sky_tiles(void) __nonbanked {
     uint8_t prev_bank = _current_bank;
     SWITCH_ROM(BANK(bg_parallax_data_0));
-    set_bkg_data(DMG_SKY_TILE, BG_PARALLAX_NUM_TILES, bg_parallax_phases_0[0]);
+    // the CGB stripes (colour 3, tools/stripe_parallax.py) back into the body colour 2
+    const uint8_t *src = bg_parallax_phases_0[0];
+    uint8_t row[16];
+    for (uint8_t t = 0; t < BG_PARALLAX_NUM_TILES; t++, src += 16) {
+        for (uint8_t i = 0; i < 16; i += 2) { row[i] = (uint8_t)(src[i] & ~src[i + 1]); row[i + 1] = src[i + 1]; }
+        set_bkg_data((uint8_t)(DMG_SKY_TILE + t), 1, row);
+    }
     SWITCH_ROM(prev_bank);
 }
 

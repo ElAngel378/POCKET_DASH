@@ -608,7 +608,9 @@ void famidash_apply_bg_trigger(uint8_t color_id, uint8_t time) BANKED {
     uint8_t k = setting_bg_shades ? SH_BORDER : SH_OLD_BORDER;   // border, body, shadow in a row
     famidash_bg_target[13] = shade(c, k);
     famidash_bg_target[14] = shade(c, (uint8_t)(k + 1u));
-    famidash_bg_target[15] = shade(c, (uint8_t)(k + 2u));
+    // colour 3: the parallax stripes (tools/stripe_parallax.py): the sky with STRIPES on (Famidash's
+    // look), else the body colour (no stripes)
+    famidash_bg_target[15] = setting_bg_stripes ? c : famidash_bg_target[14];
 
     // Palette 4: Ground Grid (Color 0 is the top white line, always pure white)
     famidash_bg_target[16] = RGB(31, 31, 31);

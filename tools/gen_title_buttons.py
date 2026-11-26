@@ -334,7 +334,8 @@ def sky_tiles():
     b = [int(x, 16) for x in re.findall(r'0x([0-9A-Fa-f]{2})', s)][:768]
     def px(t, x, y):
         d = b[t * 16:t * 16 + 16]
-        return ((d[2 * y] >> (7 - x)) & 1) | (((d[2 * y + 1] >> (7 - x)) & 1) << 1)
+        c = ((d[2 * y] >> (7 - x)) & 1) | (((d[2 * y + 1] >> (7 - x)) & 1) << 1)
+        return 2 if c == 3 else c   # the CGB stripes (tools/stripe_parallax.py)
     return px
 
 def sky_ty0(ty): return (0, 16, 32)[(ty >> 1) % 3] + ((ty & 1) << 3)

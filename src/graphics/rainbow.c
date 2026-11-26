@@ -1,5 +1,6 @@
 #pragma bank 2
 
+#include "settings.h"
 #include <gb/gb.h>
 #include <gb/cgb.h>
 #include <stdint.h>
@@ -166,7 +167,7 @@ void apply_rainbow_palette(uint8_t color_index) BANKED {
     bg_pals[0] = sky;
     bg_pals[1] = shade(sky, 8);
     bg_pals[2] = shade(sky, 11);
-    bg_pals[3] = shade(sky, 6);
+    bg_pals[3] = setting_bg_stripes ? sky : bg_pals[2];   // the parallax stripes (STRIPES)
     bg_pals[4] = RGB(31, 31, 31);
     bg_pals[5] = shade(sky, 12);
     bg_pals[6] = shade(sky, 6);
