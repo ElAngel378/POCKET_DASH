@@ -3,30 +3,25 @@
 #include "sgb.h"
 #include "assets.h"
 #include "gameplay.h"
-#include "hUGEDriver.h"
 #include "states.h"
 #include "sample_player.h"
 #include "bg_parallax.h"
 #include "music.h"
 #include "furplayer.h"
 
-extern const hUGESong_t menuloop;
-
 uint8_t music_ready = 0;
-volatile uint16_t music_ticks;   // hUGE_dosound calls since init_music_banked (music_beats.c)
+volatile uint16_t music_ticks;   // Furnace ticks since the song started (music_beats.c)
 uint8_t redraw = 1;
 uint8_t selected = 0;
 // build.bat <level> sets this in a copy of the ROM (tools/build.py): start straight in that level
 volatile const uint8_t boot_level = 0xFFu;
-volatile uint8_t current_song_bank = 0;
 volatile uint8_t current_music_divider = 176;
 volatile uint8_t cgb_music_tick = 0;
 extern uint16_t fur_end;   // music_select.c
 // CGB, Furnace songs slower than 32 Hz: the timer runs at DMG rates and every other interrupt ticks
 volatile uint8_t fur_half = 0;
-static uint16_t music_time_acc = 0;
 
-// music_driver and the fur_t* pacing state are in HRAM (src/furnace/music_hram.s)
+// the fur_t* pacing state is in HRAM (src/furnace/music_hram.s)
 
 // timer counts until the next Furnace tick: fur_tbase, one more when the fraction carries over
 static uint8_t fur_period_counts(void) {
@@ -68,9 +63,6 @@ void level_select_vbl_isr(void) {
   active_banner_scx = level_banner_scx;
 }
 
-#define HUGE_ORDER_CNT     (*((volatile uint8_t *)(&hUGE_mute_mask - 0x1D)))
-#define HUGE_CURRENT_ORDER (*((volatile uint8_t *)(&hUGE_mute_mask + 6)))
-
 // A Furnace tick in a level runs whole, with interrupts off: when the VBlank handler came in the
 // middle of one (~8% of them), its register writes landed ~1 ms apart and wave synths sounded
 // worse. A tick takes up to ~15k cycles (~33 lines, half in double speed): one due within
@@ -81,7 +73,7 @@ void level_select_vbl_isr(void) {
 
 // not inline: it is called from four places and bank 0 is full
 static void step_music(void) {
-  if (music_driver == MUSIC_FUR && bg_vbl_on && (LCDC_REG & LCDCF_ON)) {
+  if (bg_vbl_on && (LCDC_REG & LCDCF_ON)) {
     uint8_t ly = LY_REG;
     // also once line 144 is reached with the VBlank handler still to come (the timer interrupt's
     // entry takes ~3 lines)
@@ -90,51 +82,29 @@ static void step_music(void) {
       return;
     }
   }
-  uint8_t order_before = HUGE_CURRENT_ORDER;
-  uint8_t prev_bank = _current_bank;
   uint8_t prev_ie = IE_REG;
-  // A music tick takes up to ~3k dots. If VBlank starts meanwhile, the VBlank
-  // handler (scroll, palettes, parallax GDMA, map uploads) must be able to preempt
-  // it, or its work would land outside VBlank. Only VBlank may nest, and the scanline
-  // (STAT) handler when it is on: the DMG menus change SCX at a scanline, and a music
+  // In a level (bg_vbl_on) a tick runs whole (see above). Elsewhere the scanline (STAT) handler,
+  // when it is on, may nest, with VBlank: the DMG menus change SCX at a scanline, and a music
   // tick in the way made that land up to 7 lines late (the sky's top rows jumped).
-  // With a scanline handler on, VBlank nests too (the level select has no bg handler).
-  uint8_t nest = (bg_vbl_on || (prev_ie & LCD_IFLAG)) ? (uint8_t)(VBL_IFLAG | (prev_ie & LCD_IFLAG)) : 0;
-  if (music_driver == MUSIC_FUR && bg_vbl_on) nest = 0;   // whole (see above)
+  uint8_t nest = (!bg_vbl_on && (prev_ie & LCD_IFLAG)) ? (uint8_t)(VBL_IFLAG | LCD_IFLAG) : 0;
   if (nest) {
     IE_REG = nest;
     enable_interrupts();
   }
-  if (music_driver == MUSIC_FUR) {
-    fur_tick();   // bank 0, restores the bank
-  } else {
-    SWITCH_ROM(current_song_bank);
-    hUGE_dosound();
-    SWITCH_ROM(prev_bank);
-  }
+  fur_tick();   // bank 0, restores the bank
   music_ticks++;
   if (nest) {
     disable_interrupts();
     IE_REG = prev_ie;
   }
 
-  if (music_driver == MUSIC_FUR) {
-    if (fur_end && music_ticks >= fur_end) fur_playing = 0;   // one pass done: no loop, like the hUGE songs
-    if (!fur_playing) {   // FFxx: the song ended, silence it like the hUGE level songs below
-      music_ready = 0;
-      NR12_REG = 0; NR14_REG = 0x80;
-      NR22_REG = 0; NR24_REG = 0x80;
-      NR30_REG = 0;
-      NR42_REG = 0; NR44_REG = 0x80;
-    }
-  } else if (current_song_bank != 1 && current_song_bank != 212) {
-    if (order_before == (uint8_t)(HUGE_ORDER_CNT - 2) && HUGE_CURRENT_ORDER == 0) {
-      music_ready = 0;
-      NR12_REG = 0; NR14_REG = 0x80;
-      NR22_REG = 0; NR24_REG = 0x80;
-      NR30_REG = 0;
-      NR42_REG = 0; NR44_REG = 0x80;
-    }
+  if (fur_end && music_ticks >= fur_end) fur_playing = 0;   // one pass done: level songs don't loop
+  if (!fur_playing) {   // FFxx: the song ended: silence it
+    music_ready = 0;
+    NR12_REG = 0; NR14_REG = 0x80;
+    NR22_REG = 0; NR24_REG = 0x80;
+    NR30_REG = 0;
+    NR42_REG = 0; NR44_REG = 0x80;
   }
 }
 
@@ -162,11 +132,8 @@ static uint8_t music_blocked;   // a tick waits for time (the timer is stopped)
 
 // The time a music tick takes (the timer pacing, main.c / music_select.c)
 static uint16_t music_tick_time(void) {
-  if (music_driver == MUSIC_FUR) {
-    if (_cpu == CGB_TYPE && !fur_half) return (uint16_t)((uint16_t)fur_tbase << 6) + (fur_tfrac >> 8);
-    return (uint16_t)((uint16_t)fur_tbase << 7) + (fur_tfrac >> 7);
-  }
-  return (uint16_t)(256u - current_music_divider) << 7;   // CGB: every other interrupt ticks
+  if (_cpu == CGB_TYPE && !fur_half) return (uint16_t)((uint16_t)fur_tbase << 6) + (fur_tfrac >> 8);
+  return (uint16_t)((uint16_t)fur_tbase << 7) + (fur_tfrac >> 7);
 }
 
 // The timer says a tick is due (sound effect samples: not paced, the timer runs them)
@@ -191,7 +158,7 @@ static void music_unblock(void) {
   music_blocked = 0;
   TIMA_REG = TMA_REG;
   IF_REG &= ~TIM_IFLAG;
-  cgb_music_tick = 1;   // CGB hUGE / slow Furnace songs: the next interrupt is the half that skips
+  cgb_music_tick = 1;   // CGB, slow Furnace songs: the next interrupt is the half that skips
   TAC_REG = 0x04;
   if (music_ready) step_music();
 }
@@ -230,25 +197,15 @@ void music_grant(void) {
 #include "settings.h"
 
 void music_borrow(uint8_t channels) {
-  if (music_driver == MUSIC_FUR) {
-    fur_mute |= channels;
-  } else {
-    if (channels & 4) hUGE_mute_channel(HT_CH3, HT_CH_MUTE);
-    if (channels & 8) hUGE_mute_channel(HT_CH4, HT_CH_MUTE);
-  }
+  fur_mute |= channels;
 }
 
 // interrupts off (the timer interrupt or stop_sample) when it gives the wave channel back
 void music_give_back(uint8_t channels) {
-  if (music_driver == MUSIC_FUR) {
-    uint8_t wave = fur_mute & channels & 4;
-    if (!setting_music_enabled) return;
-    fur_mute &= (uint8_t)~channels;
-    if (wave) fur_reload_wave();
-  } else {
-    if (channels & 4) hUGE_mute_channel(HT_CH3, HT_CH_PLAY);
-    if (channels & 8) hUGE_mute_channel(HT_CH4, HT_CH_PLAY);
-  }
+  uint8_t wave = fur_mute & channels & 4;
+  if (!setting_music_enabled) return;
+  fur_mute &= (uint8_t)~channels;
+  if (wave) fur_reload_wave();
 }
 
 // Called by the timer interrupt to update music or stream samples
@@ -270,42 +227,28 @@ void play_music_safe(void) {
     if (!sample_playing) {
       if (music_ready && setting_music_enabled) {
         music_give_back(4);
-        hUGE_reset_wave();
         TMA_REG = current_music_divider;
         TIMA_REG = current_music_divider;
         IF_REG &= ~TIM_IFLAG;
         TAC_REG = 0x04;
         cgb_music_tick = 0;
-        music_time_acc = 0;
       }
       sample_keeps_music = 0;
       return;
     }
-    if (music_ready && sample_keeps_music && setting_music_enabled && music_driver == MUSIC_FUR) {
+    if (music_ready && sample_keeps_music && setting_music_enabled) {
       // the timer runs at 256 Hz for the sample: 16 counts of 4096 Hz (32 of 8192 Hz)
       fur_left -= (_cpu == CGB_TYPE && !fur_half) ? 32 : 16;
       while (music_ready && fur_left <= 0) {
         music_tick();
         fur_left += fur_period_counts();
       }
-    } else if (music_ready && sample_keeps_music && setting_music_enabled) {
-      music_time_acc += 16;
-      uint16_t period = 256 - current_music_divider;
-      while (music_ready && music_time_acc >= period) {
-        music_time_acc -= period;
-        music_tick();
-      }
     }
     return;
   }
   if (music_ready && setting_music_enabled) {
-    if (music_driver == MUSIC_FUR) {
-      if (fur_half && (cgb_music_tick++ & 1u)) return;
-      TMA_REG = (uint8_t)(0 - fur_period_counts());   // the period after this one
-      music_tick();
-      return;
-    }
-    if ((_cpu == CGB_TYPE) && (cgb_music_tick++ & 1u)) return;
+    if (fur_half && (cgb_music_tick++ & 1u)) return;
+    TMA_REG = (uint8_t)(0 - fur_period_counts());   // the period after this one
     music_tick();
   }
 }
@@ -313,7 +256,6 @@ void play_music_safe(void) {
 void main(void) {
   music_ready = 0;
   sample_playing = 0;
-  music_driver = MUSIC_HUGE;   // HRAM: not initialized at boot
   fur_playing = 0;
   fur_beats_start(FUR_NONE);
 
@@ -331,7 +273,6 @@ void main(void) {
     current_state = STATE_PLAY_LEVEL;
   }
 
-  setting_legacy_music = 0;   // not saved: off at every boot (init_save_system also runs at each menu entry)
   init_save_system();
 
   sound_init();   // sound on, and the Furnace zombie step this chip needs (music_select.c)

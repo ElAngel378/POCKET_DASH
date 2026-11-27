@@ -22,7 +22,7 @@ song and checks the result against Furnace tick by tick (fur2gb's player model),
 Writes:
   src/furnace/fs_<song>*.c   the song streams, auto-banked (#pragma bank 255: bankpack at link time)
   src/furnace/furnace_songs.c (bank FUR_CODE_BANK) the song table; furnace_beats_*.c (auto-banked) the songs' beat timelines
-                             for the pulsing rods (tools/make_music_beats.py does the hUGE songs)
+                             for the pulsing rods
   include/furnace_songs.h    song ids, names (for the music test), level -> song map
 Converted songs are kept in music/Furnace/converted (by file contents, fur2gb and Furnace version), so
 only new or changed songs are traced again. Without fur2gb or its Furnace build the generated
@@ -122,7 +122,7 @@ def beats(trace, song):
 
 
 def timeline(hits, end, loop):
-    """Bytes of (delta ticks, code) pairs as music_beats.c reads them, and the loop entry offset.
+    """Bytes of (delta ticks, code) pairs as fur_beats_poll reads them, and the loop entry offset.
     A FILL entry sits exactly at the loop start so the loop's deltas count from there."""
     data, t, loop_ofs = [], 0, None
     events = list(hits)
@@ -503,7 +503,7 @@ def write_sources(songs, table, beat_arrays, levels, banks):
               "    next_t = bp[0];",
               "}",
               "",
-              "// Same as music_beats_poll (music_beats.c) for the Furnace song playing",
+              "// The strongest hit since the last call (MUSIC_HIT_*, music_beats.h) of the Furnace song playing",
               f"uint8_t fur_beats_poll_{g}(void) BANKED {{",
               "    if (!bp) return 0;",
               "    uint16_t t;",
@@ -565,7 +565,7 @@ def write_sources(songs, table, beat_arrays, levels, banks):
           "#define FUR_SONG_ENDS { " + (", ".join(str(e) for e in ends) or "0") + " }"]
     h += ["", "// music test names",
           "#define FUR_SONG_NAMES { " + (", ".join(f'"{s[1]}"' for s in songs) or '""') + " }",
-          "// Furnace song of each level (FUR_NONE: the hUGETracker song)",
+          "// Furnace song of each level (FUR_NONE: silent)",
           "#define FUR_LEVEL_SONGS { " + (", ".join(lv) or "FUR_NONE") + " }", "",
           "typedef struct { const fur_song_t *song; uint8_t bank; } FurSong;",
           "extern const FurSong fur_songs[];",

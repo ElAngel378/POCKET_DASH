@@ -2,7 +2,6 @@ import os
 import sys
 import glob
 import re
-import struct
 import subprocess
 import json
 import xml.etree.ElementTree as ET
@@ -16,9 +15,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 TMX_DIR = REPO_ROOT / "levels" / "chr_data" / "tmx"
 LEVEL_DATA_DIR = REPO_ROOT / "levels" / "level_data"
 SRC_DIR = REPO_ROOT / "src"
-MUSIC_DIR = SRC_DIR / "music"
-ROOT_MUSIC_DIR = REPO_ROOT / "music" / "Legacy"   # hUGETracker songs (the legacy driver)
-UGE2SOURCE_BIN = REPO_ROOT / "tools" / ("uge2source.exe" if os.name == "nt" else "uge2source")
 SPRITES_DIR = SRC_DIR / "sprites"
 LEVELS_DIR = SRC_DIR / "levels"
 ASSETS_C_PATH = SRC_DIR / "assets.c"
@@ -32,9 +28,6 @@ NUM_SAVE_SLOTS = 64                       # include/save_manager.h NUM_SAVE_LEVE
 FUR_DIR = REPO_ROOT / "music" / "Furnace"
 MENU_SONGS = {"menuloop", "menu", "menutheme"}   # the menu theme, no level plays it
 NOT_LEVEL_SONGS = MENU_SONGS | {"songtemplate"}
-NO_SONG_DIVIDER = 183                     # the music timer of a level without a hUGETracker song
-HAND_WRITTEN_MUSIC = {"music_beats.c", "practice.c"}   # in src/music, not made from a level's song
-
 def orbs_without_rings(root):
     """True when the level's orbs get their rings by sprite on CGB (include/player.h LEVEL_ORB_RINGS,
     tools/level_objects.py sprite_rings)"""
@@ -55,37 +48,16 @@ def level_settings(tmx_path):
     return colour('BG colour'), colour('Ground colour'), flags
 
 
-def read_uge_tempo(uge_path):
-    """
-    Extracts (divider/TMA, ticks_per_row) from a hUGETracker .uge file.
-    Offset 63609: ticks_per_row (uint32)
-    Offset 63613: timer_enabled (uint8)
-    Offset 63614: timer_divider / TMA (uint32)
-    """
-    try:
-        with open(uge_path, 'rb') as f:
-            d = f.read()
-        if len(d) >= 63618:
-            ticks, = struct.unpack_from('<I', d, 63609)
-            timer_en = d[63613]
-            divider, = struct.unpack_from('<I', d, 63614)
-            if timer_en and 0 <= divider <= 255:
-                return divider, ticks
-    except Exception as e:
-        print(f"  Warning reading tempo from {uge_path}: {e}")
-    return None, None
-
 def norm_name(s):
     return re.sub(r'[^a-z0-9]', '', s.lower())
 
 def song_files():
-    """The songs a level can play: {normalised name: [name in Tiled, its .fur, its .uge]}. A .fur and
-    a .uge with the same name are the same song (the .uge plays with the LEGACY setting)."""
+    """The songs a level can play: {normalised name: [name in Tiled, its .fur]} (music/Furnace; the
+    hUGETracker songs in music/Legacy are no longer played)"""
     found = {}
-    for kind, folder, pattern in ((1, FUR_DIR, "*.fur"), (2, ROOT_MUSIC_DIR, "*.uge")):
-        for p in sorted(folder.glob(pattern), key=lambda p: p.name.lower()):
-            if norm_name(p.stem) not in NOT_LEVEL_SONGS:
-                found.setdefault(norm_name(p.stem), [p.stem, None, None])[kind] = p
+    for p in sorted(FUR_DIR.glob("*.fur"), key=lambda p: p.name.lower()):
+        if norm_name(p.stem) not in NOT_LEVEL_SONGS:
+            found[norm_name(p.stem)] = [p.stem, p]
     return found
 
 def update_song_list():
@@ -257,22 +229,6 @@ def saw_centre_deco(map_bytes):
     return skip
 
 
-def update_music_bank(music_path, target_bank):
-    if not music_path.exists():
-        return
-    with open(music_path, 'r') as f:
-        content = f.read()
-
-    if re.search(r'#pragma\s+bank', content):
-        new_content = re.sub(r'#pragma\s+bank\s+\d+', f'#pragma bank {target_bank}', content)
-    else:
-        new_content = f'#pragma bank {target_bank}\n\n' + content
-    new_content = re.sub(r'__at\(\d+\)', f'__at({target_bank})', new_content)
-
-    if new_content != content:
-        with open(music_path, 'w') as f:
-            f.write(new_content)
-
 def generate_level_colours_c(levels):
     """src/level_colours.c: each level's colour table (bank 15, with src/famidash_bg.c), game_levels order"""
     import level_colours
@@ -316,29 +272,6 @@ def generate_assets_c(levels):
             f.write(f'BANKREF_EXTERN({ident}_sp)\n')
         f.write('\n')
 
-        # External music declarations
-        f.write('// Music songs\n')
-        for ident in dict.fromkeys(l["music_ident"] for l in levels if l["has_music"]):
-            f.write(f'extern const hUGESong_t {ident};\n')
-        f.write('\n')
-
-        # level_songs array
-        f.write('// Level songs array\n')
-        f.write('const hUGESong_t * const level_songs[] = {\n')
-        for lvl in levels:
-            if lvl["has_music"]:
-                f.write(f'  &{lvl["music_ident"]}, // level_{lvl["short_name"]}\n')
-            else:
-                f.write(f'  NULL, // level_{lvl["short_name"]} (silent)\n')
-        f.write('};\n\n')
-
-        # song_bank array
-        f.write('// Per-level song banks: matches level_songs[]; 0 = silent\n')
-        f.write('const uint8_t song_bank[] = {\n')
-        for lvl in levels:
-            f.write(f'  {lvl["music_bank"]}u, // level_{lvl["short_name"]}\n')
-        f.write('};\n\n')
-
         # Level struct definitions
         f.write('// Level definitions with dimensions and bank info\n')
         for lvl in levels:
@@ -350,7 +283,6 @@ def generate_assets_c(levels):
             f.write(f'  {ident}_map,\n')
             f.write(f'  BG_BASE_TILE_COUNT, {lvl["width"]}, {lvl["height"]}, 0, 0,\n')
             f.write(f'  BANK({ident}_map),\n')
-            f.write(f'  {lvl["divider"]},\n')
             f.write(f'  {ident}_sp,\n')
             f.write(f'  BANK({ident}_sp),\n')
             f.write(f'  {ident}_sp_dmg,\n')
@@ -480,7 +412,6 @@ def build_all():
     print("=== Pocket Dash Automated Level Pipeline ===")
 
     os.makedirs(LEVEL_DATA_DIR, exist_ok=True)
-    os.makedirs(MUSIC_DIR, exist_ok=True)
     os.makedirs(SPRITES_DIR, exist_ok=True)
     os.makedirs(LEVELS_DIR, exist_ok=True)
 
@@ -489,29 +420,13 @@ def build_all():
     tmx_files = level_files()
     print(f"Found {len(tmx_files)} level(s): {[p.stem for p in tmx_files]}")
 
-    # Auto-export menuLoop if present
-    menu_uge = ROOT_MUSIC_DIR / "menuLoop.uge"
-    if menu_uge.exists() and UGE2SOURCE_BIN.exists():
-        menu_c = SRC_DIR / "menuloop.c"
-        cmd = [str(UGE2SOURCE_BIN), str(menu_uge), "-b", "1", "menuloop", str(menu_c)]
-        res = subprocess.run(cmd, capture_output=True, text=True)
-        if res.returncode == 0:
-            print(f"Exported menuLoop: {menu_uge.name} -> {menu_c.name} (Bank 1)")
-        else:
-            print(f"Warning: uge2source failed for menuLoop.uge: {res.stderr}")
-
     levels_info = []
     songs = song_files()
-    made_songs = {}     # the hUGETracker songs so far: the levels that play one share its data
 
     idents = [make_c_ident(p.stem.lower()) for p in tmx_files]
-    taken = used_banks([SPRITES_DIR / f"{i}_sprites.c" for i in idents] +
-                       [p for p in MUSIC_DIR.glob("*.c") if p.name not in HAND_WRITTEN_MUSIC])
+    taken = used_banks([SPRITES_DIR / f"{i}_sprites.c" for i in idents])
     next_map_bank = FIRST_MAP_BANK
     BASE_SPRITE_BANK = 100
-    BASE_MUSIC_BANK = 200
-    LAST_MUSIC_BANK = 219
-    next_music_bank = BASE_MUSIC_BANK
     # one bank per level's sprite list, from BASE_SPRITE_BANK (before the maps take banks)
     sprite_banks = []
     for _ in tmx_files:
@@ -556,50 +471,7 @@ def build_all():
         song_key = norm_name(song) if song else None
         if song and song_key not in songs:
             raise SystemExit(f"Level '{stem}': there's no song called '{song}'. Pick one from the Song property in Tiled.")
-        uge_file = songs[song_key][2] if song else None
-        music_ident = f"song_{song_key}"
-        music_file = MUSIC_DIR / f"{music_ident}.c"
-        divider = NO_SONG_DIVIDER
-
-        if song_key in made_songs:
-            has_music, music_bank, divider = made_songs[song_key]
-            print(f"  - Music: {song}, already in the game")
-        elif song and ((uge_file and UGE2SOURCE_BIN.exists()) or music_file.exists()):
-            music_bank = allocate_banks(1, next_music_bank, taken)
-            if music_bank > LAST_MUSIC_BANK:
-                raise SystemExit("no free bank for the hUGETracker song of " + stem)
-            taken.add(music_bank)
-            next_music_bank = music_bank + 1
-            if uge_file:
-                uge_divider, uge_ticks = read_uge_tempo(uge_file)
-                if uge_divider is not None:
-                    divider = uge_divider
-                    print(f"  - Music tempo: auto-detected TMA divider = {divider} (ticks={uge_ticks}) from {uge_file.name}")
-                else:
-                    # No timer: the song is meant to step once per VBlank. The game always drives
-                    # the music from the 4096 Hz timer: TMA 187 = 4096 / 69 = 59.4 Hz, the nearest
-                    # rate to VBlank (59.7 Hz).
-                    divider = 187
-                    print(f"  - Music tempo: {uge_file.name} steps on VBlank (no timer): divider = {divider}")
-            res = None
-            if uge_file and UGE2SOURCE_BIN.exists():
-                cmd = [str(UGE2SOURCE_BIN), str(uge_file), "-b", str(music_bank), music_ident, str(music_file)]
-                res = subprocess.run(cmd, capture_output=True, text=True)
-            if res and res.returncode == 0:
-                print(f"  - Music: exported {uge_file.name} -> {music_file.name} (Bank {music_bank})")
-                has_music = True
-            else:
-                if res:
-                    print(f"  - Warning: uge2source failed for {uge_file.name}: {res.stderr}")
-                has_music = music_file.exists()
-                if has_music:
-                    update_music_bank(music_file, music_bank)
-                    print(f"  - Music: Using existing {music_file.name} (Bank {music_bank})")
-            made_songs[song_key] = (has_music, music_bank, divider)
-        else:
-            has_music = False
-            music_bank = 0
-            print(f"  - Music: no hUGETracker song ({song or 'silent'})")
+        print(f"  - Music: {song or 'silent'} (Furnace)")
 
         bg_color, g_color, max_fall_7 = level_settings(TMX_DIR / f"{stem}.tmx")
 
@@ -607,7 +479,6 @@ def build_all():
             "stem": stem,
             "tmx": TMX_DIR / f"{stem}.tmx",
             "ident": ident,
-            "music_ident": music_ident,
             "extra": info["menu"] == "Extra",
             "short_name": short_name,
             "save_slot": save_slot,
@@ -618,9 +489,6 @@ def build_all():
             "map_top": max(0, MAP_ROWS - height),
             "map_bank": map_bank,
             "sprite_bank": sprite_bank,
-            "music_bank": music_bank if has_music else 0,
-            "divider": divider,
-            "has_music": has_music,
             "bg_color": bg_color,
             "g_color": g_color,
             "max_fall_7": max_fall_7
@@ -632,13 +500,6 @@ def build_all():
         if re.sub(r"_\d+$", "", p.stem) not in wanted:
             print(f"Removing stale {p.name}")
             p.unlink()
-    # ...and the songs no level plays any more
-    wanted = {f"{l['music_ident']}.c" for l in levels_info if l["has_music"]} | HAND_WRITTEN_MUSIC
-    for p in MUSIC_DIR.glob("*.c"):
-        if p.name not in wanted:
-            print(f"Removing stale {p.name}")
-            p.unlink()
-    subprocess.run([sys.executable, "tools/make_music_beats.py"], cwd=str(REPO_ROOT), check=True, stdout=subprocess.DEVNULL)
 
     # Furnace songs: music/Furnace/*.fur, each level's is its Song property
     print("\nConverting Furnace songs (music/Furnace)...")

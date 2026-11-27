@@ -530,9 +530,7 @@ static const uint8_t deco_tile_sets[6][DECO_SET] = {
 static uint8_t deco_set;
 
 static void rod_pulse_update(void) {
-    uint8_t hit = music_beats_poll();
-    uint8_t fur_hit = fur_beats_poll();   // the Furnace song's timeline (furnace_songs.c)
-    if (fur_hit > hit) hit = fur_hit;
+    uint8_t hit = fur_beats_poll();   // the Furnace song's timeline (furnace_songs.c)
     if (deco_big) deco_big--;
     if (hit == MUSIC_HIT_FAKE) {
         rod_fake = ROD_FAKE_HOLD;

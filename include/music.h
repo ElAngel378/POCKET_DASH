@@ -1,26 +1,21 @@
 #ifndef MUSIC_H
 #define MUSIC_H
 
-// Which driver plays the music: hUGEDriver songs (src/music) or Furnace songs (src/furnace,
-// tools/convert_furnace.py). The timer interrupt in main.c ticks the one in music_driver.
+// The music: Furnace songs (src/furnace, tools/convert_furnace.py), ticked by the timer interrupt
+// in main.c.
 #include <gb/gb.h>
 #include "furnace_songs.h"
 
-#define MUSIC_HUGE 0
-#define MUSIC_FUR  1
-extern volatile uint8_t music_driver;   // in HRAM (src/furnace/music_hram.s), like the below
-
 // Timer pacing of the Furnace songs (main.c): the timer counts at 4096 Hz (8192 in CGB double
-// speed); a tick lasts fur_tbase counts plus fur_tfrac / 16384.
+// speed); a tick lasts fur_tbase counts plus fur_tfrac / 16384. In HRAM (src/furnace/music_hram.s).
 extern uint8_t fur_tbase;
 extern uint16_t fur_tfrac, fur_tacc;
 extern int16_t fur_left;
 void sound_init(void) BANKED;          // boot: sound on + the Furnace zombie step (fur_zalt)
 
-// Menu theme: the Furnace one, the hUGETracker one with the LEGACY setting. Doesn't set music_ready.
+// Menu theme. Doesn't set music_ready.
 void music_play_menu(void) BANKED;
-// Level song: its Furnace version, unless the LEGACY setting is on or the level has none.
-// Returns 0 when it didn't start one (play the hUGE song).
+// Level song. Returns 0 when the level has none (silent).
 uint8_t music_play_level_fur(uint8_t level_idx) BANKED;
 // Start a Furnace song (FUR_* id). Doesn't set music_ready.
 void music_play_fur(uint8_t id) BANKED;

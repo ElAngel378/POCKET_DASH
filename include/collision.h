@@ -68,7 +68,6 @@ void load_level_collision(void) BANKED;
 
 #define col_of(tile_id) (col_tab[(tile_id)])
 
-struct hUGESong_t;
 
 // Level maps: MAP_ROWS metatile rows per column, MAP_BANK_COLS columns (16 KB) per ROM bank, in
 // consecutive banks (see collision.c and tools/build_levels.py, which must use the same values)
@@ -78,9 +77,6 @@ struct hUGESong_t;
 #define MAP_BANK_COLS (1u << MAP_BANK_COLS_SHIFT)
 // CGB: the row below the map shows the ground strip
 #define GROUND_ROW MAP_ROWS
-
-// Safe music initialization from Bank 0
-void init_music_banked(const struct hUGESong_t * song, uint8_t bank, uint8_t divider);
 
 void get_map_column(uint16_t map_col, const uint8_t *map, uint8_t map_bank, uint8_t *dest, uint8_t band);
 void get_map_row_slots(uint8_t first, uint8_t n, uint8_t row, uint16_t loaded_r, uint8_t reversed,

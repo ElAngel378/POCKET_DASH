@@ -30,7 +30,6 @@ vpath %.s $(SRCDIR)/furnace
 # runs at naive -O0 speed.
 # -Wl-yp0x143=0x80 enables GBC support in the ROM header; -Wm-ys the Super Game Boy one (0x146 = 3)
 LCCFLAGS = $(PROF_FLAGS) -I$(INCDIR) -Isrc/graphics -Wf--opt-code-speed -Wf--max-allocs-per-node50000 -Wa-I. -Wl-j -Wl-yt0x1B -Wl-yo256 -Wl-ya1 -Wl-yp0x143=0x80 -Wm-ys
-LIBS = $(LIBDIR)/hUGEDriver.lib
 
 all: prepare $(BINDIR)/$(PROJECT_NAME).gb
 
@@ -75,7 +74,7 @@ $(TEMPDIR)/level_%.o: $(wildcard levels/level_data/*.bin)
 # -autobank: bankpack puts the #pragma bank 255 files (the Furnace songs) in free bank space
 $(BINDIR)/$(PROJECT_NAME).gb: $(OBJS)
 	-rm -f $@
-	$(GBCC) $(LCCFLAGS) -tempdir=$(TEMPDIR) -autobank -Wb-ext=.rel -Wb-yt0x1B -Wl-l$(LIBS) -o $@ $(OBJS)
+	$(GBCC) $(LCCFLAGS) -tempdir=$(TEMPDIR) -autobank -Wb-ext=.rel -Wb-yt0x1B -o $@ $(OBJS)
 	@python tools/check_banks.py $(BINDIR)/$(PROJECT_NAME).map || (rm -f $@ && exit 1)
 
 clean:

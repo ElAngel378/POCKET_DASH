@@ -14,7 +14,6 @@
 #include "level_complete_gfx.h"
 #include "sample_player.h"
 #include "sfx_data.h"
-#include "hUGEDriver.h"
 #include "fade.h"
 #include "collision.h"
 #include "settings.h"
@@ -25,8 +24,6 @@ BANKREF(state_level_complete)
 
 extern const unsigned char FontPusab[];
 extern const uint8_t extra_font_tiles[4 * 16];   // state_settings.c (same bank)
-extern const hUGESong_t menuloop;
-extern volatile uint8_t current_song_bank;
 extern uint8_t music_ready;
 
 // layout, in screen cells (20 x 18)

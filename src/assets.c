@@ -127,75 +127,6 @@ extern const SpDef test2_sp[];
 extern const SpDef test2_sp_dmg[];
 BANKREF_EXTERN(test2_sp)
 
-// Music songs
-extern const hUGESong_t song_stereomadness;
-extern const hUGESong_t song_backontrack;
-extern const hUGESong_t song_polargeist;
-extern const hUGESong_t song_dryout;
-extern const hUGESong_t song_baseafterbase;
-extern const hUGESong_t song_cantletgo;
-extern const hUGESong_t song_jumper;
-extern const hUGESong_t song_timemachine;
-extern const hUGESong_t song_cycles;
-extern const hUGESong_t song_xstep;
-extern const hUGESong_t song_clutterfunk;
-extern const hUGESong_t song_electromanadventures;
-extern const hUGESong_t song_ultimate;
-
-// Level songs array
-const hUGESong_t * const level_songs[] = {
-  &song_stereomadness, // level_stereomadness
-  &song_backontrack, // level_backontrack
-  &song_polargeist, // level_polargeist
-  &song_dryout, // level_dryout
-  &song_baseafterbase, // level_baseafterbase
-  &song_cantletgo, // level_cantletgo
-  &song_jumper, // level_jumper
-  &song_timemachine, // level_timemachine
-  &song_cycles, // level_cycles
-  &song_xstep, // level_xstep
-  &song_clutterfunk, // level_clutterfunk
-  NULL, // level_theoryofeverything (silent)
-  &song_electromanadventures, // level_electromanadventures
-  NULL, // level_clubstep (silent)
-  &song_dryout, // level_bestautomaticlvl
-  &song_stereomadness, // level_leveleasy
-  &song_cantletgo, // level_subzero
-  &song_ultimate, // level_ultiatedestruction
-  NULL, // level_everymadness (silent)
-  &song_timemachine, // level_demonpark
-  &song_dryout, // level_thelightningroad
-  NULL, // level_test (silent)
-  NULL, // level_test2 (silent)
-};
-
-// Per-level song banks: matches level_songs[]; 0 = silent
-const uint8_t song_bank[] = {
-  200u, // level_stereomadness
-  201u, // level_backontrack
-  202u, // level_polargeist
-  203u, // level_dryout
-  204u, // level_baseafterbase
-  205u, // level_cantletgo
-  206u, // level_jumper
-  207u, // level_timemachine
-  208u, // level_cycles
-  209u, // level_xstep
-  210u, // level_clutterfunk
-  0u, // level_theoryofeverything
-  211u, // level_electromanadventures
-  0u, // level_clubstep
-  203u, // level_bestautomaticlvl
-  200u, // level_leveleasy
-  205u, // level_subzero
-  213u, // level_ultiatedestruction
-  0u, // level_everymadness
-  207u, // level_demonpark
-  203u, // level_thelightningroad
-  0u, // level_test
-  0u, // level_test2
-};
-
 // Level definitions with dimensions and bank info
 const Level level_stereomadness = {
   "STEREO MADNESS",
@@ -204,7 +135,6 @@ const Level level_stereomadness = {
   stereomadness_map,
   BG_BASE_TILE_COUNT, 894, 64, 0, 0,
   BANK(stereomadness_map),
-  192,
   stereomadness_sp,
   BANK(stereomadness_sp),
   stereomadness_sp_dmg,
@@ -221,7 +151,6 @@ const Level level_backontrack = {
   backontrack_map,
   BG_BASE_TILE_COUNT, 846, 64, 0, 0,
   BANK(backontrack_map),
-  184,
   backontrack_sp,
   BANK(backontrack_sp),
   backontrack_sp_dmg,
@@ -238,7 +167,6 @@ const Level level_polargeist = {
   polargeist_map,
   BG_BASE_TILE_COUNT, 935, 64, 0, 0,
   BANK(polargeist_map),
-  193,
   polargeist_sp,
   BANK(polargeist_sp),
   polargeist_sp_dmg,
@@ -255,7 +183,6 @@ const Level level_dryout = {
   dryout_map,
   BG_BASE_TILE_COUNT, 842, 64, 0, 0,
   BANK(dryout_map),
-  185,
   dryout_sp,
   BANK(dryout_sp),
   dryout_sp_dmg,
@@ -272,7 +199,6 @@ const Level level_baseafterbase = {
   baseafterbase_map,
   BG_BASE_TILE_COUNT, 869, 64, 0, 0,
   BANK(baseafterbase_map),
-  183,
   baseafterbase_sp,
   BANK(baseafterbase_sp),
   baseafterbase_sp_dmg,
@@ -289,7 +215,6 @@ const Level level_cantletgo = {
   cantletgo_map,
   BG_BASE_TILE_COUNT, 837, 64, 0, 0,
   BANK(cantletgo_map),
-  196,
   cantletgo_sp,
   BANK(cantletgo_sp),
   cantletgo_sp_dmg,
@@ -306,7 +231,6 @@ const Level level_jumper = {
   jumper_map,
   BG_BASE_TILE_COUNT, 897, 64, 0, 0,
   BANK(jumper_map),
-  141,
   jumper_sp,
   BANK(jumper_sp),
   jumper_sp_dmg,
@@ -323,7 +247,6 @@ const Level level_timemachine = {
   timemachine_map,
   BG_BASE_TILE_COUNT, 997, 64, 0, 0,
   BANK(timemachine_map),
-  40,
   timemachine_sp,
   BANK(timemachine_sp),
   timemachine_sp_dmg,
@@ -340,7 +263,6 @@ const Level level_cycles = {
   cycles_map,
   BG_BASE_TILE_COUNT, 823, 64, 0, 0,
   BANK(cycles_map),
-  37,
   cycles_sp,
   BANK(cycles_sp),
   cycles_sp_dmg,
@@ -357,7 +279,6 @@ const Level level_xstep = {
   xstep_map,
   BG_BASE_TILE_COUNT, 844, 64, 0, 0,
   BANK(xstep_map),
-  138,
   xstep_sp,
   BANK(xstep_sp),
   xstep_sp_dmg,
@@ -374,7 +295,6 @@ const Level level_clutterfunk = {
   clutterfunk_map,
   BG_BASE_TILE_COUNT, 1004, 64, 0, 0,
   BANK(clutterfunk_map),
-  183,
   clutterfunk_sp,
   BANK(clutterfunk_sp),
   clutterfunk_sp_dmg,
@@ -391,7 +311,6 @@ const Level level_theoryofeverything = {
   theoryofeverything_map,
   BG_BASE_TILE_COUNT, 866, 64, 0, 0,
   BANK(theoryofeverything_map),
-  183,
   theoryofeverything_sp,
   BANK(theoryofeverything_sp),
   theoryofeverything_sp_dmg,
@@ -408,7 +327,6 @@ const Level level_electromanadventures = {
   electromanadventures_map,
   BG_BASE_TILE_COUNT, 879, 64, 0, 0,
   BANK(electromanadventures_map),
-  211,
   electromanadventures_sp,
   BANK(electromanadventures_sp),
   electromanadventures_sp_dmg,
@@ -425,7 +343,6 @@ const Level level_clubstep = {
   clubstep_map,
   BG_BASE_TILE_COUNT, 905, 64, 0, 0,
   BANK(clubstep_map),
-  183,
   clubstep_sp,
   BANK(clubstep_sp),
   clubstep_sp_dmg,
@@ -442,7 +359,6 @@ const Level level_bestautomaticlvl = {
   bestautomaticlvl_map,
   BG_BASE_TILE_COUNT, 691, 64, 0, 0,
   BANK(bestautomaticlvl_map),
-  185,
   bestautomaticlvl_sp,
   BANK(bestautomaticlvl_sp),
   bestautomaticlvl_sp_dmg,
@@ -459,7 +375,6 @@ const Level level_leveleasy = {
   leveleasy_map,
   BG_BASE_TILE_COUNT, 895, 64, 0, 0,
   BANK(leveleasy_map),
-  192,
   leveleasy_sp,
   BANK(leveleasy_sp),
   leveleasy_sp_dmg,
@@ -476,7 +391,6 @@ const Level level_subzero = {
   subzero_map,
   BG_BASE_TILE_COUNT, 850, 64, 0, 0,
   BANK(subzero_map),
-  196,
   subzero_sp,
   BANK(subzero_sp),
   subzero_sp_dmg,
@@ -493,7 +407,6 @@ const Level level_ultiatedestruction = {
   ultiatedestruction_map,
   BG_BASE_TILE_COUNT, 675, 64, 0, 0,
   BANK(ultiatedestruction_map),
-  183,
   ultiatedestruction_sp,
   BANK(ultiatedestruction_sp),
   ultiatedestruction_sp_dmg,
@@ -510,7 +423,6 @@ const Level level_everymadness = {
   everymadness_map,
   BG_BASE_TILE_COUNT, 895, 64, 0, 0,
   BANK(everymadness_map),
-  183,
   everymadness_sp,
   BANK(everymadness_sp),
   everymadness_sp_dmg,
@@ -527,7 +439,6 @@ const Level level_demonpark = {
   demonpark_map,
   BG_BASE_TILE_COUNT, 1010, 64, 0, 0,
   BANK(demonpark_map),
-  40,
   demonpark_sp,
   BANK(demonpark_sp),
   demonpark_sp_dmg,
@@ -544,7 +455,6 @@ const Level level_thelightningroad = {
   thelightningroad_map,
   BG_BASE_TILE_COUNT, 843, 64, 0, 0,
   BANK(thelightningroad_map),
-  185,
   thelightningroad_sp,
   BANK(thelightningroad_sp),
   thelightningroad_sp_dmg,
@@ -561,7 +471,6 @@ const Level level_test = {
   test_map,
   BG_BASE_TILE_COUNT, 128, 64, 0, 0,
   BANK(test_map),
-  183,
   test_sp,
   BANK(test_sp),
   test_sp_dmg,
@@ -578,7 +487,6 @@ const Level level_test2 = {
   test2_map,
   BG_BASE_TILE_COUNT, 256, 64, 0, 0,
   BANK(test2_map),
-  183,
   test2_sp,
   BANK(test2_sp),
   test2_sp_dmg,

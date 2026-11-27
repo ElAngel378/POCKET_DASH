@@ -3,7 +3,6 @@
 
 #include <gb/gb.h>
 #include <stdint.h>
-#include "hUGEDriver.h"
 
 #ifndef SPDEF_TYPE
 #define SPDEF_TYPE
@@ -37,7 +36,6 @@ typedef struct {
   uint8_t tiles_are_compressed;
   uint8_t map_is_compressed;
   uint8_t map_bank;     // ROM bank of the map's first 1024 columns (the rest follow in the next banks)
-  uint8_t timer_divider; // The TMA_REG value for hUGEDriver
   const SpDef *sp_list;
   uint8_t sp_bank;
   const SpDef *sp_list_dmg;
@@ -46,12 +44,6 @@ typedef struct {
   uint8_t g_color;      // Starting ground colour: position in the level's colour table
   uint8_t max_fall_7;   // level flags (player.h): LEVEL_MAX_FALL_7, LEVEL_ORB_RINGS
 } Level;
-
-// Per-level song pointers (same order as game_levels[]; NULL = silent)
-extern const hUGESong_t * const level_songs[];
-
-// Per-level song bank (matches level_songs[]; 0 = silent)
-extern const uint8_t song_bank[];
 
 extern const Level * const game_levels[];
 BANKREF_EXTERN(game_levels)

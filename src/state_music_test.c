@@ -11,24 +11,12 @@
 #include "sfx_data.h"
 #include "level_complete_sfx.h"
 #include "fade.h"
-#include "hUGEDriver.h"
 #include "collision.h"
 #include "gbc_palettes.h"
 #include "settings.h"
 
-extern volatile uint8_t current_song_bank;
 extern volatile uint8_t current_music_divider;
 extern uint8_t music_ready;
-extern const hUGESong_t menuloop;
-extern const hUGESong_t practice;
-
-typedef struct {
-    const char *name;
-    const hUGESong_t *song;
-    uint8_t bank;
-    uint8_t divider;
-    uint8_t fur;        // Furnace song id (FUR_NONE: the hUGETracker song above)
-} MusicEntry;
 
 typedef enum {
     SFX_SAMPLE,
@@ -51,13 +39,7 @@ static const SfxItem sfx_items[] = {
 };
 
 #define NUM_SFX_ITEMS (uint8_t)(sizeof(sfx_items) / sizeof(sfx_items[0]))
-// Furnace songs first, then the hUGETracker ones (menu theme, the 13 level songs in level order,
-// practice; levels without one, or with another level's, are skipped). Those only show with
-// LEGACY, or after SELECT is held HUGE_UNLOCK_FRAMES.
-#define NUM_LEVEL_SONGS 13
-#define NUM_HUGE_TRACKS (NUM_LEVEL_SONGS + 2)
-#define HUGE_UNLOCK_FRAMES 150
-#define PRACTICE_TRACK (NUM_LEVEL_SONGS + 1)
+// The music: the Furnace songs, in furnace_songs.h order
 static const char * const fur_names[] = FUR_SONG_NAMES;
 
 // Custom font tiles: < (39), > (40), - (41), : (42)
@@ -113,12 +95,6 @@ static void reset_audio_full(void) {
     NR30_REG = 0;
     NR42_REG = 0; NR44_REG = 0x80;
 
-    hUGE_mute_channel(HT_CH1, HT_CH_PLAY);
-    hUGE_mute_channel(HT_CH2, HT_CH_PLAY);
-    hUGE_mute_channel(HT_CH3, HT_CH_PLAY);
-    hUGE_mute_channel(HT_CH4, HT_CH_PLAY);
-    hUGE_reset_wave();
-
     enable_interrupts();
 }
 
@@ -147,43 +123,6 @@ static void draw_fixed_text(uint8_t x, uint8_t y, const char *str, uint8_t width
     }
 }
 
-static void get_music_entry(uint8_t idx, MusicEntry *entry) {
-    entry->fur = FUR_NONE;
-    if (idx < FUR_NUM_SONGS) {
-        entry->fur = idx;
-        entry->name = fur_names[idx];
-        entry->song = 0;
-        entry->bank = 0;
-        return;
-    }
-    idx -= FUR_NUM_SONGS;   // the hUGETracker songs
-    if (idx == 0) {
-        entry->name = "MENU THEME";
-        entry->song = &menuloop;
-        entry->bank = 1;
-        entry->divider = 176;
-    } else if (idx == PRACTICE_TRACK) {
-        entry->name = "PRACTICE MODE";
-        entry->song = &practice;
-        entry->bank = 212;
-        entry->divider = 187;   // PRACTICE_MUSIC_DIVIDER in gameplay.c
-    } else {
-        // the (idx - 1)th level with a hUGETracker song of its own
-        uint8_t lvl_idx = 0, k = (uint8_t)(idx - 1);
-        for (;; lvl_idx++) {
-            const hUGESong_t *s = level_songs[lvl_idx];
-            if (!s) continue;
-            uint8_t j = 0;
-            while (j < lvl_idx && level_songs[j] != s) j++;
-            if (j == lvl_idx && !k--) break;
-        }
-        entry->name = game_levels[lvl_idx]->name;
-        entry->song = level_songs[lvl_idx];
-        entry->bank = song_bank[lvl_idx];
-        entry->divider = game_levels[lvl_idx]->timer_divider;
-    }
-}
-
 // "< 01/12 > " into buf[0..9]
 static void put_counter(char *buf, uint8_t num, uint8_t total) {
     buf[0] = '<';
@@ -199,9 +138,6 @@ static void put_counter(char *buf, uint8_t num, uint8_t total) {
 }
 
 static void render_music_section(uint8_t track_idx, uint8_t playing, uint8_t total) {
-    MusicEntry me;
-    get_music_entry(track_idx, &me);
-
     // Number & Status: "< 01/12 > STOPPED" or "< 01/12 > PLAYING"
     char num_buf[19];
     put_counter(num_buf, (uint8_t)(track_idx + 1), total);
@@ -216,9 +152,9 @@ static void render_music_section(uint8_t track_idx, uint8_t playing, uint8_t tot
     }
     draw_fixed_text(2, 5, num_buf, 17);
 
-    // Track name (row 6, cols 2..19) and which tracker it is from (row 7)
-    draw_fixed_text(2, 6, me.name, 18);
-    draw_fixed_text(2, 7, me.fur == FUR_NONE ? "HUGETRACKER" : "FURNACE", 11);
+    // Track name (row 6, cols 2..19) and the tracker it is from (row 7)
+    draw_fixed_text(2, 6, fur_names[track_idx], 18);
+    draw_fixed_text(2, 7, "FURNACE", 11);
 }
 
 static void render_sfx_section(uint8_t sfx_idx) {
@@ -352,16 +288,8 @@ static void update_section_highlights(uint8_t active_section) {
 }
 
 static void play_current_music(uint8_t track_idx) {
-    MusicEntry me;
-    get_music_entry(track_idx, &me);
-    if (me.fur != FUR_NONE) {
-        music_play_fur(me.fur);
-        music_ready = 1;
-    } else if (me.song && me.bank) {
-        init_music_banked(me.song, me.bank, me.divider);
-        current_song_bank = me.bank;
-        music_ready = 1;
-    }
+    music_play_fur(track_idx);
+    music_ready = 1;
 }
 
 static void play_current_sfx(uint8_t sfx_idx, uint8_t music_on) {
@@ -457,9 +385,7 @@ GameState update_music_test_state(void) BANKED {
     uint8_t current_music = 0;
     uint8_t current_sfx = 0;
     uint8_t music_playing = 0;
-    uint8_t show_huge = setting_legacy_music;    // the hUGETracker songs are listed
-    uint8_t num_tracks = FUR_NUM_SONGS + (show_huge ? NUM_HUGE_TRACKS : 0);
-    uint8_t select_held = 0;
+    uint8_t num_tracks = FUR_NUM_SONGS;
 
     uint8_t level[4], bar_h[4], env[4], env_cnt[4], last_nrx2[4];
     for (uint8_t c = 0; c < 4u; c++) {
@@ -518,19 +444,6 @@ GameState update_music_test_state(void) BANKED {
             }
         } else {
             hold_timer = 0;
-        }
-
-        // Holding SELECT for a while lists the hUGETracker songs too
-        if (!show_huge) {
-            if (joy & J_SELECT) {
-                if (++select_held >= HUGE_UNLOCK_FRAMES) {
-                    show_huge = 1;
-                    num_tracks = FUR_NUM_SONGS + NUM_HUGE_TRACKS;
-                    render_music_section(current_music, music_playing, num_tracks);
-                }
-            } else {
-                select_held = 0;
-            }
         }
 
         // Section switching

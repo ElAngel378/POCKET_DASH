@@ -99,7 +99,6 @@ uint8_t setting_cube_cam        = 0;   // saved in the version 10 byte (once FUR
 uint8_t setting_auto_checkpoints = 1;
 uint8_t setting_bg_shades        = 0;   // saved in bit 2 of the gradient / 30 FPS byte
 uint8_t setting_bg_stripes       = 0;   // saved in bit 3 of that byte
-uint8_t setting_legacy_music;   // not in HRAM: GBDK's runtime uses the top HRAM bytes
 
 static uint8_t calc_checksum(const uint8_t *data, uint8_t len) {
     uint8_t sum = 0x5A;

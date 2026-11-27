@@ -1,18 +1,14 @@
 #pragma bank 25
-// Music driver selection: hUGEDriver or Furnace songs (include/music.h)
+// Music: the Furnace songs (include/music.h)
 
 #include <gb/gb.h>
 #include "music.h"
 #include "furplayer.h"
-#include "hUGEDriver.h"
-#include "music_beats.h"
 #include "settings.h"
 #include "collision.h"
 #include "sample_player.h"
 
-extern const hUGESong_t menuloop;
 extern uint8_t music_ready;
-extern volatile uint8_t current_song_bank;
 extern volatile uint8_t current_music_divider;
 extern volatile uint16_t music_ticks;
 extern volatile uint8_t fur_half, cgb_music_tick;
@@ -62,8 +58,7 @@ void music_play_fur(uint8_t id) BANKED {
     sample_playing = 0;
     sample_keeps_music = 0;
     TAC_REG = 0x00;
-    music_driver = MUSIC_FUR;
-    // with music off the song still runs silently (the music test plays it), like hUGE's mutes
+    // with music off the song still runs silently (the music test plays it)
     fur_mute = setting_music_enabled ? 0 : 0x0F;
     fur_play(fur_songs[id].song, fur_songs[id].bank);
     // wave synths click unless their wave rotation follows the real time: the timer interrupt
@@ -72,7 +67,6 @@ void music_play_fur(uint8_t id) BANKED {
     music_vbl_ticks = 0;
     music_ticks = 0;
     fur_end = fur_ends[id];
-    music_beats_start(0);   // no hUGE timeline
     fur_beats_start(id);
 
     // timer: one interrupt per Furnace tick, TMA set for each period (main.c)
@@ -100,23 +94,15 @@ void music_play_fur(uint8_t id) BANKED {
 }
 
 void music_play_menu(void) BANKED {
-    if (!setting_legacy_music && FUR_MENULOOP != FUR_NONE) {
-        music_play_fur(FUR_MENULOOP);
-    } else {
-        music_driver = MUSIC_HUGE;
-        init_music_banked(&menuloop, 1, 176);
-        current_song_bank = 1;
-    }
+    music_play_fur(FUR_MENULOOP);
 }
 
 uint8_t music_play_level_fur(uint8_t level_idx) BANKED {
     if (level_idx >= sizeof(level_fur) || level_fur[level_idx] == FUR_NONE) return 0;
-    if (setting_legacy_music) return 0;
     music_play_fur(level_fur[level_idx]);
     return 1;
 }
 
 void music_reload_wave(void) BANKED {
-    if (music_driver == MUSIC_FUR) fur_reload_wave();
-    else hUGE_reset_wave();
+    fur_reload_wave();
 }

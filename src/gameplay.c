@@ -19,7 +19,6 @@ BANKREF_EXTERN(chr_gb)   // base level tile sheet (src/graphics/tileset.c)
 
 #define DEBUG_MODE
 #include "famidash_metatiles.h"
-#include "hUGEDriver.h"
 #include "sample_player.h"
 #include "sfx_data.h"
 #include "level_complete_sfx.h"
@@ -633,14 +632,7 @@ static void reload_level_state(uint8_t idx) {
     fill_scroll_bg(level_map, level_map_w, level_map_bank, 0);
     DISPLAY_ON;
     if (setting_music_enabled) {
-        // the Furnace song, else the hUGETracker one (Theory of Everything only has a Furnace song)
-        uint8_t playing = music_play_level_fur(idx);
-        if (!playing && level_songs[idx]) {
-            init_music_banked(level_songs[idx], song_bank[idx], l->timer_divider);
-            current_song_bank = song_bank[idx];
-            playing = 1;
-        }
-        if (playing) {
+        if (music_play_level_fur(idx)) {
             TAC_REG = 0x04;
             music_ready = 1;
         }
@@ -648,10 +640,7 @@ static void reload_level_state(uint8_t idx) {
     enable_interrupts();
 }
 
-extern const hUGESong_t practice;
-// StayInsideMe(WIP).uge plays on VBlank (timer off) at 7 ticks/row: ~59.7 Hz from the
-// 4096 Hz timer is 69 counts, TMA = 256 - 69
-#define PRACTICE_MUSIC_DIVIDER 187
+extern uint16_t fur_end;   // music_select.c
 
 #define MAX_PRACTICE_CHECKPOINTS 10
 
@@ -918,8 +907,8 @@ static uint8_t pause_menu(uint8_t idx) {
                     practice_mode = 1;
                     practice_init_checkpoint();
                     if (setting_music_enabled) {
-                        init_music_banked(&practice, 212, PRACTICE_MUSIC_DIVIDER);
-                        current_song_bank = 212;
+                        music_play_fur(FUR_STAYINSIDEME);
+                        fur_end = 0;   // practice music loops
                         saved_music_ready = 1;
                     }
                     break;
@@ -1571,14 +1560,7 @@ void play_level(uint8_t idx) BANKED {
     fade_from_black(2);
 
     if (setting_music_enabled) {
-        // the Furnace song, else the hUGETracker one (Theory of Everything only has a Furnace song)
-        uint8_t playing = music_play_level_fur(idx);
-        if (!playing && level_songs[idx]) {
-            init_music_banked(level_songs[idx], song_bank[idx], l->timer_divider);
-            current_song_bank = song_bank[idx];
-            playing = 1;
-        }
-        if (playing) {
+        if (music_play_level_fur(idx)) {
             TAC_REG = 0x04;
             music_ready = 1;
         }

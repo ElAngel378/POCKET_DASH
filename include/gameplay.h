@@ -10,7 +10,6 @@
 extern uint8_t music_ready;
 extern uint8_t redraw;
 extern uint8_t selected;
-extern volatile uint8_t current_song_bank;
 extern volatile uint8_t cgb_music_tick;
 
 // End-animation state shared between gameplay.c and sp_draw.c

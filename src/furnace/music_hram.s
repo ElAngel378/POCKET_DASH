@@ -5,8 +5,6 @@
 	.module music_hram
 	.area	_HRAM
 
-_music_driver::			; MUSIC_HUGE / MUSIC_FUR (music.h)
-	.ds	1
 _fur_tbase::			; Furnace tick: fur_tbase timer counts + fur_tfrac / 16384
 	.ds	1
 _fur_tfrac::

@@ -8,7 +8,6 @@
 #include "settings_bg.h"
 #include "sample_player.h"
 #include "sfx_data.h"
-#include "hUGEDriver.h"
 #include "save_manager.h"
 #include "collision.h"
 #include "fade.h"
@@ -17,8 +16,6 @@ BANKREF(state_settings)
 
 #define FONT_PUSAB_START 0xD0
 extern const unsigned char FontPusab[];
-extern const hUGESong_t menuloop;
-extern volatile uint8_t current_song_bank;
 extern uint8_t music_ready;
 
 void setup_menu_font(void) BANKED;
@@ -83,15 +80,6 @@ static void on_music_toggle(uint8_t new_val) {
     save_game_data();
 }
 
-static void on_legacy_toggle(uint8_t new_val) {
-    (void)new_val;
-    if (setting_music_enabled) {   // the menu theme of the other driver
-        music_play_menu();
-        music_ready = 1;
-    }
-    save_game_data();
-}
-
 static void on_sfx_toggle(uint8_t new_val) {
     if (new_val) {
         play_sample_with_music(BANK_SFX_DATA, play_sound_data, PLAY_SOUND_LEN);
@@ -132,8 +120,6 @@ static void on_wipe_save_action(void) {
 static const SettingItem settings_list[] = {
     { "MUSIC",        SETTING_TYPE_TOGGLE, &setting_music_enabled,    0, 1, toggle_labels, on_music_toggle,   NULL },
     { "SFX",          SETTING_TYPE_TOGGLE, &setting_sfx_enabled,      0, 1, toggle_labels, on_sfx_toggle,     NULL },
-    // the hUGETracker songs (hUGEDriver) instead of the Furnace ones
-    { "LEGACY",       SETTING_TYPE_TOGGLE, &setting_legacy_music,     0, 1, toggle_labels, on_legacy_toggle,  NULL },
     { "GRADIENT",     SETTING_TYPE_TOGGLE, &setting_dmg_gradient,     0, 1, toggle_labels, on_setting_change, NULL },
     { "30 FPS",       SETTING_TYPE_TOGGLE, &setting_dmg_30fps,        0, 1, toggle_labels, on_setting_change, NULL },
     { "SHOW BG",      SETTING_TYPE_TOGGLE, &setting_show_bg_enabled,  0, 1, toggle_labels, on_show_bg_change, NULL },
@@ -150,9 +136,9 @@ static const SettingItem settings_list[] = {
     { "WIPE SAVE",    SETTING_TYPE_ACTION, NULL,                      0, 0, NULL,            NULL,              on_wipe_save_action },
     { "CREDITS",      SETTING_TYPE_CREDITS, NULL,                     0, 0, NULL,            NULL,              NULL }
 };
-// GRADIENT and 30 FPS (rows 3, 4) only exist on DMG
+// GRADIENT and 30 FPS (rows 2, 3) only exist on DMG
 #define HIDE_GRADIENT ((_cpu == CGB_TYPE || sgb_present) ? 2u : 0u)
-#define SET_ITEM(i) ((uint8_t)((i) + (((i) >= 3u) ? HIDE_GRADIENT : 0u)))
+#define SET_ITEM(i) ((uint8_t)((i) + (((i) >= 2u) ? HIDE_GRADIENT : 0u)))
 #define NUM_SETTINGS ((uint8_t)(sizeof(settings_list) / sizeof(settings_list[0]) - HIDE_GRADIENT))
 #define VISIBLE_ROWS 5
 
@@ -171,12 +157,6 @@ static void reset_audio_full(void) {
     NR22_REG = 0; NR24_REG = 0x80;
     NR30_REG = 0;
     NR42_REG = 0; NR44_REG = 0x80;
-
-    hUGE_mute_channel(HT_CH1, HT_CH_PLAY);
-    hUGE_mute_channel(HT_CH2, HT_CH_PLAY);
-    hUGE_mute_channel(HT_CH3, HT_CH_PLAY);
-    hUGE_mute_channel(HT_CH4, HT_CH_PLAY);
-    hUGE_reset_wave();
 
     enable_interrupts();
 }

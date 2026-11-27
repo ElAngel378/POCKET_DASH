@@ -6,7 +6,6 @@
 #include "sample_player.h"
 #include "sfx_data.h"
 #include "fade.h"
-#include "hUGEDriver.h"
 #include "menu_select_bg.h"
 #include "save_manager.h"
 #include "scratch.h"
@@ -16,8 +15,6 @@
 extern uint8_t selected;
 extern uint8_t redraw;
 extern uint8_t music_ready;
-extern volatile uint8_t current_song_bank;
-extern const hUGESong_t menuloop;
 
 // Level background colors
 #define NUM_LEVEL_STYLES 14   // the main levels (NUM_MAIN_LEVELS)

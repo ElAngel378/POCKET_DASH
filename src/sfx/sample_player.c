@@ -2,7 +2,6 @@
 #include "music.h"
 #include <gb/hardware.h>
 #include "sample_player.h"
-#include "hUGEDriver.h"
 
 volatile uint8_t sample_playing = 0;
 volatile uint8_t sample_keeps_music = 0;
@@ -160,7 +159,7 @@ void play_sample_with_music(uint8_t bank, const uint8_t *sample, uint16_t length
     // Keep all channels routed in stereo
     NR51_REG = 0xFF;
 
-    // Mute Channel 3 in hUGEDriver so it doesn't overwrite wave RAM
+    // The song stops writing channel 3, so it doesn't overwrite wave RAM
     music_borrow(4);
 
     play_bank = bank;
@@ -193,7 +192,6 @@ void stop_sample(void) {
     play_length = 0;
     NR30_REG = 0x00;
     NR51_REG = 0xFF;
-    hUGE_reset_wave();
     if (music_ready) {
         music_give_back(4);
         TMA_REG = current_music_divider;

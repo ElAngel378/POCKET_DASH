@@ -1,13 +1,10 @@
 #include "states.h"
 #include "music.h"
 #include "gameplay.h"
-#include "hUGEDriver.h"
 #include <gb/gb.h>
 
 extern uint8_t selected;
 extern uint8_t music_ready;
-extern volatile uint8_t current_song_bank;
-extern const hUGESong_t menuloop;
 
 #include "settings.h"
 #include "level_complete.h"
