@@ -16,7 +16,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y wget unzip make
-          wget https://github.com/gbdk-2020/gbdk-2020/releases/latest/download/gbdk-linux64.tar.gz
+          # Pinned: the local builds use 4.5.0; "latest" (4.6.0, 2026-11-22) built a ROM whose
+          # camera/rows break high in levels (Electroman, Clubstep). Change only after testing.
+          wget https://github.com/gbdk-2020/gbdk-2020/releases/download/4.5.0/gbdk-linux64.tar.gz
           tar -xzf gbdk-linux64.tar.gz
           sudo mv gbdk /opt/gbdk
           # Set environment variables for the build process
