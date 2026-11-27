@@ -1,4 +1,4 @@
-#pragma bank 143
+#pragma bank 130
 #include <gbdk/incbin.h>
 
 // Columns 512.. of electromanadventures (read through electromanadventures_map's address)

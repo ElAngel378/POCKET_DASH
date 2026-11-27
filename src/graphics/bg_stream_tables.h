@@ -210,29 +210,29 @@ static const uint8_t * const bs_recs[BS_LEVEL_COUNT * 2] = {
 // per level: its fading cells (tools/compose.py): first metatile, how many; each one's hidden look is that many further
 static const uint8_t bs_fade[BS_LEVEL_COUNT * 2] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 3 };
 static const uint8_t bs_banks[BS_LEVEL_COUNT] = {
-    19,   // stereomadness
-    19,   // backontrack
-    19,   // polargeist
-    19,   // dryout
-    19,   // baseafterbase
-    19,   // cantletgo
-    19,   // jumper
-    18,   // timemachine
-    18,   // cycles
-    18,   // xstep
-    17,   // clutterfunk
-    9,   // theoryofeverything
-    8,   // electromanadventures
-    5,   // clubstep
-    5,   // bestautomaticlvl
-    5,   // leveleasy
-    4,   // subzero
-    4,   // ultiatedestruction
-    4,   // everymadness
-    4,   // demonpark
-    4,   // thelightningroad
-    3,   // test
-    3,   // test2
+    212,   // stereomadness
+    212,   // backontrack
+    212,   // polargeist
+    212,   // dryout
+    212,   // baseafterbase
+    212,   // cantletgo
+    212,   // jumper
+    211,   // timemachine
+    211,   // cycles
+    211,   // xstep
+    210,   // clutterfunk
+    209,   // theoryofeverything
+    208,   // electromanadventures
+    205,   // clubstep
+    205,   // bestautomaticlvl
+    205,   // leveleasy
+    204,   // subzero
+    204,   // ultiatedestruction
+    204,   // everymadness
+    204,   // demonpark
+    204,   // thelightningroad
+    203,   // test
+    203,   // test2
 };
 
 #endif

@@ -1,4 +1,4 @@
-#pragma bank 182
+#pragma bank 152
 #include <gbdk/incbin.h>
 
 // Columns 512.. of everymadness (read through everymadness_map's address)

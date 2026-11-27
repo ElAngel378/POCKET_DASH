@@ -1,4 +1,4 @@
-#pragma bank 148
+#pragma bank 135
 #include <gbdk/incbin.h>
 
 // Columns 768.. of clubstep (read through clubstep_map's address)

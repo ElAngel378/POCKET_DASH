@@ -1,4 +1,4 @@
-#pragma bank 173
+#pragma bank 143
 #include <gbdk/incbin.h>
 
 // Columns 0..255; the rest are in level_subzero_1.c.. (next banks, same address)

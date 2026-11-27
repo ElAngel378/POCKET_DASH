@@ -1,4 +1,4 @@
-#pragma bank 188
+#pragma bank 158
 #include <gbdk/incbin.h>
 
 // Columns 0..255; the rest are in level_thelightningroad_1.c.. (next banks, same address)

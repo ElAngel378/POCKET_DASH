@@ -1,4 +1,4 @@
-#pragma bank 176
+#pragma bank 146
 #include <gbdk/incbin.h>
 
 // Columns 768.. of subzero (read through subzero_map's address)

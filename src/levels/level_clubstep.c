@@ -1,4 +1,4 @@
-#pragma bank 145
+#pragma bank 132
 #include <gbdk/incbin.h>
 
 // Columns 0..255; the rest are in level_clubstep_1.c.. (next banks, same address)

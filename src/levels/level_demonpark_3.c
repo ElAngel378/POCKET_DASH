@@ -1,4 +1,4 @@
-#pragma bank 187
+#pragma bank 157
 #include <gbdk/incbin.h>
 
 // Columns 768.. of demonpark (read through demonpark_map's address)

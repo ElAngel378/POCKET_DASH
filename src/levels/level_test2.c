@@ -1,4 +1,4 @@
-#pragma bank 193
+#pragma bank 163
 #include <gbdk/incbin.h>
 
 INCBIN(test2_map, "levels/level_data/test2.bin")

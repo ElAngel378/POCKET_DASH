@@ -1,4 +1,4 @@
-#pragma bank 155
+#pragma bank 140
 #include <gbdk/incbin.h>
 
 // Columns 256.. of leveleasy (read through leveleasy_map's address)

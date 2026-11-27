@@ -708,7 +708,7 @@ void fur_beats_start_1(uint8_t k) BANKED {
     next_t = bp[0];
 }
 
-// Same as music_beats_poll (music_beats.c) for the Furnace song playing
+// The strongest hit since the last call (MUSIC_HIT_*, music_beats.h) of the Furnace song playing
 uint8_t fur_beats_poll_1(void) BANKED {
     if (!bp) return 0;
     uint16_t t;
