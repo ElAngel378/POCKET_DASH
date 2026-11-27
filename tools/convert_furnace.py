@@ -156,7 +156,14 @@ def copy_player():
     tick = (drv / "furplayer_tick.s").read_text()
     for a, b in (("\t.area\t_DATA\n_fur_ctx::", "\t.area\t_HRAM\n_fur_ctx::"),
                  ("\tFRAMES = 2\t", f"\tFRAMES = {FRAMES}\t"),
-                 ("\tCHUNKS = 8\t", f"\tCHUNKS = {CHUNKS}\t")):
+                 ("\tCHUNKS = 8\t", f"\tCHUNKS = {CHUNKS}\t"),
+                 # the zombie step's middle write from HRAM: 0x11, or 0x09 where mGBA (CGB mode)
+                 # would zero the volume (sound_init in music_select.c tests the chip at boot)
+                 ("\t.ds\t2\t\t; units, mod 32768; bit 15: unknown yet), see ac_trigger\n",
+                  "\t.ds\t2\t\t; units, mod 32768; bit 15: unknown yet), see ac_trigger\n"
+                  "_fur_zalt::\t\t\t; op_zombie's middle NRx2 write: 0x11, or 0x09 on chips where 11 then 08\n"
+                  "\t.ds\t1\t\t; zeroes the volume (mGBA, CGB mode); set by sound_init (music_select.c)\n"),
+                 ("\tld\ta, #0x11\n\tldh\t(c), a\n", "\tldh\ta, (_fur_zalt)\n\tldh\t(c), a\n")):
         assert tick.count(a) == 1, a
         tick = tick.replace(a, b)
     (OUT / "furplayer_tick.s").write_text(tick)

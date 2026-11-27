@@ -334,10 +334,7 @@ void main(void) {
   setting_legacy_music = 0;   // not saved: off at every boot (init_save_system also runs at each menu entry)
   init_save_system();
 
-  // Enable sound hardware
-  NR52_REG = 0x80;
-  NR51_REG = 0xFF;
-  NR50_REG = 0x77;
+  sound_init();   // sound on, and the Furnace zombie step this chip needs (music_select.c)
 
   TAC_REG = 0x04;
   add_TIM(play_music_safe);

@@ -68,6 +68,8 @@ fur_wave_last:			; id + 1 of the last wave loaded (0 = none)
 	.ds	2
 _fur_ac_x::			; FUR_AC_MEASURE: the time now by Furnace's ticks, in DIV time (2097152 Hz
 	.ds	2		; units, mod 32768; bit 15: unknown yet), see ac_trigger
+_fur_zalt::			; op_zombie's middle NRx2 write: 0x11, or 0x09 on chips where 11 then 08
+	.ds	1		; zeroes the volume (mGBA, CGB mode); set by sound_init (music_select.c)
 
 	.area	_CODE
 
@@ -467,7 +469,7 @@ op_zombie:				; 88 rr xx nn: $FF00+rr = xx, then nn x (09, 11, 08)
 	ld	b, a
 1$:	ld	a, #0x09
 	ldh	(c), a
-	ld	a, #0x11
+	ldh	a, (_fur_zalt)
 	ldh	(c), a
 	ld	a, #0x08
 	ldh	(c), a

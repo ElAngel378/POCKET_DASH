@@ -22,6 +22,40 @@ static const uint16_t fur_ends[] = FUR_SONG_ENDS;
 uint16_t fur_end;     // ticks after which the Furnace song stops, 0: it loops (main.c)
 uint8_t fur_bgroup;   // beat timeline group of the Furnace song playing (furnace_songs.c)
 
+// Furnace's zombie-mode volume step is NRx2 = 09, 11, 08 (+1 on hardware). mGBA in CGB mode
+// zeroes the volume when a period-0 write flips the direction (11 -> 08), so every volume step
+// silenced the note; 09, 09, 08 keeps the direction and adds 1 there. Tried on channel 2 (muted
+// in NR51, duty 75 %, fastest period): the volume it ends at, read back from PCM12.
+extern uint8_t fur_zalt;    // furplayer_tick.s (HRAM)
+static uint8_t zombie_probe(uint8_t mid) {
+    NR22_REG = 0x80;        // volume 8, down, period 0
+    NR24_REG = 0x87;        // trigger
+    NR22_REG = 0x09;
+    NR22_REG = mid;
+    NR22_REG = 0x08;
+    uint8_t m = 0;
+    for (uint8_t i = 0; i < 32u; i++) {
+        uint8_t v = PCM12_REG >> 4;
+        if (v > m) m = v;
+    }
+    return m;
+}
+
+// Sound on at boot, and the zombie step this chip needs (fur_zalt)
+void sound_init(void) BANKED {
+    NR52_REG = 0x80;
+    NR51_REG = 0x00;        // silent while probing
+    NR50_REG = 0x77;
+    fur_zalt = 0x11;
+    if (_cpu == CGB_TYPE) {
+        NR21_REG = 0xC0;
+        NR23_REG = 0xFF;
+        if (zombie_probe(0x11) == 0 && zombie_probe(0x09) != 0) fur_zalt = 0x09;
+        NR22_REG = 0x00;    // DAC off: channel 2 stops
+    }
+    NR51_REG = 0xFF;
+}
+
 void music_play_fur(uint8_t id) BANKED {
     disable_interrupts();
     music_ready = 0;

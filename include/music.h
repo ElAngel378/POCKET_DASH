@@ -15,6 +15,7 @@ extern volatile uint8_t music_driver;   // in HRAM (src/furnace/music_hram.s), l
 extern uint8_t fur_tbase;
 extern uint16_t fur_tfrac, fur_tacc;
 extern int16_t fur_left;
+void sound_init(void) BANKED;          // boot: sound on + the Furnace zombie step (fur_zalt)
 
 // Menu theme: the Furnace one, the hUGETracker one with the LEGACY setting. Doesn't set music_ready.
 void music_play_menu(void) BANKED;
