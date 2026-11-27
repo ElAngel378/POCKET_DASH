@@ -419,7 +419,7 @@ special:
 	jr	z, op_acreset
 	cp	#0x84
 	jr	c, op_stop
-	jr	z, op_call8
+	jp	z, op_call8
 	cp	#0x86
 	jr	c, op_call16
 	jp	z, op_jump
@@ -466,6 +466,13 @@ op_zombie:				; 88 rr xx nn: $FF00+rr = xx, then nn x (09, 11, 08)
 2$:	ld	a, (hl+)
 	ldh	(c), a
 	ld	a, (hl+)
+	ld	b, a
+	ldh	a, (_fur_zalt)
+	cp	#0x11
+	jr	z, 1$
+	xor	a			; mGBA: each (09, 11, 08) is -1 (SameBoy), each (09, 09, 08)
+	sub	b			; there +1: (-nn) & 15 of those
+	and	#0x0F		; (0: 256 x +1, the same)
 	ld	b, a
 1$:	ld	a, #0x09
 	ldh	(c), a

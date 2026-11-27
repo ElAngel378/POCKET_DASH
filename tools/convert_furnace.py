@@ -163,7 +163,13 @@ def copy_player():
                   "\t.ds\t2\t\t; units, mod 32768; bit 15: unknown yet), see ac_trigger\n"
                   "_fur_zalt::\t\t\t; op_zombie's middle NRx2 write: 0x11, or 0x09 on chips where 11 then 08\n"
                   "\t.ds\t1\t\t; zeroes the volume (mGBA, CGB mode); set by sound_init (music_select.c)\n"),
-                 ("\tld\ta, #0x11\n\tldh\t(c), a\n", "\tldh\ta, (_fur_zalt)\n\tldh\t(c), a\n")):
+                 ("\tld\ta, #0x11\n\tldh\t(c), a\n", "\tldh\ta, (_fur_zalt)\n\tldh\t(c), a\n"),
+                 ("\tld\tb, a\n1$:\tld\ta, #0x09\n",
+                  "\tld\tb, a\n\tldh\ta, (_fur_zalt)\n\tcp\t#0x11\n\tjr\tz, 1$\n"
+                  "\txor\ta\t\t\t; mGBA: each (09, 11, 08) is -1 (SameBoy), each (09, 09, 08)\n"
+                  "\tsub\tb\t\t\t; there +1: (-nn) & 15 of those\n"
+                  "\tand\t#0x0F\t\t; (0: 256 x +1, the same)\n\tld\tb, a\n1$:\tld\ta, #0x09\n"),
+                 ("\tjr\tz, op_call8\n", "\tjp\tz, op_call8\n")):
         assert tick.count(a) == 1, a
         tick = tick.replace(a, b)
     (OUT / "furplayer_tick.s").write_text(tick)
