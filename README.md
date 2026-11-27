@@ -68,7 +68,7 @@ build --clean      throws away the temp files and builds everything again
 build --jobs 4     compiles fewer files at once, if your computer struggles
 ```
 
-If you already have GBDK, set the `GBDK` environment variable or keep it in `C:/gbdk` and it will be used instead. Developers can still use `make` (it needs GBDK and GNU Make), after running `python tools/build_levels.py` if the levels changed.
+**Pocket Dash needs GBDK 4.5.0 exactly.** GBDK 4.6.0 builds a ROM that breaks when you go high up in a level, and other versions are untested. If you already have GBDK 4.5.0, set the `GBDK` environment variable or keep it in `C:/gbdk` and it will be used instead; the build skips any other version and downloads 4.5.0. Developers can still use `make` (it needs GBDK 4.5.0 and GNU Make), after running `python tools/build_levels.py` if the levels changed.
 
 ## Making levels
 

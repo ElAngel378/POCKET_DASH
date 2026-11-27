@@ -127,11 +127,28 @@ def without_spaces(path):
                  "Move the project somewhere without spaces, like C:\\GBDASH, and run this again." % path.parent.parent)
 
 
+def gbdk_version(folder):
+    """The version an installed GBDK says it is: the first line of its ChangeLog ("gbdk-4.5.0")"""
+    try:
+        with open(Path(folder) / "ChangeLog", encoding="utf-8", errors="replace") as f:
+            first = f.readline().strip()
+    except OSError:
+        return None
+    return first[5:] if first.startswith("gbdk-") else None
+
+
 def find_gbdk():
+    # only GBDK_VERSION: 4.6.0 builds a ROM that breaks high in levels (other versions are untested)
     choices = [os.environ.get("GBDK"), TOOLS / "gbdk", "C:/gbdk", "/opt/gbdk"]
     for c in choices:
         if c and lcc_in(c).exists():
-            return Path(c)
+            found = gbdk_version(c)
+            if found == GBDK_VERSION:
+                return Path(c)
+            say("Not using the GBDK in %s: it is version %s, Pocket Dash needs %s."
+                % (c, found or "unknown", GBDK_VERSION))
+    if (TOOLS / "gbdk").exists():
+        shutil.rmtree(TOOLS / "gbdk")
     name = gbdk_asset()
     say("Downloading the Game Boy compiler (GBDK %s). This only happens once..." % GBDK_VERSION)
     TOOLS.mkdir(exist_ok=True)
@@ -208,7 +225,12 @@ def makefile_flags():
     text = (ROOT / "makefile").read_text()
     flags = re.search(r"^LCCFLAGS = (.*)$", text, re.M).group(1)
     flags = flags.replace("$(PROF_FLAGS)", "").replace("$(INCDIR)", "include").split()
-    libs = re.search(r"^LIBS = (.*)$", text, re.M).group(1).replace("$(LIBDIR)", "lib").split()
+    # the link line's own flags too (-autobank: bankpack places the #pragma bank 255 songs)
+    link = re.search(r"^\t\$\(GBCC\) \$\(LCCFLAGS\) (-tempdir.*?) -o \$@", text, re.M).group(1)
+    libs = link.replace("$(TEMPDIR)", "temp").split()
+    m = re.search(r"^LIBS = (.*)$", text, re.M)     # none since hUGEDriver went
+    if m:
+        libs += m.group(1).replace("$(LIBDIR)", "lib").split()
     return flags, libs
 
 
@@ -297,7 +319,7 @@ def link(lcc, flags, libs, objects):
     if rom.exists():
         rom.unlink()
     say("Linking...")
-    r = subprocess.run([str(lcc)] + flags + ["-o", rel(rom)] + [rel(o) for o in objects] + libs, cwd=ROOT, capture_output=True, text=True, errors="replace")
+    r = subprocess.run([str(lcc)] + flags + libs + ["-o", rel(rom)] + [rel(o) for o in objects], cwd=ROOT, capture_output=True, text=True, errors="replace")
     if r.returncode or not rom.exists():
         fail_with("Linking", r.stdout + r.stderr)
     c = subprocess.run([sys.executable, "tools/check_banks.py", "bin/POCKETDASH.map"], cwd=ROOT, capture_output=True, text=True)
