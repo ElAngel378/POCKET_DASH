@@ -1645,13 +1645,8 @@ void play_level(uint8_t idx) BANKED {
                     }
                 }
             }
-        } else {
-            if (!sgb_present && (joy & J_SELECT) && !(prev_joy & J_SELECT)) {
-                reduce_flash = !reduce_flash;
-                setting_dmg_gradient = !reduce_flash;
-                save_game_data();
-            }
         }
+        // (DMG gradient: the GRADIENT setting only, no SELECT toggle in levels)
         prev_joy = joy;
 
         uint16_t px_prev = cam_px >> 4;

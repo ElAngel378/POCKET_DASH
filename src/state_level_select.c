@@ -256,10 +256,11 @@ GameState update_level_select_state(void) BANKED {
         palette_color_t *pals = pal_buf;   // fade_set_bkg_palette is banked: a RAM copy
         memcpy(pals, settings_bg_palettes, 32 * sizeof(palette_color_t));
         // 2: colour 1 (the letters' shadow) is the darker rows' brown too; 4: the selected row
+        // (colour 2: the letters' grey corner pixels, like palette 2)
         pals[8 + 1] = RGB8(119, 61, 0);
         pals[16 + 0] = RGB8(214, 126, 24);
         pals[16 + 1] = RGB8(168, 94, 14);
-        pals[16 + 2] = RGB8(0, 0, 0);
+        pals[16 + 2] = RGB8(173, 173, 173);
         pals[16 + 3] = RGB8(255, 255, 255);
         fade_set_bkg_palette(0, 8, pals);
         VBK_REG = 1;

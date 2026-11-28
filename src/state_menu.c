@@ -2074,14 +2074,15 @@ static void help_screen(void) {
         fill_bkg_rect(0, GROUND_ROW, 20, GROUND_ROWS, 4); // ground: palette 4
         VBK_REG = 0;
         apply_rainbow_palette(77);   // the title's open blue, still
-        // the band: the settings board's brown and its text colours (white, then GD's word colours)
-#define HP_BROWN RGB8(153, 78, 0), RGB8(96, 48, 0), RGB8(0, 0, 0)
+        // the band: the settings board's brown and its text colours (white, then GD's word colours):
+        // brown, black shadow, the letter's corner pixels (the colour at 68 %, white: grey), letter
+#define HP_BROWN RGB8(153, 78, 0), RGB8(0, 0, 0)
         static const palette_color_t hp_pals[20] = {
-            HP_BROWN, RGB8(255, 255, 255),   // 5 text
-            HP_BROWN, RGB8(80, 240, 40),     // 6 green
-            HP_BROWN, RGB8(255, 230, 20),    // 7 yellow
-            HP_BROWN, RGB8(70, 180, 255),    // 2 blue
-            HP_BROWN, RGB8(240, 190, 140)    // 1 the page
+            HP_BROWN, RGB8(173, 173, 173), RGB8(255, 255, 255),   // 5 text
+            HP_BROWN, RGB8(54, 163, 27),   RGB8(80, 240, 40),     // 6 green
+            HP_BROWN, RGB8(173, 156, 14),  RGB8(255, 230, 20),    // 7 yellow
+            HP_BROWN, RGB8(48, 122, 173),  RGB8(70, 180, 255),    // 2 blue
+            HP_BROWN, RGB8(163, 129, 95),  RGB8(240, 190, 140)    // 1 the page
         };
         palette_color_t pals[20];   // fade_set_bkg_palette is banked: a RAM copy
         for (uint8_t i = 0; i < 20u; i++) pals[i] = hp_pals[i];

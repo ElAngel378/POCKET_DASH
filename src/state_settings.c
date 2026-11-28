@@ -55,7 +55,7 @@ typedef struct {
 #include "sgb.h"
 
 static const char * const toggle_labels[] = { "OFF", "ON" };
-static const char * const ship_cam_labels[] = { "NEW", "OLD" };
+static const char * const ship_cam_labels[] = { "A", "B" };
 static const char * const cube_cam_labels[] = { "A", "B", "C" };
 static const char * const stripes_labels[] = { "OFF", "A", "B" };
 
