@@ -425,7 +425,9 @@ static void shadow_fake_spike_palette(void) {
     // (STRIPES: the darker sky instead, the stripes of palette 6's tiles: tools/bg_stream.py)
     shadow_bkg_palettes[26] = setting_bg_stripes ? famidash_bg_palettes[1]
         : RGB((uint8_t)(sr >> 2), (uint8_t)(sg >> 2), (uint8_t)(sb >> 2));
-    shadow_bkg_palettes[30] = RGB((uint8_t)(r3 >> 2), (uint8_t)(g3 >> 2), (uint8_t)(b3 >> 2));
+    // (3/4 sky: the darker sky itself, not 3 * sky / 4 rounded down, a step darker in some
+    // channels: it is also these tiles' STRIPES colour, which must match the other stripes)
+    shadow_bkg_palettes[30] = famidash_bg_palettes[1];
     r = (uint8_t)(r + r + r); g = (uint8_t)(g + g + g); b = (uint8_t)(b + b + b);
     shadow_bkg_palettes[27] = shadow_bkg_palettes[31] =
         RGB((uint8_t)((r3 + sr + sr + r) >> 3), (uint8_t)((g3 + sg + sg + g) >> 3), (uint8_t)((b3 + sb + sb + b) >> 3));
@@ -585,18 +587,6 @@ void famidash_dmg_band_step(uint8_t *idx) BANKED {
     --famidash_fade_left;
 }
 
-// a + b - c per 5-bit channel, kept to 0..31
-static palette_color_t stripe_mate(palette_color_t a, palette_color_t b, palette_color_t c) {
-    palette_color_t out = 0;
-    for (uint8_t sh = 0; sh < 15u; sh += 5u) {
-        int8_t v = (int8_t)((int8_t)((a >> sh) & 31u) + (int8_t)((b >> sh) & 31u) - (int8_t)((c >> sh) & 31u));
-        if (v < 0) v = 0;
-        if (v > 31) v = 31;
-        out |= (palette_color_t)((uint16_t)(uint8_t)v << sh);
-    }
-    return out;
-}
-
 void famidash_apply_bg_trigger(uint8_t color_id, uint8_t time) BANKED {
     palette_color_t c = level_colour(color_id)->color;
     if (c == current_sky_color) return;
@@ -622,12 +612,11 @@ void famidash_apply_bg_trigger(uint8_t color_id, uint8_t time) BANKED {
     famidash_bg_target[12] = c;
     uint8_t k = setting_bg_shades ? SH_BORDER : SH_OLD_BORDER;   // border, body, shadow in a row
     famidash_bg_target[13] = shade(c, k);
-    famidash_bg_target[14] = shade(c, (uint8_t)(k + 1u));
-    // colour 3: the parallax stripes (tools/stripe_parallax.py). STRIPES on: sky + darker - body, so
-    // a stripe pair averages (LCD frame blending) to the object stripes' (sky, darker sky) shade;
-    // off: the body colour (no stripes)
-    famidash_bg_target[15] = setting_bg_stripes ? stripe_mate(c, darker, famidash_bg_target[14])
-                                                : famidash_bg_target[14];
+    // colours 2, 3: the panel body, striped every other column (tools/stripe_parallax.py). STRIPES
+    // on: sky and darker sky, the very colours of the object stripes (palette 0 colours 0, 1);
+    // off: both the body colour (no stripes)
+    famidash_bg_target[14] = setting_bg_stripes ? c : shade(c, (uint8_t)(k + 1u));
+    famidash_bg_target[15] = setting_bg_stripes ? darker : famidash_bg_target[14];
 
     // Palette 4: Ground Grid (Color 0 is the top white line, always pure white)
     famidash_bg_target[16] = RGB(31, 31, 31);

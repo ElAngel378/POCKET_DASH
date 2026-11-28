@@ -98,7 +98,7 @@ uint8_t setting_old_ship_cam    = 0;
 uint8_t setting_cube_cam        = 0;   // saved in the version 10 byte (once FURNACE)
 uint8_t setting_auto_checkpoints = 1;
 uint8_t setting_bg_shades        = 0;   // saved in bit 2 of the gradient / 30 FPS byte
-uint8_t setting_bg_stripes       = 0;   // saved in bit 3 of that byte
+uint8_t setting_bg_stripes       = 0;   // saved in bits 3, 4 of that byte (0 off, 1 A, 2 B)
 
 static uint8_t calc_checksum(const uint8_t *data, uint8_t len) {
     uint8_t sum = 0x5A;
@@ -216,7 +216,8 @@ void init_save_system(void) BANKED {
                 setting_dmg_gradient     = sram[5 + V10_SAVE_LEVELS * 2 + 2] & 1u;   // (bit 1: 30 FPS)
                 setting_dmg_30fps        = (sram[5 + V10_SAVE_LEVELS * 2 + 2] >> 1) & 1u;
                 setting_bg_shades        = (sram[5 + V10_SAVE_LEVELS * 2 + 2] >> 2) & 1u;
-                setting_bg_stripes       = (sram[5 + V10_SAVE_LEVELS * 2 + 2] >> 3) & 1u;
+                setting_bg_stripes       = (sram[5 + V10_SAVE_LEVELS * 2 + 2] >> 3) & 3u;
+                if (setting_bg_stripes > STRIPES_B) setting_bg_stripes = 0;
                 setting_show_bg_enabled  = sram[5 + V10_SAVE_LEVELS * 2 + 3] ? 1 : 0;
                 setting_parallax_enabled = sram[5 + V10_SAVE_LEVELS * 2 + 4] ? 1 : 0;
                 setting_effects_enabled  = sram[5 + V10_SAVE_LEVELS * 2 + 5] ? 1 : 0;

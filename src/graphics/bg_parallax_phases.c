@@ -6,6 +6,7 @@
 #include "famidash_bg.h"
 #include "music.h"
 #include "fade.h"
+#include "settings.h"
 
 volatile uint8_t bg_gdma_pending;
 volatile uint8_t bg_gdma_phase;
@@ -591,7 +592,12 @@ static void parallax_gdma(uint8_t phase) {
     uint8_t bank = 41 + (phase >> 4);
     uint8_t p_in_bank = phase & 15u;
     const uint8_t *src;
-    if (bank == 41) src = bg_parallax_phases_0[p_in_bank];
+    if ((phase & 1u) && setting_bg_stripes == STRIPES_A) {
+        // STRIPES A: its own odd phases (the stripes move with the panels), banks 198, 199
+        bank = (phase & 0x20u) ? 199u : 198u;
+        p_in_bank = (phase >> 1) & 15u;
+        src = (bank == 198u) ? bg_parallax_a_0[p_in_bank] : bg_parallax_a_1[p_in_bank];
+    } else if (bank == 41) src = bg_parallax_phases_0[p_in_bank];
     else if (bank == 42) src = bg_parallax_phases_1[p_in_bank];
     else if (bank == 43) src = bg_parallax_phases_2[p_in_bank];
     else src = bg_parallax_phases_3[p_in_bank];

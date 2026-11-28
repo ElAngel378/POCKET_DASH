@@ -16,6 +16,10 @@ extern const uint8_t bg_parallax_phases_0[16][768];
 extern const uint8_t bg_parallax_phases_1[16][768];
 extern const uint8_t bg_parallax_phases_2[16][768];
 extern const uint8_t bg_parallax_phases_3[16][768];
+// STRIPES A: the odd phases 2i + 1 (entry i) with the stripes moving with the panels
+// (tools/stripe_parallax.py; banks 198, 199)
+extern const uint8_t bg_parallax_a_0[16][768];
+extern const uint8_t bg_parallax_a_1[16][768];
 
 // Parallax is uploaded by a VBlank interrupt handler so that the 768-byte GDMA
 // starts at the very beginning of VBlank regardless of what the main thread or
