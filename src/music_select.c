@@ -29,6 +29,9 @@ static uint8_t zombie_probe(uint8_t mid) {
     NR22_REG = 0x09;
     NR22_REG = mid;
     NR22_REG = 0x08;
+    // mGBA stops updating a channel's PCM12 output once its volume is 0, so the read would show
+    // the level from before the last write (8 three times in four); writing NR21 updates it
+    NR21_REG = 0xC0;
     uint8_t m = 0;
     for (uint8_t i = 0; i < 32u; i++) {
         uint8_t v = PCM12_REG >> 4;
