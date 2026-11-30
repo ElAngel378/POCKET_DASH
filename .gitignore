@@ -56,3 +56,5 @@ bin/POCKETDASH_god.*
 # Originals tools/fix_trigger_lead.py keeps
 *.tmx.bak
 temp_ns/
+tools/libretro/cores/
+tools/libretro/run/
