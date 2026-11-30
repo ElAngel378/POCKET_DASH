@@ -472,19 +472,16 @@ op_zombie:				; 88 rr xx nn: $FF00+rr = xx, then nn x (09, 11, 08)
 	ld	b, a
 	ldh	a, (_fur_zalt)
 	cp	#0x11
-	jr	z, 1$
-	xor	a			; mGBA: each (09, 11, 08) is -1 (SameBoy), each (09, 09, 08)
-	sub	b			; there +1: (-nn) & 15 of those
-	and	#0x0F		; (0: 256 x +1, the same)
-	ld	b, a
-1$:	ld	a, #0x09
+	jp	nz, zombie_alt
+zombie_lp:
+	ld	a, #0x09
 	ldh	(c), a
 	ldh	a, (_fur_zalt)
 	ldh	(c), a
 	ld	a, #0x08
 	ldh	(c), a
 	dec	b
-	jr	nz, 1$
+	jr	nz, zombie_lp
 	jp	resume
 
 op_acreset:
@@ -691,6 +688,23 @@ op_nr43s:				; 89 vv: NR43 = vv (clock shift 10-13); on Gambatte (fur_gamb) shif
 2$:	ld	c, #0x22
 	ldh	(c), a
 1$:	inc	hl
+	jp	resume
+
+zombie_alt:				; op_zombie on other chips: each (09, 11, 08) is -1 on hardware
+	xor	a			; (SameBoy); mGBA (fur_zalt 0x09): (-nn) & 15 x (09, 09, 08), +1
+	sub	b			; each there; Gearboy (0x08): (-nn) & 15 x 08, +1 each there
+	and	#0x0F
+	ld	b, a
+	ldh	a, (_fur_zalt)
+	cp	#0x08
+	jp	nz, zombie_lp	; (mGBA, nn = 16: 256 x +1, the same)
+	inc	b
+	dec	b
+	jp	z, resume		; nn = 16: no change
+1$:	ld	a, #0x08
+	ldh	(c), a
+	dec	b
+	jr	nz, 1$
 	jp	resume
 
 _fur_reload_wave::

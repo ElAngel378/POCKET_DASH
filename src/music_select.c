@@ -18,22 +18,32 @@ static const uint16_t fur_ends[] = FUR_SONG_ENDS;
 uint16_t fur_end;     // ticks after which the Furnace song stops, 0: it loops (main.c)
 uint8_t fur_bgroup;   // beat timeline group of the Furnace song playing (furnace_songs.c)
 
-// Furnace's zombie-mode volume step is NRx2 = 09, 11, 08 (+1 on hardware). mGBA in CGB mode
-// zeroes the volume when a period-0 write flips the direction (11 -> 08), so every volume step
-// silenced the note; 09, 09, 08 keeps the direction and adds 1 there. Tried on channel 2 (muted
-// in NR51, duty 75 %, fastest period): the volume it ends at, read back from PCM12.
+// Furnace's zombie-mode volume step is NRx2 = 09, 11, 08 (-1 on hardware: SameBoy, Furnace's
+// core). Emulators count those writes differently: mGBA (CGB mode) zeroes the volume when a
+// period-0 write flips the direction, Gearboy's 09 write runs an extra envelope step, so the
+// notes cut off (mGBA) or never faded (Gearboy: Jumper's crash kept ringing). fur_zalt picks
+// the writes the player's op_zombie uses: 0x11 the standard step, 0x09 (-n) & 15 x (09, 09, 08),
+// 0x08 (-n) & 15 x 08 (+1 each there). Tried at boot on channel 2 (muted in NR51, duty 75 %,
+// fastest period): the volume each way ends at, read back from PCM12.
 extern uint8_t fur_zalt;    // furplayer_tick.s (HRAM)
 // Gambatte has no PCM12 (reads 0): fur_gamb = 1 makes op_nr43s speed up slow noise clocks, which
 // Gambatte before Sep 2025 (Delta, Manic Emu) kept after NR43 changed, silencing the next hits
 extern uint8_t fur_gamb;
-static uint8_t zombie_probe(uint8_t mid) {
-    NR22_REG = 0x80;        // volume 8, down, period 0
+
+// One Furnace volume step of -1, done with this chip's writes: trigger channel 2 at NRx2 = nr22
+// (volume 8), then n x (09, mid, 08), or n x 08 when mid is 0. The volume it ends at (7 = right)
+static uint8_t step_probe(uint8_t nr22, uint8_t mid, uint8_t n) {
+    NR22_REG = nr22;
     NR24_REG = 0x87;        // trigger
-    NR22_REG = 0x09;
-    NR22_REG = mid;
-    NR22_REG = 0x08;
+    do {
+        if (mid) {
+            NR22_REG = 0x09;
+            NR22_REG = mid;
+        }
+        NR22_REG = 0x08;
+    } while (--n);
     // mGBA stops updating a channel's PCM12 output once its volume is 0, so the read would show
-    // the level from before the last write (8 three times in four); writing NR21 updates it
+    // the level from before the last write; writing NR21 updates it
     NR21_REG = 0xC0;
     uint8_t m = 0;
     for (uint8_t i = 0; i < 32u; i++) {
@@ -53,11 +63,15 @@ void sound_init(void) BANKED {
     if (_cpu == CGB_TYPE) {
         NR21_REG = 0xC0;
         NR23_REG = 0xFF;
-        uint8_t flip = zombie_probe(0x11);
-        uint8_t keep = zombie_probe(0x09);
-        if (flip == 0) {
-            if (keep) fur_zalt = 0x09;          // mGBA
-            else fur_gamb = 1;                  // both notes read 0: no PCM12 (Gambatte)
+        // the first way that really ends at 7 (measured 2026-11-30): (09, 11, 08) on hardware,
+        // SameBoy, Mesen; 15 x (09, 09, 08) on mGBA; 15 x 08 on Gearboy (its 09 write runs an
+        // envelope step too). Gambatte reads 0 for all (no PCM12): it keeps (09, 11, 08)
+        uint8_t std = step_probe(0x88, 0x11, 1);
+        if (std != 7) {
+            uint8_t mg = step_probe(0x88, 0x09, 15);
+            if (mg == 7) fur_zalt = 0x09;
+            else if (step_probe(0x88, 0x00, 15) == 7) fur_zalt = 0x08;
+            else if ((std | mg) == 0) fur_gamb = 1;
         }
         NR22_REG = 0x00;    // DAC off: channel 2 stops
     }

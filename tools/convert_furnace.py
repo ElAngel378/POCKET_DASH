@@ -178,13 +178,21 @@ def copy_player():
                   "\tand\t#0x0F\n\tor\t#0x80\n"
                   "2$:\tld\tc, #0x22\n\tldh\t(c), a\n"
                   "1$:\tinc\thl\n\tjp\tresume\n\n"
+                  "zombie_alt:\t\t\t\t; op_zombie on other chips: each (09, 11, 08) is -1 on hardware\n"
+                  "\txor\ta\t\t\t; (SameBoy); mGBA (fur_zalt 0x09): (-nn) & 15 x (09, 09, 08), +1\n"
+                  "\tsub\tb\t\t\t; each there; Gearboy (0x08): (-nn) & 15 x 08, +1 each there\n"
+                  "\tand\t#0x0F\n\tld\tb, a\n"
+                  "\tldh\ta, (_fur_zalt)\n\tcp\t#0x08\n\tjp\tnz, zombie_lp\t; (mGBA, nn = 16: 256 x +1, the same)\n"
+                  "\tinc\tb\n\tdec\tb\n\tjp\tz, resume\t\t; nn = 16: no change\n"
+                  "1$:\tld\ta, #0x08\n\tldh\t(c), a\n\tdec\tb\n\tjr\tnz, 1$\n\tjp\tresume\n\n"
                   "_fur_reload_wave::\n"),
                  ("\tld\ta, #0x11\n\tldh\t(c), a\n", "\tldh\ta, (_fur_zalt)\n\tldh\t(c), a\n"),
+                 # other chips (zombie_alt, near op_nr43s): mGBA (0x09) and Gearboy (0x08)
                  ("\tld\tb, a\n1$:\tld\ta, #0x09\n",
-                  "\tld\tb, a\n\tldh\ta, (_fur_zalt)\n\tcp\t#0x11\n\tjr\tz, 1$\n"
-                  "\txor\ta\t\t\t; mGBA: each (09, 11, 08) is -1 (SameBoy), each (09, 09, 08)\n"
-                  "\tsub\tb\t\t\t; there +1: (-nn) & 15 of those\n"
-                  "\tand\t#0x0F\t\t; (0: 256 x +1, the same)\n\tld\tb, a\n1$:\tld\ta, #0x09\n"),
+                  "\tld\tb, a\n\tldh\ta, (_fur_zalt)\n\tcp\t#0x11\n\tjp\tnz, zombie_alt\n"
+                  "zombie_lp:\n\tld\ta, #0x09\n"),
+                 ("\tjr\tnz, 1$\n\tjp\tresume\n\nop_acreset:\n",
+                  "\tjr\tnz, zombie_lp\n\tjp\tresume\n\nop_acreset:\n"),
                  ("\tjr\tz, op_call8\n", "\tjp\tz, op_call8\n")):
         assert tick.count(a) == 1, a
         tick = tick.replace(a, b)
