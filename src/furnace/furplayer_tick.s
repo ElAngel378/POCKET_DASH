@@ -70,6 +70,8 @@ _fur_ac_x::			; FUR_AC_MEASURE: the time now by Furnace's ticks, in DIV time (20
 	.ds	2		; units, mod 32768; bit 15: unknown yet), see ac_trigger
 _fur_zalt::			; op_zombie's middle NRx2 write: 0x11, or 0x09 on chips where 11 then 08
 	.ds	1		; zeroes the volume (mGBA, CGB mode); set by sound_init (music_select.c)
+_fur_gamb::			; 1: no PCM12 (Gambatte): op_nr43s lowers slow noise clocks
+	.ds	1		; set by sound_init (music_select.c)
 
 	.area	_CODE
 
@@ -425,6 +427,7 @@ special:
 	jp	z, op_jump
 	cp	#0x88
 	jp	z, op_zombie
+	jp	nc, op_nr43s
 	; 0x87 SETRATE kl kh p0 p1 p2
 	ld	a, (hl+)
 	ld	(_fur_ac_step), a
@@ -674,6 +677,21 @@ wave_copy:
 	dec	b
 	jr	nz, 3$
 	ret
+
+op_nr43s:				; 89 vv: NR43 = vv (clock shift 10-13); on Gambatte (fur_gamb) shift 8
+	ld	a, (_fur_mute)
+	and	#8
+	jr	nz, 1$
+	ldh	a, (_fur_gamb)
+	or	a
+	ld	a, (hl)
+	jr	z, 2$
+	and	#0x0F
+	or	#0x80
+2$:	ld	c, #0x22
+	ldh	(c), a
+1$:	inc	hl
+	jp	resume
 
 _fur_reload_wave::
 	ld	a, (fur_wave_last)

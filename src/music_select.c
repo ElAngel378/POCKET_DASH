@@ -23,6 +23,9 @@ uint8_t fur_bgroup;   // beat timeline group of the Furnace song playing (furnac
 // silenced the note; 09, 09, 08 keeps the direction and adds 1 there. Tried on channel 2 (muted
 // in NR51, duty 75 %, fastest period): the volume it ends at, read back from PCM12.
 extern uint8_t fur_zalt;    // furplayer_tick.s (HRAM)
+// Gambatte has no PCM12 (reads 0): fur_gamb = 1 makes op_nr43s speed up slow noise clocks, which
+// Gambatte before Sep 2025 (Delta, Manic Emu) kept after NR43 changed, silencing the next hits
+extern uint8_t fur_gamb;
 static uint8_t zombie_probe(uint8_t mid) {
     NR22_REG = 0x80;        // volume 8, down, period 0
     NR24_REG = 0x87;        // trigger
@@ -46,10 +49,16 @@ void sound_init(void) BANKED {
     NR51_REG = 0x00;        // silent while probing
     NR50_REG = 0x77;
     fur_zalt = 0x11;
+    fur_gamb = 0;
     if (_cpu == CGB_TYPE) {
         NR21_REG = 0xC0;
         NR23_REG = 0xFF;
-        if (zombie_probe(0x11) == 0 && zombie_probe(0x09) != 0) fur_zalt = 0x09;
+        uint8_t flip = zombie_probe(0x11);
+        uint8_t keep = zombie_probe(0x09);
+        if (flip == 0) {
+            if (keep) fur_zalt = 0x09;          // mGBA
+            else fur_gamb = 1;                  // both notes read 0: no PCM12 (Gambatte)
+        }
         NR22_REG = 0x00;    // DAC off: channel 2 stops
     }
     NR51_REG = 0xFF;

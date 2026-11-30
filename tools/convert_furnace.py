@@ -162,7 +162,23 @@ def copy_player():
                  ("\t.ds\t2\t\t; units, mod 32768; bit 15: unknown yet), see ac_trigger\n",
                   "\t.ds\t2\t\t; units, mod 32768; bit 15: unknown yet), see ac_trigger\n"
                   "_fur_zalt::\t\t\t; op_zombie's middle NRx2 write: 0x11, or 0x09 on chips where 11 then 08\n"
-                  "\t.ds\t1\t\t; zeroes the volume (mGBA, CGB mode); set by sound_init (music_select.c)\n"),
+                  "\t.ds\t1\t\t; zeroes the volume (mGBA, CGB mode); set by sound_init (music_select.c)\n"
+                  "_fur_gamb::\t\t\t; 1: no PCM12 (Gambatte): op_nr43s lowers slow noise clocks\n"
+                  "\t.ds\t1\t\t; set by sound_init (music_select.c)\n"),
+                 # 89 vv: a slow NR43 (clock shift 10-13, nr43_ops below). Gambatte before Sep 2025
+                 # (Delta, Manic Emu) kept a slow noise clock until its step ended after NR43
+                 # changed, so the hits after a drum's slow tail (Dry Out's drop) came out silent;
+                 # there shift 8 (a step under 7 ms). Other chips get vv unchanged
+                 ("\tcp\t#0x88\n\tjp\tz, op_zombie\n",
+                  "\tcp\t#0x88\n\tjp\tz, op_zombie\n\tjp\tnc, op_nr43s\n"),
+                 ("_fur_reload_wave::\n",
+                  "op_nr43s:\t\t\t\t; 89 vv: NR43 = vv (clock shift 10-13); on Gambatte (fur_gamb) shift 8\n"
+                  "\tld\ta, (_fur_mute)\n\tand\t#8\n\tjr\tnz, 1$\n"
+                  "\tldh\ta, (_fur_gamb)\n\tor\ta\n\tld\ta, (hl)\n\tjr\tz, 2$\n"
+                  "\tand\t#0x0F\n\tor\t#0x80\n"
+                  "2$:\tld\tc, #0x22\n\tldh\t(c), a\n"
+                  "1$:\tinc\thl\n\tjp\tresume\n\n"
+                  "_fur_reload_wave::\n"),
                  ("\tld\ta, #0x11\n\tldh\t(c), a\n", "\tldh\ta, (_fur_zalt)\n\tldh\t(c), a\n"),
                  ("\tld\tb, a\n1$:\tld\ta, #0x09\n",
                   "\tld\tb, a\n\tldh\ta, (_fur_zalt)\n\tcp\t#0x11\n\tjr\tz, 1$\n"
@@ -197,6 +213,28 @@ def copy_player():
 
 
 fur2gb = None   # imported by convert() (the fur2gb repo may be missing)
+
+# op lengths in fur2gb's song streams (its fur2gb.py header): register writes 00-2F, NR33 30,
+# NR34 31, END 40-7F, WAVE 80-81, ACRESET 82, STOP 83, CALL8 84, CALL16 85, JUMP 86, SETRATE 87,
+# ZOMBIE 88
+OP_LEN = {**{op: 2 for op in range(0x30)}, 0x30: 2, 0x31: 5, **{op: 1 for op in range(0x40, 0x80)},
+          0x80: 2, 0x81: 2, 0x82: 1, 0x83: 1, 0x84: 5, 0x85: 6, 0x86: 4, 0x87: 6, 0x88: 4}
+NR43_SLOW = 0x89   # the player's op_nr43s (copy_player)
+
+
+def nr43_ops(chunk):
+    """NR43 writes with a clock shift of 10-13 (12 vv) -> 89 vv, the same length (no offsets move):
+    the player writes vv, or a faster clock on Gambatte (see copy_player)"""
+    out, i = bytearray(chunk), 0
+    while i < len(out):
+        op = out[i]
+        n = OP_LEN.get(op)
+        if n is None:
+            raise ValueError(f"unknown op {op:02X} at {i}")
+        if op == 0x12 and 10 <= out[i + 1] >> 4 <= 13:
+            out[i] = NR43_SLOW
+        i += n
+    return bytes(out)
 
 
 def norm(s):
@@ -425,7 +463,7 @@ def convert(levels=None):
     banks = lambda size: 255
     table, beat_arrays = [], []
     for ident, name, level, use, fur, conv in songs:
-        song = conv["song"]
+        song = dict(conv["song"], chunks=[nr43_ops(c) for c in conv["song"]["chunks"]])
         sym = f"fs_{ident}"
         files = fur2gb.emit_c(OUT, sym, song, bank_for=banks)
         (OUT / f"{sym}.h").unlink()
