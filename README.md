@@ -4,7 +4,7 @@
 
 # Pocket Dash
 
-### Pocket Dash is a demake of Geometry Dash for the DMG and GBC Game Boy!
+### Pocket Dash (or Geometry Dash Pocket/GDP) is a demake of Geometry Dash for the DMG and GBC Game Boy!
 Info: The project was renamed to Pocket Dash, and was formerly known as GB DASH
 
 ### Images:
