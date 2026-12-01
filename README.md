@@ -10,22 +10,22 @@ Info: The project was renamed to Geometry Dash Pocket, and was formerly known as
 ### Images:
 <p align="center">
   <img src=".github/artwork/cgb_title.png" width="350">
-  <img src=".github/artwork/cgb_electroman_ufo.png" width="350">
+  <img src=".github/artwork/cgb_1.png" width="350">
 </p>
 
 <p align="center">
-  <img src=".github/artwork/cgb_clubstep_ship.png" width="350">
-  <img src=".github/artwork/cgb_cycles_ball.png" width="350">
+  <img src=".github/artwork/cgb_2.png" width="350">
+  <img src=".github/artwork/cgb_3.png" width="350">
 </p>
 
 <p align="center">
-  <img src=".github/artwork/cgb_baseafterbase_coin.png" width="350">
-  <img src=".github/artwork/cgb_timemachine_gravity.png" width="350">
+  <img src=".github/artwork/cgb_4.png" width="350">
+  <img src=".github/artwork/cgb_5.png" width="350">
 </p>
 
 <p align="center">
-  <img src=".github/artwork/cgb_dryout_ufo.png" width="350">
-  <img src=".github/artwork/cgb_cantletgo_orb.png" width="350">
+  <img src=".github/artwork/cgb_6.png" width="350">
+  <img src=".github/artwork/cgb_7.png" width="350">
 </p>
 
 <p align="center">
