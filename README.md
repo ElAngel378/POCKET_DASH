@@ -4,7 +4,7 @@
 
 # Pocket Dash
 
-### Pocket Dash (or Geometry Dash Pocket/GDP) is a demake of Geometry Dash for the DMG and GBC Game Boy!
+### Pocket Dash is a demake of Geometry Dash for the DMG and GBC Game Boy!
 Info: The project was renamed to Pocket Dash, and was formerly known as GB DASH
 
 ### Images:
@@ -43,7 +43,7 @@ Experience the ultimate rage-inducing rhythm platformer, scaled down to 4 shades
 
 Unlike GB Dash by TiTi, this one features a Famidash-style gameplay with the actual original levels, and support for the original (DMG) Game Boy!
 
-This game is being actively developed (coding and music) by Sotospro24 and ElAngel378
+This game is being actively developed (coding and music) by Sotos_24 and ElAngel378
 
 # Features
 - Every main level from Stereo Madness to Clubstep, plus Extra Levels
