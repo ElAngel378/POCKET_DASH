@@ -39,7 +39,7 @@ Info: The project was renamed to Pocket Dash, and was formerly known as GB DASH
 
 ---
 # About
-Experience the ultimate rage-inducing rhythm platformer, scaled down to 4 shades of green (or gray) and a crisp 160x144 resolution! Built from scratch for original Game Boy hardware.
+Experience the ultimate rage-inducing rhythm platformer on a crisp 160x144 screen: in full colour on the Game Boy Color, or in 4 shades of green (or gray) on the original Game Boy! Built from scratch for real Game Boy hardware.
 
 Unlike GB Dash by TiTi, this one features a Famidash-style gameplay with the actual original levels, and support for the original (DMG) Game Boy!
 
