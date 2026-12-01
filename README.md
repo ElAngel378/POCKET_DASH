@@ -35,16 +35,18 @@ Unlike GB Dash by TiTi, this one features a Famidash-style gameplay with the act
 
 This game is being actively developed (coding and music) by Sotospro24 and ElAngel378
 
-# Features (as of now)
-- All levels up to Xstep, and more Extra Levels
-- Gameplay (Cube, Ship, Ball, UFO)
-- Accurate Physics
-- Collision (Death and block collision)
-- Music Covers, played by a Furnace-accurate Game Boy driver ([more info](docs/MUSIC.md))
-- Mechanics and objects up to Geometry Dash 1.6, including inverted gravity, mirror mode, fading blocks
+# Features
+- Every main level from Stereo Madness to Clubstep, plus Extra Levels
+- Game modes: Cube, Ship, Ball and UFO
+- Accurate physics and collision
+- Mechanics and objects up to Geometry Dash 1.6, including inverted gravity, mirror mode and fading blocks
+- Practice mode with checkpoints (placed by hand or automatically)
+- Music covers of every song, played by a Furnace-accurate Game Boy driver ([more info](docs/MUSIC.md)), and a music test
+- Icon select, level complete screen, saved progress
+- Settings for the look and the camera (parallax, background shades, stripes, cube and ship camera), and a help menu (how to play, credits)
+- Runs on the original Game Boy (DMG), Game Boy Color and Super Game Boy
+- Tested on Mesen, SameBoy, mGBA, Gambatte, BGB, Gearboy and VBA-M, with fixes for each emulator's sound quirks
 - Make your own levels in Tiled ([guide](docs/MAKING_LEVELS.md))
-- Level End screen
-- Game Boy Original and Color support!
 
 ---
 
@@ -76,7 +78,7 @@ Levels are made in [Tiled](https://www.mapeditor.org). Double-click **`new_level
 
 ## Music
 
-The game's music is made in [Furnace](https://github.com/tildearrow/furnace) and played by [fur2gb](https://github.com/Soteris24/fur2gb), a Game Boy music driver made for this project. The older songs made in hUGETracker are still in the game and play through [hUGEDriver](https://github.com/SuperDisk/hUGEDriver) when the **LEGACY** setting is on; its prebuilt `lib/hUGEDriver.lib` is included in this repository, so you don't need to install anything extra to build.
+Every song is made in [Furnace](https://github.com/tildearrow/furnace) and played by [fur2gb](https://github.com/Soteris24/fur2gb), a Game Boy music driver made for this project. It plays each song exactly as Furnace does, register write for write. The build downloads it by itself, so you don't need to install anything extra.
 
 How to add songs and how the driver works: **[docs/MUSIC.md](docs/MUSIC.md)**.
 
@@ -106,7 +108,6 @@ How to add songs and how the driver works: **[docs/MUSIC.md](docs/MUSIC.md)**.
 ---
 
 # TODO
-- Electroman Adventures and Clubstep as their 1.6 versions
 - The rest of the 1.6 sprite objects
 - Graphical improvements
 
