@@ -64,6 +64,8 @@ This game is being actively developed (coding and music) by Sotos_24 and ElAngel
 ### Download the latest Nightly build here: <a href="https://github.com/ElAngel378/GBDASH/releases/download/nightly/POCKETDASH.gb"><ins>DOWNLOAD</ins></a>
 **WARNING!** These are constantly changing and might be broken.
 ### Alternatively, download the latest stable build in the releases tab.
+> **Note:** the latest release (Demo v0.3, September 2026) is very outdated now. Until the next release, the nightly build above is the way to play the current game.
+
 ---
 
 # Building from source
