@@ -16,12 +16,12 @@ Info: The project was renamed to Geometry Dash Pocket, and was formerly known as
 
 <p align="center">
   <img src=".github/artwork/cgb_clubstep.png" width="350">
-  <img src=".github/artwork/cgb_electroman_2.png" width="350">
+  <img src=".github/artwork/cgb_clutterfunk.png" width="350">
 </p>
 
 <p align="center">
-  <img src=".github/artwork/cgb_clutterfunk.png" width="350">
-  <img src=".github/artwork/cgb_toe.png" width="350">
+  <img src=".github/artwork/cgb_xstep.png" width="350">
+  <img src=".github/artwork/cgb_electroman_ufo.png" width="350">
 </p>
 
 #### Original Game Boy (DMG)
@@ -31,8 +31,13 @@ Info: The project was renamed to Geometry Dash Pocket, and was formerly known as
 </p>
 
 <p align="center">
-  <img src=".github/artwork/dmg_electroman_2.png" width="350">
   <img src=".github/artwork/dmg_jumper.png" width="350">
+  <img src=".github/artwork/dmg_clutterfunk.png" width="350">
+</p>
+
+<p align="center">
+  <img src=".github/artwork/dmg_xstep.png" width="350">
+  <img src=".github/artwork/dmg_clubstep.png" width="350">
 </p>
 
 ---
