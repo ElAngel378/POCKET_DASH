@@ -9,23 +9,32 @@ Info: The project was renamed to Geometry Dash Pocket, and was formerly known as
 
 ### Images:
 <p align="center">
-  <img src=".github/artwork/cgb_electroman_cube.png" width="350">
+  <img src=".github/artwork/cgb_title.png" width="350">
   <img src=".github/artwork/cgb_electroman_ufo.png" width="350">
 </p>
 
 <p align="center">
-  <img src=".github/artwork/cgb_clubstep_orbs.png" width="350">
   <img src=".github/artwork/cgb_clubstep_ship.png" width="350">
-</p>
-
-<p align="center">
   <img src=".github/artwork/cgb_cycles_ball.png" width="350">
-  <img src=".github/artwork/cgb_clutterfunk_mini.png" width="350">
 </p>
 
 <p align="center">
-  <img src=".github/artwork/dmg_jumper.png" width="350">
+  <img src=".github/artwork/cgb_baseafterbase_coin.png" width="350">
+  <img src=".github/artwork/cgb_timemachine_gravity.png" width="350">
+</p>
+
+<p align="center">
+  <img src=".github/artwork/cgb_dryout_ufo.png" width="350">
+  <img src=".github/artwork/cgb_cantletgo_orb.png" width="350">
+</p>
+
+<p align="center">
   <img src=".github/artwork/dmg_xstep.png" width="350">
+  <img src=".github/artwork/dmg_polargeist_coin.png" width="350">
+</p>
+
+<p align="center">
+  <img src=".github/artwork/dmg_jumper_ship.png" width="350">
 </p>
 
 ---
