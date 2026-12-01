@@ -109,7 +109,7 @@ How to add songs and how the driver works: **[docs/MUSIC.md](docs/MUSIC.md)**.
 |BobAJoeJoe | Graphics, Music |
 |Ranedom | Graphics |
 |NerdBoy628 | Music |
-|UserSniper | Music |
+|[UserSniper](https://github.com/usersniper) | Music |
 |[KirikkSiSq](https://github.com/KirikkSiSq) | Levels |
 |Claude (LLM) | Code, NO music or graphics |
 
