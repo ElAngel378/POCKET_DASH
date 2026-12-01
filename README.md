@@ -9,32 +9,32 @@ Info: The project was renamed to Geometry Dash Pocket, and was formerly known as
 
 ### Images:
 <p align="center">
-  <img src=".github/artwork/cgb_title.png" width="350">
-  <img src=".github/artwork/cgb_1.png" width="350">
+  <img src=".github/artwork/cgb_title.png" width="240">
+  <img src=".github/artwork/cgb_dryout_17.png" width="240">
+  <img src=".github/artwork/cgb_jumper_21.png" width="240">
 </p>
 
 <p align="center">
-  <img src=".github/artwork/cgb_2.png" width="350">
-  <img src=".github/artwork/cgb_3.png" width="350">
+  <img src=".github/artwork/cgb_cycles_45.png" width="240">
+  <img src=".github/artwork/cgb_clutterfunk_5.png" width="240">
+  <img src=".github/artwork/cgb_clutterfunk_56.png" width="240">
 </p>
 
 <p align="center">
-  <img src=".github/artwork/cgb_4.png" width="350">
-  <img src=".github/artwork/cgb_5.png" width="350">
+  <img src=".github/artwork/cgb_toe_1.png" width="240">
+  <img src=".github/artwork/cgb_electroman_35.png" width="240">
+  <img src=".github/artwork/cgb_electroman_57.png" width="240">
 </p>
 
 <p align="center">
-  <img src=".github/artwork/cgb_6.png" width="350">
-  <img src=".github/artwork/cgb_7.png" width="350">
+  <img src=".github/artwork/cgb_clubstep_27.png" width="240">
+  <img src=".github/artwork/cgb_clubstep_65.png" width="240">
 </p>
 
 <p align="center">
-  <img src=".github/artwork/dmg_xstep.png" width="350">
-  <img src=".github/artwork/dmg_polargeist_coin.png" width="350">
-</p>
-
-<p align="center">
-  <img src=".github/artwork/dmg_jumper_ship.png" width="350">
+  <img src=".github/artwork/dmg_polargeist_coin.png" width="240">
+  <img src=".github/artwork/dmg_jumper_ship.png" width="240">
+  <img src=".github/artwork/dmg_xstep.png" width="240">
 </p>
 
 ---
