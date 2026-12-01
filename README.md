@@ -107,7 +107,7 @@ How to add songs and how the driver works: **[docs/MUSIC.md](docs/MUSIC.md)**.
 |[Ziqiangao](https://github.com/ziqiangao/)| Tools, Music, Graphics|
 |PBaxx | Graphics |
 |Finntendo | Graphics |
-|Switchroot | Graphics |
+|[Switchroot](https://github.com/switchroot1) | Graphics |
 |BobAJoeJoe | Graphics, Music |
 |Ranedom | Graphics |
 |NerdBoy628 | Music |
