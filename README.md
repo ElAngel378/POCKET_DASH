@@ -8,23 +8,31 @@
 Info: The project was renamed to Geometry Dash Pocket, and was formerly known as GB DASH
 
 ### Images:
+#### Game Boy Color
 <p align="center">
-  <img src=".github/artwork/POCKETDASH_004.png?v=2" width="350">
-  <img src=".github/artwork/POCKETDASH_007.png?v=2" width="350">
+  <img src=".github/artwork/cgb_title.png" width="350">
+  <img src=".github/artwork/cgb_electroman.png" width="350">
 </p>
 
 <p align="center">
-  <img src=".github/artwork/POCKETDASH_001.png?v=2" width="350">
-  <img src=".github/artwork/POCKETDASH_002.png?v=2" width="350">
+  <img src=".github/artwork/cgb_clubstep.png" width="350">
+  <img src=".github/artwork/cgb_electroman_2.png" width="350">
 </p>
 
 <p align="center">
-  <img src=".github/artwork/POCKETDASH_003.png?v=2" width="350">
-  <img src=".github/artwork/POCKETDASH_006.png?v=2" width="350">
+  <img src=".github/artwork/cgb_clutterfunk.png" width="350">
+  <img src=".github/artwork/cgb_toe.png" width="350">
+</p>
+
+#### Original Game Boy (DMG)
+<p align="center">
+  <img src=".github/artwork/dmg_title.png" width="350">
+  <img src=".github/artwork/dmg_electroman.png" width="350">
 </p>
 
 <p align="center">
-  <img src=".github/artwork/pocketdash_dmg.png?v=2" width="350">
+  <img src=".github/artwork/dmg_electroman_2.png" width="350">
+  <img src=".github/artwork/dmg_jumper.png" width="350">
 </p>
 
 ---
@@ -124,6 +132,7 @@ How to add songs and how the driver works: **[docs/MUSIC.md](docs/MUSIC.md)**.
 
 # Thank you
 ### To <a href="https://github.com/tfdsoft/famidash"><ins>TFDSoft</ins></a> , the Famidash team for assets (such as level files, graphics)
+### To <a href="https://github.com/AleFunky/geometry_dash_advance"><ins>Geometry Dash Advance</ins></a> (AleFunky and the GDA team), for graphics of the 1.6 objects, level colours and physics
 ### And, of course, the game we all love: Geometry Dash by RobTop Games.
 ### AI Disclosure
 
