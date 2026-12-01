@@ -5,7 +5,7 @@
 # Pocket Dash
 
 ### Pocket Dash (or Geometry Dash Pocket/GDP) is a demake of Geometry Dash for the DMG and GBC Game Boy!
-Info: The project was renamed to Geometry Dash Pocket, and was formerly known as GB DASH
+Info: The project was renamed to Pocket Dash, and was formerly known as GB DASH
 
 ### Images:
 <p align="center">
@@ -119,7 +119,6 @@ How to add songs and how the driver works: **[docs/MUSIC.md](docs/MUSIC.md)**.
 ---
 
 # TODO
-- The rest of the 1.6 sprite objects
 - Graphical improvements
 
 ---
