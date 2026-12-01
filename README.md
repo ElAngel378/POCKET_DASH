@@ -32,9 +32,9 @@ Info: The project was renamed to Geometry Dash Pocket, and was formerly known as
 </p>
 
 <p align="center">
-  <img src=".github/artwork/dmg_polargeist_32.png" width="32%">
+  <img src=".github/artwork/dmg_polargeist_9.png" width="32%">
   <img src=".github/artwork/dmg_jumper_54.png" width="32%">
-  <img src=".github/artwork/dmg_xstep_25.png" width="32%">
+  <img src=".github/artwork/dmg_xstep_17.png" width="32%">
 </p>
 
 ---
