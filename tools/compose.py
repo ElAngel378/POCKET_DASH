@@ -1,4 +1,4 @@
-"""Cells no Famidash metatile shows (docs/PLAN_1.6.md, phase 2): any stack of objects at any 8 px
+"""Cells no Famidash metatile shows (phase 2 of the 1.6 work): any stack of objects at any 8 px
 offset. tools/level_objects.py compile_tmx hands them here; each different cell becomes a metatile
 of its own in that level, made at build time:
 

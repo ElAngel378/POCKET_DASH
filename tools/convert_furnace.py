@@ -4,12 +4,11 @@
 
 Drop a .fur in music/Furnace and it is in the game:
   - a level plays it when the level's Song map property says so (Tiled: Map > Map Properties); the
-    file's name has nothing to do with the level's. With the LEGACY setting (or without a .fur) the
-    level plays the hUGETracker song with the same name (music/Legacy)
-  - MenuLoop.fur is the menu theme (the hUGETracker one with LEGACY)
-  - fur2gb's tools/uge2fur.py converts a music/Legacy .uge to a .fur to edit in Furnace
+    file's name has nothing to do with the level's
+  - MenuLoop.fur is the menu theme
+  - fur2gb's tools/uge2fur.py converts a hUGETracker .uge to a .fur to edit in Furnace
   - any other song only appears in the music test (named by its Furnace song name, or file name)
-Every song is in the music test, after the hUGETracker ones. Songs that aren't Game Boy songs, or
+Every song is in the music test. Songs that aren't Game Boy songs, or
 that fail to convert, are skipped with a warning. A song that doesn't repeat exactly within the
 traced loops (virtual tempo, uneven grooves) plays its intro and first pass exactly, then jumps
 back to the loop start (fur2gb's --approx-loop).

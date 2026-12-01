@@ -1,7 +1,7 @@
 """Updates a level made before colour triggers fired where they are placed.
 
-    fix_triggers.bat mylevel                 (a level in levels/chr_data/tmx)
-    fix_triggers.bat path/to/mylevel.tmx     (or drop the .tmx on fix_triggers.bat)
+    toolsix_triggers.bat mylevel             (a level in levels/chr_data/tmx)
+    toolsix_triggers.bat path/to/mylevel.tmx (or drop the .tmx on toolsix_triggers.bat)
 
 Colour triggers used to fire 10 blocks before the player reached them. Now they fire when the player
 reaches them, so this moves every BG, ground and outline trigger 10 blocks left and the level plays

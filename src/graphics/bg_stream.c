@@ -1,6 +1,6 @@
 #pragma bank 255
 
-// Background tile streaming (docs/PLAN_1.6.md, phase 1). Each level has its own tiles; every map
+// Background tile streaming (phase 1 of the 1.6 work). Each level has its own tiles; every map
 // column has records "tile T into BG slot S" (tools/bg_stream.py), applied before the column is
 // drawn: the metatile quarters showing T are pointed at S in mt_ram, and T is uploaded (display
 // off: at once; else queued, and the VBlank handler copies it). The build assigns the slots so

@@ -1,4 +1,4 @@
-"""Background tile streaming (docs/PLAN_1.6.md, phase 1): each level's own tiles, loaded into VRAM
+"""Background tile streaming (phase 1 of the 1.6 work): each level's own tiles, loaded into VRAM
 column by column as the level scrolls.
 
 A level's pool is the tiles its metatiles show (per platform: CGB / DMG art, the level's Famidash

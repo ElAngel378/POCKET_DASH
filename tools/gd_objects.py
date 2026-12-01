@@ -1,6 +1,6 @@
 """The object table: every background object a level can place, keyed by GD object ID.
 
-Levels are built from these objects (docs/PLAN_1.6.md). An object is placed at any 8 px position,
+Levels are built from these objects. An object is placed at any 8 px position,
 rotated in 90 degree steps or flipped, and objects stack. Objects GD has are keyed "gd<ID>"; the
 pieces Famidash has and GD does not (its ground strips, invisible blocks, collision-shifted spikes,
 ...) are keyed "fd_<name>".

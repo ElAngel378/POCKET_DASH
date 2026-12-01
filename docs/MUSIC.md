@@ -7,7 +7,7 @@ Pocket Dash plays Furnace songs through its own Game Boy driver, [fur2gb](https:
 Run `build.bat` (`./build.sh` on Linux and macOS) after adding songs:
 
 - **Furnace** (the game's music): put the `.fur` in `music/Furnace/`. Build once and it is in the `Song` list of every level in Tiled (Map > Map Properties), whatever the file is called; several levels can play the same song. `MenuLoop.fur` is the menu theme; a song no level picks is only in the music test. Songs must use a single Game Boy chip (DMG or CGB model); others are skipped with a warning.
-Older songs made in hUGETracker (the `.uge` files in `music/Legacy/`) are no longer played by the game. To bring one back, convert it with fur2gb's `tools/uge2fur.py` (`python ../fur2gb/tools/uge2fur.py music/Legacy/Song.uge -o music/Furnace/Song.fur`), check it in Furnace and put it in `music/Furnace/`.
+A song made in hUGETracker can be converted with fur2gb's `tools/uge2fur.py` (`python ../fur2gb/tools/uge2fur.py Song.uge -o music/Furnace/Song.fur`); check it in Furnace before adding it.
 
 The Furnace songs are converted with [fur2gb](https://github.com/Soteris24/fur2gb), which plays each song in Furnace and checks the result write for write. On Windows you don't have to set anything up: the first time a song has changed, the build downloads fur2gb and its Furnace into `.tools`. If you develop fur2gb itself, a copy next to this repo (or `FUR2GB_DIR`) with its Furnace build is used instead. Finished songs are kept in `music/Furnace/converted/`, so only new or changed songs take time. On Linux and macOS the songs already in `src/furnace/` are kept.
 

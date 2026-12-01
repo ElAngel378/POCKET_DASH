@@ -2,7 +2,7 @@
 rem Updates a level made before colour triggers fired where they are placed.
 rem Drop the .tmx on this file, double-click it, or: fix_triggers mylevel
 setlocal
-cd /d "%~dp0"
+cd /d "%~dp0.."
 call tools\setup_windows.bat
 if errorlevel 1 goto end
 if "%~1"=="" (

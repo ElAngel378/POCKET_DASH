@@ -28,13 +28,9 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
-# Old AI-session artifacts
-.artifacts/
 # Profiling build (make PROFILE=1, tools/profile.py)
 temp_prof/
 bin/POCKETDASH_prof.*
-# Converted Furnace songs (tools/convert_furnace.py)
-.cache/
 # Build objects (make)
 temp/
 # What build.bat downloads, and its logs
@@ -44,10 +40,6 @@ build_warnings.log
 bin/POCKETDASH_test.*
 # Emulator save files (bin/POCKETDASH.sav changes whenever the game is played)
 *.sav
-# Review sheets the tools draw to check by eye (tools/gda_match.py, tools/apply_user_art.py)
-docs/gda_ours.png
-docs/gda_sprites.png
-docs/user_art.png
 # Tiled remembers open files and zoom here
 *.tiled-session
 # God mode test build
@@ -55,6 +47,5 @@ temp_god/
 bin/POCKETDASH_god.*
 # Originals tools/fix_trigger_lead.py keeps
 *.tmx.bak
-temp_ns/
 tools/libretro/cores/
 tools/libretro/run/

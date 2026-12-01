@@ -1,4 +1,4 @@
-"""Levels made of objects (docs/PLAN_1.6.md, phase 0).
+"""Levels made of objects (phase 0 of the 1.6 work).
 
 A level's TMX places objects from levels/chr_data/objects/gd_objects.tsx (tools/gd_objects.py) on
 tile layers: one click per object, rotated / flipped with Tiled's own buttons. Objects stack: put

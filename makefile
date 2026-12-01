@@ -15,7 +15,6 @@ TEMPDIR = temp_prof
 PROF_FLAGS = -DDEBUG_PROFILE -DDEBUG_GODMODE $(PROF_EXTRA)
 endif
 BINDIR = bin
-LIBDIR = lib
 
 SRCS = $(wildcard $(SRCDIR)/*.c) $(wildcard $(SRCDIR)/*/*.c)
 ASMS = $(wildcard $(SRCDIR)/*/*.s)

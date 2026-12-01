@@ -52,8 +52,7 @@ def norm_name(s):
     return re.sub(r'[^a-z0-9]', '', s.lower())
 
 def song_files():
-    """The songs a level can play: {normalised name: [name in Tiled, its .fur]} (music/Furnace; the
-    hUGETracker songs in music/Legacy are no longer played)"""
+    """The songs a level can play: {normalised name: [name in Tiled, its .fur]} (music/Furnace)"""
     found = {}
     for p in sorted(FUR_DIR.glob("*.fur"), key=lambda p: p.name.lower()):
         if norm_name(p.stem) not in NOT_LEVEL_SONGS:
