@@ -19,9 +19,9 @@ BANKREF(fs_toe2)
 const fur_song_t fs_toe2 = {
     3, /* chunks */
     2, /* wave pool chunk */
-    0, /* anti-click */
-    0, /* anti-click step at 52.5128 Hz */
+    1, /* anti-click */
+    39936, /* anti-click step at 52.5128 Hz */
     1277952UL, /* tick period in 1/16 cycles */
-    { { 0, 0 }, { 0, 1436 }, { 0, 5112 }, { 0, 7980 }, { 0, 14297 } }, /* stream entry points */
+    { { 0, 0 }, { 0, 1436 }, { 0, 5464 }, { 0, 8584 }, { 1, 7035 } }, /* stream entry points */
     fs_toe2_chunks
 };
