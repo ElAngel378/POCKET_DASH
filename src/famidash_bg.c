@@ -16,7 +16,7 @@
 
 static const uint16_t vibrant_palette_default[20] = {
     RGB( 1,  9, 24), RGB( 0,  4, 14), RGB( 0,  0,  0), RGB(31, 31, 31), // palette 0
-    RGB( 1,  9, 24), RGB( 0,  4, 14), RGB( 1,  9, 24), RGB(31, 31, 31), // palette 1
+    RGB( 1,  9, 24), RGB( 9, 25,  4), RGB( 0,  0,  0), RGB(31, 31, 31), // palette 1: small spikes on bg decorations (colour 1: palette 2's accent)
     RGB( 1,  9, 24), RGB( 0,  4, 14), RGB( 0,  0,  0), RGB( 9, 25,  4), // palette 2: bg decoration accent (the cube's colour 1, famidash_set_bg_accent)
     RGB( 1,  9, 24), RGB( 0,  4, 14), RGB( 0,  0,  0), RGB( 0,  0,  0), // palette 3
     RGB(31, 31, 31), RGB( 9, 25,  4), RGB( 5, 14,  0), RGB( 1,  7,  0)  // palette 4: ground (white line, ground, grid1, grid2)
@@ -486,8 +486,11 @@ void famidash_set_bg_accent(palette_color_t c, palette_color_t c2) BANKED {
     famidash_bg_accent2 = c2;
     shadow_bkg_palettes[29] = add_sky(c2, famidash_bg_palettes[0]);
     bg_accent = c;
-    famidash_bg_target[11] = add_sky(c, famidash_bg_target[8]);
-    famidash_bg_palettes[11] = shadow_bkg_palettes[11] = add_sky(c, famidash_bg_palettes[8]);
+    // (and colour 1 of palette 1)
+    famidash_bg_target[11] = famidash_bg_target[5] = add_sky(c, famidash_bg_target[8]);
+    palette_color_t a = add_sky(c, famidash_bg_palettes[8]);
+    famidash_bg_palettes[11] = shadow_bkg_palettes[11] = a;
+    famidash_bg_palettes[5] = shadow_bkg_palettes[5] = a;
     famidash_bkg_palettes_dirty = 1;
 }
 static palette_color_t current_g_color = RGB( 9, 25,  4);
@@ -599,14 +602,14 @@ void famidash_apply_bg_trigger(uint8_t color_id, uint8_t time) BANKED {
     famidash_bg_target[1] = darker;
     famidash_bg_target[2] = RGB(0, 0, 0);
 
-    // Palette 1: Accent / Ground (preserve ground color in 5 and 6)
+    // Palette 1: small spikes on background spikes (sky, accent, black, outline)
     famidash_bg_target[4] = c;
 
     // Palette 2: BG Spikes / Hazards
     famidash_bg_target[8] = c;
     famidash_bg_target[9] = darker;
     famidash_bg_target[10] = RGB(0, 0, 0);
-    famidash_bg_target[11] = add_sky(bg_accent, c);
+    famidash_bg_target[11] = famidash_bg_target[5] = add_sky(bg_accent, c);
 
     // Palette 3: Parallax BG. BG SHADES: the old ones (more contrast) or GDA's (brighter)
     famidash_bg_target[12] = c;
@@ -652,10 +655,6 @@ void famidash_apply_g_trigger(uint8_t color_id, uint8_t time) BANKED {
     if (color == current_g_color) return;
 
     current_g_color = color;
-
-    // Palette 1: Ground color
-    famidash_bg_target[5] = shade(color, SH_DARKER);
-    famidash_bg_target[6] = color;
 
     // Palette 4: Ground Grid (dark colours: a lighter darkest shade, still visible)
     famidash_bg_target[16] = RGB(31, 31, 31);

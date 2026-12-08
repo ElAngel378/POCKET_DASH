@@ -54,6 +54,59 @@ class Art:
         self.mt = [list(map(int, m)) for m in re.findall(r'\{ (\d+), (\d+), (\d+), (\d+) \}', src[a:src.index("};", a)])]
 
 
+# CGB art of its own (DMG keeps the sheet's). Famidash's small spikes on background spikes: palette 1
+# (sky, player's colour, black, outline), the only one with both the decoration's colour and white.
+# 15: 14 mirrored, 20: 19 upside down; 19's upper half is the sheet's, recoloured
+_SPIKE_BG_LEFT = """
+33..1111........
+3.3...1111......
+3.3111111111....
+3.23..1111......
+3.231111........
+3..23..111......
+3.2231111111....
+3..223.1111111..
+3.22311111111111
+3..23..1111111..
+3.2311111111....
+3.3....111......
+3.3111111111....
+33.....111......
+33..1111........
+3...............
+""".split()
+_SPIKE_BG_UP = """
+.111111111111111
+.11111.1.1.1.1.1
+.1.1.1.131.1.1.1
+11.1.1322231.1.1
+...132222223.1..
+..332.2.2.2.33..
+.3..2...2...2.3.
+3333333333333333
+""".split()
+
+
+def cgb_art(m, sheet):
+    """The 4 quarters of metatile m on CGB, from the sheet's (None: empty, stays so)"""
+    def recolour(px, to):
+        return px and tuple(to[v] for v in px)
+
+    def drawn(rows):
+        assert all(len(r) == 16 for r in rows)
+        return [tuple(".123".index(rows[y + i][x + j]) for i in range(8) for j in range(8))
+                for y in range(0, len(rows), 8) for x in (0, 8)]
+    if m in (14, 15):
+        return drawn([r if m == 14 else r[::-1] for r in _SPIKE_BG_LEFT])
+    if m == 19:
+        return [recolour(px, (0, 2, 2, 1)) for px in sheet[:2]] + drawn(_SPIKE_BG_UP)
+    if m == 20:
+        return drawn(_SPIKE_BG_UP[::-1]) + [recolour(px, (0, 2, 2, 1)) for px in sheet[2:]]
+    if m == 7:      # the fake block, in the ground's palette 4 (outline, ground, two darker ones)
+        return [recolour(px, (3, 2, 1, 0)) for px in sheet]
+    return sheet
+
+
 def quarters(art, name, m, cgb, big_saw, sets=None):
     """The 4 quarters of metatile m in this level: None (not streamed: transparent, saw, ground
     look) or the tile's pixels. sets: the Famidash variant art (blocks, spikes)"""
@@ -93,7 +146,7 @@ def quarters(art, name, m, cgb, big_saw, sets=None):
             # normal theme, on a black background white and black dots, weaker than the real spikes' white
             px = tuple((2 if (i % 8 + i // 8) & 1 else 3) if v == 3 else 0 for i, v in enumerate(px))
         out.append(px)
-    return out
+    return cgb_art(m, out) if cgb else out
 
 
 class Stream:

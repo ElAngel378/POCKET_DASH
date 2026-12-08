@@ -25,7 +25,8 @@ import gd_objects as GO
 
 GROUND = "ground"
 # What the colours of the CGB palettes that objects use are (src/famidash_bg.c)
-COLOURS = {0: ("sky", "dark", "black", "white"), 2: ("sky", "dark", "black", "player"),
+# (1: the small spikes on background spikes, tools/bg_stream.py CGB_ART; only for cells with one)
+COLOURS = {0: ("sky", "dark", "black", "white"), 1: ("sky", "player", "black", "white"), 2: ("sky", "dark", "black", "player"),
            5: ("sky", "dark", "black", "black"), 6: ("sky", "white", "deep sky", "light sky"),
            7: ("sky", "player2", "mid sky", "light sky")}   # (7's light sky: palette 6's, so a ring over a hill keeps both)
 # A cell has one palette: a colour it hasn't becomes the nearest one it has
@@ -281,10 +282,6 @@ class Composer:
     def palette(self, parts):
         if self.shade_cell(parts):
             return 6
-        if len(parts) == 1:
-            for m, v in GO.SPIKE_BG_PALS.items():
-                if list(parts) == GO.FAMIDASH[(m, None)]:
-                    return v
         # ground decoration alone: its own palette. With a block or spike in the cell the usual choice
         # (per quarter if that shows more): the decoration's palette has no white, outlines went green
         if all(p[0] in GO.GROUND_DECO or p[0] in GO.INVISIBLE for p in parts):
@@ -304,6 +301,8 @@ class Composer:
         if own not in COLOURS or target not in COLOURS:
             return v
         role, to = COLOURS[own][v], COLOURS[target]
+        if target == 1 and role == "dark":
+            return 2            # (no dark sky there: black)
         if drop and v and role not in to:
             # in the palette's dark shade if it has one (a circle behind a saw stays a circle)
             for dark in ("dark", "deep sky", "mid sky") if shade else ():
@@ -380,7 +379,7 @@ class Composer:
             have = COLOURS[pal]
             return sum(2 if r in have else 1 if any(n in have for n in NEAR.get(r, ())) else 0 for r in shown)
 
-        best = max(COLOURS, key=lambda p: (score(p), p == plain, p in pals))
+        best = max((p for p in COLOURS if p != 1 or p in pals), key=lambda p: (score(p), p == plain, p in pals))
         self.mixed[key] = best
         return best
 

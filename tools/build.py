@@ -292,6 +292,7 @@ def level_inputs():
     files = sorted((ROOT / "tools").glob("*.py")) + sorted((gfx / "tmx").glob("*.tmx"))
     files += sorted((gfx / "objects" / "art").glob("*.png")) + sorted((gfx / "game_art").glob("*.png"))
     files += sorted((ROOT / "music" / "Furnace").glob("*.fur"))
+    files += sorted((ROOT / "include").glob("famidash_metatiles*.c"))
     return hash_bytes(*[f.name.encode() + f.read_bytes() for f in files])
 
 
