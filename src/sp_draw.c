@@ -600,8 +600,8 @@ static void touch_object(Player* p_arg, uint8_t obj, uint16_t obj_x, uint16_t ob
     switch (obj) {
         case OBJ_MINI_PORTAL:
         case OBJ_GROW_PORTAL:
-            // Famidash: 8px right of the object, 16 x 52
-            if (touch_box(obj_x, obj_y, 8, 16, -2, 52)) {
+            // Famidash: 8px right of the object, 16 x 52 (y: see the mode portals)
+            if (touch_box(obj_x, obj_y, 8, 16, -3, 52)) {
                 if (!*act) {
                     p->mini = (obj == OBJ_MINI_PORTAL);
                     *act = 1;
@@ -613,8 +613,10 @@ static void touch_object(Player* p_arg, uint8_t obj, uint16_t obj_x, uint16_t ob
         case OBJ_SHIP_PORTAL:
         case OBJ_BALL_PORTAL:
         case OBJ_UFO_PORTAL:
-            // Famidash mode portal: 16 x 52 (obj_y - 2 to obj_y + 50)
-            if (touch_box(obj_x, obj_y, 0, 16, -2, 52)) {
+            // Famidash mode portal: 16 x 52 at -2, and 1 px higher again: its check_spr_objects
+            // puts every object 1 px above its map position. Without that pixel a ship against a
+            // ceiling 1 block above the portal passed over it (Cycles)
+            if (touch_box(obj_x, obj_y, 0, 16, -3, 52)) {
                 if (!*act) {
                     // object ids 0..3 are the modes' ids (cube, ship, ball, UFO)
                     uint8_t mode = obj;
