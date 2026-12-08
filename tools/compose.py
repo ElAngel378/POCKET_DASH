@@ -110,6 +110,7 @@ class Composer:
         self.kind = {}
         self.mixed = {}
         self.split = {}
+        self.deco1 = {}
         entries = list(GO.FAMIDASH.items()) + list(GO.FAMIDASH_ALT.items())
         self.exact_col = {}           # objects in a cell -> the collision of the metatile they are
         for (m, v), parts in entries:
@@ -315,6 +316,18 @@ class Composer:
                 return to.index(wanted)
         return v
 
+    def outlined_deco(self, parts):
+        """Ground decoration showing behind a white outline (a small spike's): the cell takes palette 1,
+        the one with both colours"""
+        key = tuple(parts)
+        if key not in self.deco1:
+            pals = {self.opal.get(p[0], 0) for p in parts if p[0] not in GO.INVISIBLE}
+            ok = (pals <= {0, 1, 2} and any(p[0] in GO.GROUND_DECO for p in parts)
+                  and not any(p[0] in GO.FADE for p in parts))
+            roles = {v for q in self.shown(parts) for v in q} if ok else ()
+            self.deco1[key] = "white" in roles and "player" in roles
+        return self.deco1[key]
+
     def quarter_split(self, parts):
         """(palette byte, palette of each quarter) if letting the quarters differ shows more of the
         cell's objects in their own colours than any one palette, else None"""
@@ -322,6 +335,8 @@ class Composer:
         if key in self.split:
             return self.split[key]
         self.split[key] = None
+        if self.outlined_deco(parts):
+            return None
         pals = {self.opal.get(p[0], 0) for p in parts if p[0] not in GO.INVISIBLE}
         if len(pals) < 2 or not all(p in COLOURS for p in pals) or any(p[0] in GO.FADE for p in parts):
             return None
@@ -367,6 +382,8 @@ class Composer:
     def mixed_palette(self, parts):
         """The palette that shows the cell's objects best: most of the pixels they show in their own
         colour, then in the nearest; ties (one palette in the cell) as before"""
+        if self.outlined_deco(parts):
+            return 1
         plain = self.plain_palette(parts)
         pals = {self.opal.get(p[0], 0) for p in parts if p[0] not in GO.INVISIBLE}
         if len(pals) < 2 or not all(p in COLOURS for p in pals):

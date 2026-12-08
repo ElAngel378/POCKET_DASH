@@ -178,7 +178,8 @@ DMG_SWAP = {"gd161", "gd162", "gd163", "gd164", "gd165", "gd166", "gd167", "gd16
 
 # As GDA colours them: most decorations in the player's colour 1 (palette 2), these in colour 2
 # (colour 1 of palette 7, see CGB_RECOLOUR). Hazards are in the object colour, white (palette 0).
-DRAWN_P2 = {"gd48", "gd49", "gd106", "gd107", "gd137", "gd138", "gd139", "gd180", "gd181", "gd182", "gd190"}
+# (the clouds gd48, gd49 are P2 in GDA too, but they stand on black pits: palette 7 has no black)
+DRAWN_P2 = {"gd106", "gd107", "gd137", "gd138", "gd139", "gd180", "gd181", "gd182", "gd190"}
 # GDA's background shades (palette 6, famidash_bg.c): colour 1 the object colour (white), 2 a dark
 # shade of the sky, 3 a light one. The art's colours are in that order. Wave hills are all light.
 SHADES = {"gd157", "gd158", "gd159", "gd161", "gd162", "gd163", "gd164", "gd165", "gd166", "gd167", "gd168", "gd169", "gd193"}
@@ -241,7 +242,7 @@ for _n, (_k, _gda, _name, _solid) in enumerate(GDA_PIECES):
 GDA_KEYS = {_p[0] for _p in GDA_PIECES}
 
 # GD 1.0 ground decoration: a cell with it and ground spikes uses the decoration palette (it has black too)
-GROUND_DECO = {"gd18", "gd19", "gd20", "gd21"}
+GROUND_DECO = {"gd18", "gd19", "gd20", "gd21", "gd48", "gd49", "gd113", "gd114", "gd115"}
 # GD 1.0 ground spikes, as GDA: 6100 + the position is the tile id, append only
 GDA_OTHER_BASE = 6100
 OBJECTS["gda_ground_spikes"] = (GDA_OTHER_BASE, "Ground spikes 1.0", (16, 16), None)
