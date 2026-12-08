@@ -345,6 +345,11 @@ FAMILY = [("full", ""), ("line", ""), ("line", "R90"), ("line", "R180"), ("line"
           ("opp", ""), ("opp", "R90"), ("none", ""),
           ("three", ""), ("three", "R90"), ("three", "R180"), ("three", "R270")]
 GRID = {"full": "gd83", "line": "gd2", "corner": "gd3", "dot": "gd4", "opp": "gd7", "none": "gd5", "three": "gd6"}
+# Famidash's small spikes on background spikes (metatiles 14, 15, 19, 20) on CGB: one palette (2, the
+# decoration's) has no white, so the spike's outline came out in the player's colour. Palette bytes:
+# the left / right ones all in palette 0; the others' spike half in 0, the decoration's half in 2
+# (per quarter, tools/compose.py QUARTER_PAIRS)
+SPIKE_BG_PALS = {14: 0, 15: 0, 19: 0x87, 20: 0x99}
 BRICK = {"full": "gd116", "line": "gd117", "corner": "gd118", "dot": "gd119", "opp": "gd121",
          "none": "gd120", "three": "gd122"}
 

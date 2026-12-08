@@ -1790,16 +1790,13 @@ void play_level(uint8_t idx) BANKED {
             if (cur_y < 8) cur_y = 8;
             sprite_x_final = (uint8_t)cur_x;
             final_py = cur_y;
+            // the spin goes on as in the level (player.c): counted up in mirror mode too, cube_turn
+            // turns it round (counted down, its half steps went the other way: 3 on, 1 back)
             player.anim_timer += 10;
             if (player.anim_timer >= 21) {
                 player.anim_timer -= 21;
-                if (view_rev) {
-                    if (player.anim_frame == 0) player.anim_frame = 23;
-                    else player.anim_frame--;
-                } else {
-                    player.anim_frame++;
-                    if (player.anim_frame >= 24) player.anim_frame = 0;
-                }
+                player.anim_frame++;
+                if (player.anim_frame >= 24) player.anim_frame = 0;
             }
 
             if (end_anim_frame >= LEVEL_END_PULL_FRAMES) {

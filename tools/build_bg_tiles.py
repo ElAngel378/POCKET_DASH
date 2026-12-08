@@ -282,6 +282,7 @@ def main():
     col_tabs = {}  # level name -> its collision table (levels with metatiles of their own)
     import json
     import bg_stream
+    from gd_objects import SPIKE_BG_PALS
     fsrc = (ROOT / "include" / "famidash_metatiles_dmg.c").read_text()
     a = fsrc.index("famidash_metatile_collision[FAMIDASH_NUM_METATILES] =")
     fd_col = list(map(int, re.findall(r'\d+', fsrc[fsrc.index("{", a):fsrc.index("};", a)])))
@@ -303,6 +304,11 @@ def main():
             pal_more[name] = [v for m in novel for _, v in (novel[m].get("pal_at") or [])]
         level_mts = set(level_map)
         fd_mts = level_mts - set(novel)     # Famidash metatiles: a level's own cells may use saw ids
+        if fd_mts & set(SPIKE_BG_PALS):
+            col_tabs.setdefault(name, list(fd_col))
+            tab = pal_tabs.setdefault(name, list(fd_pal))
+            for m in fd_mts & set(SPIKE_BG_PALS):
+                tab[m] = SPIKE_BG_PALS[m]
         # metatile 120 is also Xstep's diamond: it is the big saw's centre only where big saws are
         big_saw = bool(fd_mts & BIG_SAW_PARTS)
         saw_mts = {m: t for m, t in SAW_METATILES.items() if m != SAW_CENTER_MT or big_saw}

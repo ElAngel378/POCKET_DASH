@@ -281,6 +281,10 @@ class Composer:
     def palette(self, parts):
         if self.shade_cell(parts):
             return 6
+        if len(parts) == 1:
+            for m, v in GO.SPIKE_BG_PALS.items():
+                if list(parts) == GO.FAMIDASH[(m, None)]:
+                    return v
         # ground decoration alone: its own palette. With a block or spike in the cell the usual choice
         # (per quarter if that shows more): the decoration's palette has no white, outlines went green
         if all(p[0] in GO.GROUND_DECO or p[0] in GO.INVISIBLE for p in parts):

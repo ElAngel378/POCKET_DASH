@@ -280,7 +280,7 @@ const uint8_t level_col_timemachine[256] = {
 };
 const uint8_t level_pal_timemachine[256] = {
     0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 2, 2, 0, 0,
-    0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 135, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -315,8 +315,8 @@ const uint8_t level_col_cycles[256] = {
     53, 52, 55, 54, 53, 52, 8, 33, 32, 55, 54, 8, 7, 32, 37, 36,
 };
 const uint8_t level_pal_cycles[256] = {
-    0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 2, 2, 2, 2,
-    0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 2, 2, 0, 0,
+    0, 0, 0, 135, 153, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -532,7 +532,7 @@ const uint8_t level_col_bestautomaticlvl[256] = {
 };
 const uint8_t level_pal_bestautomaticlvl[256] = {
     0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0,
-    0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 135, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -846,14 +846,14 @@ const BgLevelInfo bg_level_info[] = {
     { level_col_baseafterbase, level_pal_baseafterbase, 0, 0, 0, 0, 0, 0 },
     { level_col_cantletgo, level_pal_cantletgo, 0, 0, 0, 0, 0, 0 },
     { level_col_jumper, level_pal_jumper, 0, 0, 0, 0, 0, 0 },
-    { level_col_timemachine, level_pal_timemachine, 0, 0, 0, 0, 0, 0 },
-    { level_col_cycles, level_pal_cycles, 0, 0, 0, 0, 0, 0 },
+    { level_col_timemachine, level_pal_timemachine, 0, 0, 0, 0, 0, 1 },
+    { level_col_cycles, level_pal_cycles, 0, 0, 0, 0, 0, 1 },
     { level_col_xstep, level_pal_xstep, 0, 0, 0, 0, 0, 0 },
     { level_col_clutterfunk, level_pal_clutterfunk, 0, 0, 1, 1, 0, 0 },
     { level_col_theoryofeverything, level_pal_theoryofeverything, 0, 0, 1, 1, 0, 1 },
     { level_col_electromanadventures, level_pal_electromanadventures, 0, 0, 1, 1, 0, 1 },
     { level_col_clubstep, level_pal_clubstep, 0, 0, 1, 1, 0, 0 },
-    { level_col_bestautomaticlvl, level_pal_bestautomaticlvl, 0, 0, 0, 0, 0, 0 },
+    { level_col_bestautomaticlvl, level_pal_bestautomaticlvl, 0, 0, 0, 0, 0, 1 },
     { level_col_leveleasy, level_pal_leveleasy, 0, 0, 0, 0, 0, 0 },
     { level_col_subzero, level_pal_subzero, 0, 0, 0, 0, 0, 0 },
     { level_col_ultiatedestruction, level_pal_ultiatedestruction, 0, 0, 0, 0, 0, 0 },
