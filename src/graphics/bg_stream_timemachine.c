@@ -104,10 +104,10 @@ extern const uint8_t bs_snap_timemachine_cgb_640[];
 extern const uint8_t bs_snap_timemachine_cgb_768[];
 extern const uint8_t bs_snap_timemachine_cgb_896[];
 const BsSkip bs_timemachine_cgb_skips[] = {
-    { 128, 0xFFFF, bs_timemachine_cgb_recs, bs_snap_timemachine_cgb_128, 211, 234 },
-    { 256, 0xFFFF, bs_timemachine_cgb_recs, bs_snap_timemachine_cgb_256, 211, 234 },
-    { 384, 0xFFFF, bs_timemachine_cgb_recs, bs_snap_timemachine_cgb_384, 211, 234 },
-    { 512, 0xFFFF, bs_timemachine_cgb_recs, bs_snap_timemachine_cgb_512, 211, 234 },
+    { 128, 0xFFFF, bs_timemachine_cgb_recs, bs_snap_timemachine_cgb_128, 211, 233 },
+    { 256, 0xFFFF, bs_timemachine_cgb_recs, bs_snap_timemachine_cgb_256, 211, 233 },
+    { 384, 0xFFFF, bs_timemachine_cgb_recs, bs_snap_timemachine_cgb_384, 211, 233 },
+    { 512, 0xFFFF, bs_timemachine_cgb_recs, bs_snap_timemachine_cgb_512, 211, 233 },
     { 640, 0xFFFF, bs_timemachine_cgb_recs, bs_snap_timemachine_cgb_640, 211, 233 },
     { 768, 0xFFFF, bs_timemachine_cgb_recs, bs_snap_timemachine_cgb_768, 211, 233 },
     { 896, 0xFFFF, bs_timemachine_cgb_recs, bs_snap_timemachine_cgb_896, 211, 233 },
@@ -253,10 +253,10 @@ extern const uint8_t bs_snap_timemachine_dmg_768[];
 extern const uint8_t bs_snap_timemachine_dmg_896[];
 const BsSkip bs_timemachine_dmg_skips[] = {
     { 128, 130, bs_timemachine_dmg_recs + 2048, bs_snap_timemachine_dmg_128, 211, 233 },
-    { 256, 0xFFFF, bs_timemachine_dmg_recs, bs_snap_timemachine_dmg_256, 211, 233 },
-    { 384, 0xFFFF, bs_timemachine_dmg_recs, bs_snap_timemachine_dmg_384, 211, 233 },
-    { 512, 0xFFFF, bs_timemachine_dmg_recs, bs_snap_timemachine_dmg_512, 211, 233 },
-    { 640, 0xFFFF, bs_timemachine_dmg_recs, bs_snap_timemachine_dmg_640, 211, 233 },
+    { 256, 0xFFFF, bs_timemachine_dmg_recs, bs_snap_timemachine_dmg_256, 211, 232 },
+    { 384, 0xFFFF, bs_timemachine_dmg_recs, bs_snap_timemachine_dmg_384, 211, 232 },
+    { 512, 0xFFFF, bs_timemachine_dmg_recs, bs_snap_timemachine_dmg_512, 211, 232 },
+    { 640, 0xFFFF, bs_timemachine_dmg_recs, bs_snap_timemachine_dmg_640, 211, 232 },
     { 768, 0xFFFF, bs_timemachine_dmg_recs, bs_snap_timemachine_dmg_768, 211, 232 },
     { 896, 0xFFFF, bs_timemachine_dmg_recs, bs_snap_timemachine_dmg_896, 211, 232 },
 };

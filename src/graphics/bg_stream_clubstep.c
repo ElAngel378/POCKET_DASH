@@ -111,10 +111,10 @@ extern const uint8_t bs_snap_clubstep_cgb_768[];
 const BsSkip bs_clubstep_cgb_skips[] = {
     { 128, 0xFFFF, bs_clubstep_cgb_recs, bs_snap_clubstep_cgb_128, 205, 223 },
     { 256, 0xFFFF, bs_clubstep_cgb_recs, bs_snap_clubstep_cgb_256, 205, 223 },
-    { 384, 0xFFFF, bs_clubstep_cgb_recs, bs_snap_clubstep_cgb_384, 205, 223 },
-    { 512, 0xFFFF, bs_clubstep_cgb_recs, bs_snap_clubstep_cgb_512, 205, 223 },
-    { 640, 0xFFFF, bs_clubstep_cgb_recs, bs_snap_clubstep_cgb_640, 205, 223 },
-    { 768, 0xFFFF, bs_clubstep_cgb_recs, bs_snap_clubstep_cgb_768, 205, 223 },
+    { 384, 0xFFFF, bs_clubstep_cgb_recs, bs_snap_clubstep_cgb_384, 205, 219 },
+    { 512, 0xFFFF, bs_clubstep_cgb_recs, bs_snap_clubstep_cgb_512, 205, 219 },
+    { 640, 0xFFFF, bs_clubstep_cgb_recs, bs_snap_clubstep_cgb_640, 205, 219 },
+    { 768, 0xFFFF, bs_clubstep_cgb_recs, bs_snap_clubstep_cgb_768, 205, 219 },
 };
 const uint8_t bs_clubstep_dmg_recs[] = {
     118, 1, 0, 0, 0, 181, 12, 255, 255, 14, 99, 0, 99, 1, 112, 1,
@@ -803,9 +803,9 @@ extern const uint8_t bs_snap_clubstep_dmg_512[];
 extern const uint8_t bs_snap_clubstep_dmg_640[];
 extern const uint8_t bs_snap_clubstep_dmg_768[];
 const BsSkip bs_clubstep_dmg_skips[] = {
-    { 128, 131, bs_clubstep_dmg_recs + 2397, bs_snap_clubstep_dmg_128, 205, 223 },
-    { 256, 266, bs_clubstep_dmg_recs + 3930, bs_snap_clubstep_dmg_256, 205, 223 },
-    { 384, 387, bs_clubstep_dmg_recs + 5082, bs_snap_clubstep_dmg_384, 205, 223 },
+    { 128, 131, bs_clubstep_dmg_recs + 2397, bs_snap_clubstep_dmg_128, 205, 219 },
+    { 256, 266, bs_clubstep_dmg_recs + 3930, bs_snap_clubstep_dmg_256, 205, 219 },
+    { 384, 387, bs_clubstep_dmg_recs + 5082, bs_snap_clubstep_dmg_384, 205, 219 },
     { 512, 513, bs_clubstep_dmg_recs + 6351, bs_snap_clubstep_dmg_512, 205, 219 },
     { 640, 641, bs_clubstep_dmg_recs + 8329, bs_snap_clubstep_dmg_640, 205, 219 },
     { 768, 769, bs_clubstep_dmg_recs + 9906, bs_snap_clubstep_dmg_768, 205, 219 },

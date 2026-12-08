@@ -178,10 +178,10 @@ extern const uint8_t bs_snap_baseafterbase_dmg_512[];
 extern const uint8_t bs_snap_baseafterbase_dmg_640[];
 extern const uint8_t bs_snap_baseafterbase_dmg_768[];
 const BsSkip bs_baseafterbase_dmg_skips[] = {
-    { 128, 0xFFFF, bs_baseafterbase_dmg_recs, bs_snap_baseafterbase_dmg_128, 212, 236 },
-    { 256, 0xFFFF, bs_baseafterbase_dmg_recs, bs_snap_baseafterbase_dmg_256, 212, 236 },
-    { 384, 0xFFFF, bs_baseafterbase_dmg_recs, bs_snap_baseafterbase_dmg_384, 212, 236 },
-    { 512, 0xFFFF, bs_baseafterbase_dmg_recs, bs_snap_baseafterbase_dmg_512, 212, 236 },
-    { 640, 0xFFFF, bs_baseafterbase_dmg_recs, bs_snap_baseafterbase_dmg_640, 212, 236 },
-    { 768, 0xFFFF, bs_baseafterbase_dmg_recs, bs_snap_baseafterbase_dmg_768, 212, 236 },
+    { 128, 0xFFFF, bs_baseafterbase_dmg_recs, bs_snap_baseafterbase_dmg_128, 212, 235 },
+    { 256, 0xFFFF, bs_baseafterbase_dmg_recs, bs_snap_baseafterbase_dmg_256, 212, 235 },
+    { 384, 0xFFFF, bs_baseafterbase_dmg_recs, bs_snap_baseafterbase_dmg_384, 212, 235 },
+    { 512, 0xFFFF, bs_baseafterbase_dmg_recs, bs_snap_baseafterbase_dmg_512, 212, 235 },
+    { 640, 0xFFFF, bs_baseafterbase_dmg_recs, bs_snap_baseafterbase_dmg_640, 212, 235 },
+    { 768, 0xFFFF, bs_baseafterbase_dmg_recs, bs_snap_baseafterbase_dmg_768, 212, 235 },
 };

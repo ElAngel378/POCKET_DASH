@@ -82,10 +82,10 @@ extern const uint8_t bs_snap_thelightningroad_cgb_768[];
 const BsSkip bs_thelightningroad_cgb_skips[] = {
     { 128, 0xFFFF, bs_thelightningroad_cgb_recs, bs_snap_thelightningroad_cgb_128, 204, 214 },
     { 256, 0xFFFF, bs_thelightningroad_cgb_recs, bs_snap_thelightningroad_cgb_256, 204, 214 },
-    { 384, 0xFFFF, bs_thelightningroad_cgb_recs, bs_snap_thelightningroad_cgb_384, 204, 214 },
-    { 512, 0xFFFF, bs_thelightningroad_cgb_recs, bs_snap_thelightningroad_cgb_512, 204, 214 },
-    { 640, 0xFFFF, bs_thelightningroad_cgb_recs, bs_snap_thelightningroad_cgb_640, 204, 214 },
-    { 768, 0xFFFF, bs_thelightningroad_cgb_recs, bs_snap_thelightningroad_cgb_768, 204, 214 },
+    { 384, 0xFFFF, bs_thelightningroad_cgb_recs, bs_snap_thelightningroad_cgb_384, 204, 213 },
+    { 512, 0xFFFF, bs_thelightningroad_cgb_recs, bs_snap_thelightningroad_cgb_512, 204, 213 },
+    { 640, 0xFFFF, bs_thelightningroad_cgb_recs, bs_snap_thelightningroad_cgb_640, 204, 213 },
+    { 768, 0xFFFF, bs_thelightningroad_cgb_recs, bs_snap_thelightningroad_cgb_768, 204, 213 },
 };
 const uint8_t bs_thelightningroad_dmg_recs[] = {
     217, 0, 1, 0, 0, 218, 12, 255, 255, 37, 4, 0, 4, 2, 8, 1,
@@ -198,10 +198,10 @@ extern const uint8_t bs_snap_thelightningroad_dmg_512[];
 extern const uint8_t bs_snap_thelightningroad_dmg_640[];
 extern const uint8_t bs_snap_thelightningroad_dmg_768[];
 const BsSkip bs_thelightningroad_dmg_skips[] = {
-    { 128, 0xFFFF, bs_thelightningroad_dmg_recs, bs_snap_thelightningroad_dmg_128, 204, 214 },
-    { 256, 0xFFFF, bs_thelightningroad_dmg_recs, bs_snap_thelightningroad_dmg_256, 204, 214 },
-    { 384, 0xFFFF, bs_thelightningroad_dmg_recs, bs_snap_thelightningroad_dmg_384, 204, 214 },
-    { 512, 0xFFFF, bs_thelightningroad_dmg_recs, bs_snap_thelightningroad_dmg_512, 204, 214 },
-    { 640, 0xFFFF, bs_thelightningroad_dmg_recs, bs_snap_thelightningroad_dmg_640, 204, 214 },
+    { 128, 0xFFFF, bs_thelightningroad_dmg_recs, bs_snap_thelightningroad_dmg_128, 204, 213 },
+    { 256, 0xFFFF, bs_thelightningroad_dmg_recs, bs_snap_thelightningroad_dmg_256, 204, 213 },
+    { 384, 0xFFFF, bs_thelightningroad_dmg_recs, bs_snap_thelightningroad_dmg_384, 204, 213 },
+    { 512, 0xFFFF, bs_thelightningroad_dmg_recs, bs_snap_thelightningroad_dmg_512, 204, 213 },
+    { 640, 0xFFFF, bs_thelightningroad_dmg_recs, bs_snap_thelightningroad_dmg_640, 204, 213 },
     { 768, 0xFFFF, bs_thelightningroad_dmg_recs, bs_snap_thelightningroad_dmg_768, 204, 213 },
 };

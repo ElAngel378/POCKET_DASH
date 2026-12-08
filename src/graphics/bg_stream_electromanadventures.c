@@ -523,10 +523,10 @@ extern const uint8_t bs_snap_electromanadventures_cgb_640[];
 extern const uint8_t bs_snap_electromanadventures_cgb_768[];
 const BsSkip bs_electromanadventures_cgb_skips[] = {
     { 128, 129, bs_electromanadventures_cgb_recs + 4157, bs_snap_electromanadventures_cgb_128, 208, 225 },
-    { 256, 257, (const uint8_t *)0x4458, bs_snap_electromanadventures_cgb_256, 207, 225 },
-    { 384, 385, (const uint8_t *)0x55D5, bs_snap_electromanadventures_cgb_384, 207, 225 },
-    { 512, 513, (const uint8_t *)0x6133, bs_snap_electromanadventures_cgb_512, 207, 225 },
-    { 640, 644, (const uint8_t *)0x65A3, bs_snap_electromanadventures_cgb_640, 207, 225 },
+    { 256, 257, (const uint8_t *)0x4458, bs_snap_electromanadventures_cgb_256, 207, 224 },
+    { 384, 385, (const uint8_t *)0x55D5, bs_snap_electromanadventures_cgb_384, 207, 224 },
+    { 512, 513, (const uint8_t *)0x6133, bs_snap_electromanadventures_cgb_512, 207, 224 },
+    { 640, 644, (const uint8_t *)0x65A3, bs_snap_electromanadventures_cgb_640, 207, 224 },
     { 768, 772, (const uint8_t *)0x6B1F, bs_snap_electromanadventures_cgb_768, 207, 224 },
 };
 const uint8_t bs_electromanadventures_dmg_recs[] = {
@@ -1045,9 +1045,9 @@ extern const uint8_t bs_snap_electromanadventures_dmg_640[];
 extern const uint8_t bs_snap_electromanadventures_dmg_768[];
 const BsSkip bs_electromanadventures_dmg_skips[] = {
     { 128, 129, bs_electromanadventures_dmg_recs + 4401, bs_snap_electromanadventures_dmg_128, 208, 224 },
-    { 256, 257, (const uint8_t *)0x4544, bs_snap_electromanadventures_dmg_256, 206, 224 },
-    { 384, 385, (const uint8_t *)0x59BB, bs_snap_electromanadventures_dmg_384, 206, 224 },
-    { 512, 513, (const uint8_t *)0x6790, bs_snap_electromanadventures_dmg_512, 206, 224 },
-    { 640, 644, (const uint8_t *)0x6F18, bs_snap_electromanadventures_dmg_640, 206, 224 },
+    { 256, 257, (const uint8_t *)0x4544, bs_snap_electromanadventures_dmg_256, 206, 223 },
+    { 384, 385, (const uint8_t *)0x59BB, bs_snap_electromanadventures_dmg_384, 206, 223 },
+    { 512, 513, (const uint8_t *)0x6790, bs_snap_electromanadventures_dmg_512, 206, 223 },
+    { 640, 644, (const uint8_t *)0x6F18, bs_snap_electromanadventures_dmg_640, 206, 223 },
     { 768, 769, (const uint8_t *)0x77D0, bs_snap_electromanadventures_dmg_768, 206, 223 },
 };

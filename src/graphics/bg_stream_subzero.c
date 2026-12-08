@@ -68,12 +68,12 @@ extern const uint8_t bs_snap_subzero_cgb_512[];
 extern const uint8_t bs_snap_subzero_cgb_640[];
 extern const uint8_t bs_snap_subzero_cgb_768[];
 const BsSkip bs_subzero_cgb_skips[] = {
-    { 128, 0xFFFF, bs_subzero_cgb_recs, bs_snap_subzero_cgb_128, 204, 218 },
-    { 256, 0xFFFF, bs_subzero_cgb_recs, bs_snap_subzero_cgb_256, 204, 218 },
-    { 384, 0xFFFF, bs_subzero_cgb_recs, bs_snap_subzero_cgb_384, 204, 218 },
-    { 512, 0xFFFF, bs_subzero_cgb_recs, bs_snap_subzero_cgb_512, 204, 218 },
-    { 640, 0xFFFF, bs_subzero_cgb_recs, bs_snap_subzero_cgb_640, 204, 218 },
-    { 768, 0xFFFF, bs_subzero_cgb_recs, bs_snap_subzero_cgb_768, 204, 218 },
+    { 128, 0xFFFF, bs_subzero_cgb_recs, bs_snap_subzero_cgb_128, 204, 217 },
+    { 256, 0xFFFF, bs_subzero_cgb_recs, bs_snap_subzero_cgb_256, 204, 217 },
+    { 384, 0xFFFF, bs_subzero_cgb_recs, bs_snap_subzero_cgb_384, 204, 217 },
+    { 512, 0xFFFF, bs_subzero_cgb_recs, bs_snap_subzero_cgb_512, 204, 217 },
+    { 640, 0xFFFF, bs_subzero_cgb_recs, bs_snap_subzero_cgb_640, 204, 217 },
+    { 768, 0xFFFF, bs_subzero_cgb_recs, bs_snap_subzero_cgb_768, 204, 217 },
 };
 const uint8_t bs_subzero_dmg_recs[] = {
     183, 0, 1, 0, 0, 184, 12, 255, 255, 37, 7, 0, 7, 1, 7, 3,
@@ -170,10 +170,10 @@ extern const uint8_t bs_snap_subzero_dmg_512[];
 extern const uint8_t bs_snap_subzero_dmg_640[];
 extern const uint8_t bs_snap_subzero_dmg_768[];
 const BsSkip bs_subzero_dmg_skips[] = {
-    { 128, 0xFFFF, bs_subzero_dmg_recs, bs_snap_subzero_dmg_128, 204, 218 },
-    { 256, 0xFFFF, bs_subzero_dmg_recs, bs_snap_subzero_dmg_256, 204, 218 },
+    { 128, 0xFFFF, bs_subzero_dmg_recs, bs_snap_subzero_dmg_128, 204, 217 },
+    { 256, 0xFFFF, bs_subzero_dmg_recs, bs_snap_subzero_dmg_256, 204, 217 },
     { 384, 0xFFFF, bs_subzero_dmg_recs, bs_snap_subzero_dmg_384, 204, 217 },
     { 512, 0xFFFF, bs_subzero_dmg_recs, bs_snap_subzero_dmg_512, 204, 217 },
     { 640, 0xFFFF, bs_subzero_dmg_recs, bs_snap_subzero_dmg_640, 204, 217 },
-    { 768, 0xFFFF, bs_subzero_dmg_recs, bs_snap_subzero_dmg_768, 204, 217 },
+    { 768, 0xFFFF, bs_subzero_dmg_recs, bs_snap_subzero_dmg_768, 204, 216 },
 };

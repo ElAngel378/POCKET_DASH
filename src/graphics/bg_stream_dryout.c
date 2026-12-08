@@ -75,8 +75,8 @@ const BsSkip bs_dryout_cgb_skips[] = {
     { 256, 0xFFFF, bs_dryout_cgb_recs, bs_snap_dryout_cgb_256, 212, 237 },
     { 384, 0xFFFF, bs_dryout_cgb_recs, bs_snap_dryout_cgb_384, 212, 237 },
     { 512, 0xFFFF, bs_dryout_cgb_recs, bs_snap_dryout_cgb_512, 212, 237 },
-    { 640, 0xFFFF, bs_dryout_cgb_recs, bs_snap_dryout_cgb_640, 212, 237 },
-    { 768, 0xFFFF, bs_dryout_cgb_recs, bs_snap_dryout_cgb_768, 212, 237 },
+    { 640, 0xFFFF, bs_dryout_cgb_recs, bs_snap_dryout_cgb_640, 212, 236 },
+    { 768, 0xFFFF, bs_dryout_cgb_recs, bs_snap_dryout_cgb_768, 212, 236 },
 };
 const uint8_t bs_dryout_dmg_recs[] = {
     173, 0, 1, 0, 0, 174, 12, 255, 255, 71, 3, 0, 4, 0, 4, 1,
@@ -174,10 +174,10 @@ extern const uint8_t bs_snap_dryout_dmg_512[];
 extern const uint8_t bs_snap_dryout_dmg_640[];
 extern const uint8_t bs_snap_dryout_dmg_768[];
 const BsSkip bs_dryout_dmg_skips[] = {
-    { 128, 0xFFFF, bs_dryout_dmg_recs, bs_snap_dryout_dmg_128, 212, 237 },
-    { 256, 0xFFFF, bs_dryout_dmg_recs, bs_snap_dryout_dmg_256, 212, 237 },
-    { 384, 0xFFFF, bs_dryout_dmg_recs, bs_snap_dryout_dmg_384, 212, 237 },
-    { 512, 0xFFFF, bs_dryout_dmg_recs, bs_snap_dryout_dmg_512, 212, 237 },
-    { 640, 0xFFFF, bs_dryout_dmg_recs, bs_snap_dryout_dmg_640, 212, 237 },
+    { 128, 0xFFFF, bs_dryout_dmg_recs, bs_snap_dryout_dmg_128, 212, 236 },
+    { 256, 0xFFFF, bs_dryout_dmg_recs, bs_snap_dryout_dmg_256, 212, 236 },
+    { 384, 0xFFFF, bs_dryout_dmg_recs, bs_snap_dryout_dmg_384, 212, 236 },
+    { 512, 0xFFFF, bs_dryout_dmg_recs, bs_snap_dryout_dmg_512, 212, 236 },
+    { 640, 0xFFFF, bs_dryout_dmg_recs, bs_snap_dryout_dmg_640, 212, 236 },
     { 768, 0xFFFF, bs_dryout_dmg_recs, bs_snap_dryout_dmg_768, 212, 236 },
 };

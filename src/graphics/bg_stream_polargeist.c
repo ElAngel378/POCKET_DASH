@@ -70,11 +70,11 @@ extern const uint8_t bs_snap_polargeist_cgb_896[];
 const BsSkip bs_polargeist_cgb_skips[] = {
     { 128, 0xFFFF, bs_polargeist_cgb_recs, bs_snap_polargeist_cgb_128, 212, 238 },
     { 256, 0xFFFF, bs_polargeist_cgb_recs, bs_snap_polargeist_cgb_256, 212, 238 },
-    { 384, 0xFFFF, bs_polargeist_cgb_recs, bs_snap_polargeist_cgb_384, 212, 238 },
-    { 512, 0xFFFF, bs_polargeist_cgb_recs, bs_snap_polargeist_cgb_512, 212, 238 },
-    { 640, 0xFFFF, bs_polargeist_cgb_recs, bs_snap_polargeist_cgb_640, 212, 238 },
-    { 768, 0xFFFF, bs_polargeist_cgb_recs, bs_snap_polargeist_cgb_768, 212, 238 },
-    { 896, 0xFFFF, bs_polargeist_cgb_recs, bs_snap_polargeist_cgb_896, 212, 238 },
+    { 384, 0xFFFF, bs_polargeist_cgb_recs, bs_snap_polargeist_cgb_384, 212, 237 },
+    { 512, 0xFFFF, bs_polargeist_cgb_recs, bs_snap_polargeist_cgb_512, 212, 237 },
+    { 640, 0xFFFF, bs_polargeist_cgb_recs, bs_snap_polargeist_cgb_640, 212, 237 },
+    { 768, 0xFFFF, bs_polargeist_cgb_recs, bs_snap_polargeist_cgb_768, 212, 237 },
+    { 896, 0xFFFF, bs_polargeist_cgb_recs, bs_snap_polargeist_cgb_896, 212, 237 },
 };
 const uint8_t bs_polargeist_dmg_recs[] = {
     141, 0, 1, 0, 0, 142, 12, 255, 255, 65, 4, 0, 4, 2, 7, 1,
@@ -161,10 +161,10 @@ extern const uint8_t bs_snap_polargeist_dmg_640[];
 extern const uint8_t bs_snap_polargeist_dmg_768[];
 extern const uint8_t bs_snap_polargeist_dmg_896[];
 const BsSkip bs_polargeist_dmg_skips[] = {
-    { 128, 0xFFFF, bs_polargeist_dmg_recs, bs_snap_polargeist_dmg_128, 212, 238 },
-    { 256, 0xFFFF, bs_polargeist_dmg_recs, bs_snap_polargeist_dmg_256, 212, 238 },
-    { 384, 0xFFFF, bs_polargeist_dmg_recs, bs_snap_polargeist_dmg_384, 212, 238 },
-    { 512, 0xFFFF, bs_polargeist_dmg_recs, bs_snap_polargeist_dmg_512, 212, 238 },
+    { 128, 0xFFFF, bs_polargeist_dmg_recs, bs_snap_polargeist_dmg_128, 212, 237 },
+    { 256, 0xFFFF, bs_polargeist_dmg_recs, bs_snap_polargeist_dmg_256, 212, 237 },
+    { 384, 0xFFFF, bs_polargeist_dmg_recs, bs_snap_polargeist_dmg_384, 212, 237 },
+    { 512, 0xFFFF, bs_polargeist_dmg_recs, bs_snap_polargeist_dmg_512, 212, 237 },
     { 640, 0xFFFF, bs_polargeist_dmg_recs, bs_snap_polargeist_dmg_640, 212, 237 },
     { 768, 0xFFFF, bs_polargeist_dmg_recs, bs_snap_polargeist_dmg_768, 212, 237 },
     { 896, 0xFFFF, bs_polargeist_dmg_recs, bs_snap_polargeist_dmg_896, 212, 237 },

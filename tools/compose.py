@@ -40,6 +40,7 @@ RESERVED = ({0, 12, 24, BG.SAW_CENTER_MT} | set(BG.SAW_METATILES) | BS.CGB_GROUN
 SAW_IDS = {BG.SAW_CENTER_MT} | set(BG.SAW_METATILES)   # reserved only in levels with saws
 COL_TOP, COL_BOTTOM, COL_ALL, COL_DEATH, COL_QUAD_BASE = 0x05, 0x06, 0x07, 0x08, 0x20
 SOLID_CODES = {0x05, 0x06, 0x07, 0x09}
+COL_DEATH_PIT, PIT = 0x17, 24       # GDA's pit spikes: kill at any x, like metatile 24 (player.c knows it by id)
 COL_BREAKABLE, BRICK = 0x16, "gd143"       # on the grid; off it, a plain solid block
 SPECIAL_CODES = set(range(0x0A, 0x10))   # orbs, pads
 # fills: no collision, but opaque like the blocks they fill
@@ -410,6 +411,8 @@ class Composer:
                 dy += 0 if tf else shift
             like.append((key, dx, dy, tf))
         found = lookup(frozenset(like))
+        if like != hit and len(found) == 1 and found[0] == PIT:
+            return COL_DEATH_PIT, None
         if len(found) == 1:
             return self.t.col[found[0]], None
         if frozenset(like) in self.exact_col:

@@ -54,11 +54,11 @@ extern const uint8_t bs_snap_ultiatedestruction_cgb_384[];
 extern const uint8_t bs_snap_ultiatedestruction_cgb_512[];
 extern const uint8_t bs_snap_ultiatedestruction_cgb_640[];
 const BsSkip bs_ultiatedestruction_cgb_skips[] = {
-    { 128, 0xFFFF, bs_ultiatedestruction_cgb_recs, bs_snap_ultiatedestruction_cgb_128, 204, 217 },
-    { 256, 0xFFFF, bs_ultiatedestruction_cgb_recs, bs_snap_ultiatedestruction_cgb_256, 204, 217 },
-    { 384, 0xFFFF, bs_ultiatedestruction_cgb_recs, bs_snap_ultiatedestruction_cgb_384, 204, 217 },
-    { 512, 0xFFFF, bs_ultiatedestruction_cgb_recs, bs_snap_ultiatedestruction_cgb_512, 204, 217 },
-    { 640, 0xFFFF, bs_ultiatedestruction_cgb_recs, bs_snap_ultiatedestruction_cgb_640, 204, 217 },
+    { 128, 0xFFFF, bs_ultiatedestruction_cgb_recs, bs_snap_ultiatedestruction_cgb_128, 204, 216 },
+    { 256, 0xFFFF, bs_ultiatedestruction_cgb_recs, bs_snap_ultiatedestruction_cgb_256, 204, 216 },
+    { 384, 0xFFFF, bs_ultiatedestruction_cgb_recs, bs_snap_ultiatedestruction_cgb_384, 204, 216 },
+    { 512, 0xFFFF, bs_ultiatedestruction_cgb_recs, bs_snap_ultiatedestruction_cgb_512, 204, 216 },
+    { 640, 0xFFFF, bs_ultiatedestruction_cgb_recs, bs_snap_ultiatedestruction_cgb_640, 204, 216 },
 };
 const uint8_t bs_ultiatedestruction_dmg_recs[] = {
     119, 0, 1, 0, 0, 120, 12, 255, 255, 25, 3, 0, 4, 2, 7, 0,
@@ -124,9 +124,9 @@ extern const uint8_t bs_snap_ultiatedestruction_dmg_384[];
 extern const uint8_t bs_snap_ultiatedestruction_dmg_512[];
 extern const uint8_t bs_snap_ultiatedestruction_dmg_640[];
 const BsSkip bs_ultiatedestruction_dmg_skips[] = {
-    { 128, 0xFFFF, bs_ultiatedestruction_dmg_recs, bs_snap_ultiatedestruction_dmg_128, 204, 217 },
-    { 256, 0xFFFF, bs_ultiatedestruction_dmg_recs, bs_snap_ultiatedestruction_dmg_256, 204, 217 },
-    { 384, 0xFFFF, bs_ultiatedestruction_dmg_recs, bs_snap_ultiatedestruction_dmg_384, 204, 217 },
-    { 512, 0xFFFF, bs_ultiatedestruction_dmg_recs, bs_snap_ultiatedestruction_dmg_512, 204, 217 },
-    { 640, 0xFFFF, bs_ultiatedestruction_dmg_recs, bs_snap_ultiatedestruction_dmg_640, 204, 217 },
+    { 128, 0xFFFF, bs_ultiatedestruction_dmg_recs, bs_snap_ultiatedestruction_dmg_128, 204, 216 },
+    { 256, 0xFFFF, bs_ultiatedestruction_dmg_recs, bs_snap_ultiatedestruction_dmg_256, 204, 216 },
+    { 384, 0xFFFF, bs_ultiatedestruction_dmg_recs, bs_snap_ultiatedestruction_dmg_384, 204, 216 },
+    { 512, 0xFFFF, bs_ultiatedestruction_dmg_recs, bs_snap_ultiatedestruction_dmg_512, 204, 216 },
+    { 640, 0xFFFF, bs_ultiatedestruction_dmg_recs, bs_snap_ultiatedestruction_dmg_640, 204, 216 },
 };

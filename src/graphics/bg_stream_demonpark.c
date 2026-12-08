@@ -101,10 +101,10 @@ extern const uint8_t bs_snap_demonpark_cgb_640[];
 extern const uint8_t bs_snap_demonpark_cgb_768[];
 extern const uint8_t bs_snap_demonpark_cgb_896[];
 const BsSkip bs_demonpark_cgb_skips[] = {
-    { 128, 0xFFFF, bs_demonpark_cgb_recs, bs_snap_demonpark_cgb_128, 204, 216 },
-    { 256, 0xFFFF, bs_demonpark_cgb_recs, bs_snap_demonpark_cgb_256, 204, 216 },
-    { 384, 0xFFFF, bs_demonpark_cgb_recs, bs_snap_demonpark_cgb_384, 204, 216 },
-    { 512, 0xFFFF, bs_demonpark_cgb_recs, bs_snap_demonpark_cgb_512, 204, 216 },
+    { 128, 0xFFFF, bs_demonpark_cgb_recs, bs_snap_demonpark_cgb_128, 204, 215 },
+    { 256, 0xFFFF, bs_demonpark_cgb_recs, bs_snap_demonpark_cgb_256, 204, 215 },
+    { 384, 0xFFFF, bs_demonpark_cgb_recs, bs_snap_demonpark_cgb_384, 204, 215 },
+    { 512, 0xFFFF, bs_demonpark_cgb_recs, bs_snap_demonpark_cgb_512, 204, 215 },
     { 640, 0xFFFF, bs_demonpark_cgb_recs, bs_snap_demonpark_cgb_640, 204, 215 },
     { 768, 0xFFFF, bs_demonpark_cgb_recs, bs_snap_demonpark_cgb_768, 204, 215 },
     { 896, 0xFFFF, bs_demonpark_cgb_recs, bs_snap_demonpark_cgb_896, 204, 215 },
@@ -261,11 +261,11 @@ extern const uint8_t bs_snap_demonpark_dmg_640[];
 extern const uint8_t bs_snap_demonpark_dmg_768[];
 extern const uint8_t bs_snap_demonpark_dmg_896[];
 const BsSkip bs_demonpark_dmg_skips[] = {
-    { 128, 163, bs_demonpark_dmg_recs + 1961, bs_snap_demonpark_dmg_128, 204, 215 },
-    { 256, 299, bs_demonpark_dmg_recs + 2057, bs_snap_demonpark_dmg_256, 204, 215 },
-    { 384, 0xFFFF, bs_demonpark_dmg_recs, bs_snap_demonpark_dmg_384, 204, 215 },
-    { 512, 0xFFFF, bs_demonpark_dmg_recs, bs_snap_demonpark_dmg_512, 204, 215 },
-    { 640, 0xFFFF, bs_demonpark_dmg_recs, bs_snap_demonpark_dmg_640, 204, 215 },
-    { 768, 0xFFFF, bs_demonpark_dmg_recs, bs_snap_demonpark_dmg_768, 204, 215 },
+    { 128, 163, bs_demonpark_dmg_recs + 1961, bs_snap_demonpark_dmg_128, 204, 214 },
+    { 256, 299, bs_demonpark_dmg_recs + 2057, bs_snap_demonpark_dmg_256, 204, 214 },
+    { 384, 0xFFFF, bs_demonpark_dmg_recs, bs_snap_demonpark_dmg_384, 204, 214 },
+    { 512, 0xFFFF, bs_demonpark_dmg_recs, bs_snap_demonpark_dmg_512, 204, 214 },
+    { 640, 0xFFFF, bs_demonpark_dmg_recs, bs_snap_demonpark_dmg_640, 204, 214 },
+    { 768, 0xFFFF, bs_demonpark_dmg_recs, bs_snap_demonpark_dmg_768, 204, 214 },
     { 896, 0xFFFF, bs_demonpark_dmg_recs, bs_snap_demonpark_dmg_896, 204, 214 },
 };

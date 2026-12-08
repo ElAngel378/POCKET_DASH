@@ -78,9 +78,9 @@ extern const uint8_t bs_snap_everymadness_cgb_512[];
 extern const uint8_t bs_snap_everymadness_cgb_640[];
 extern const uint8_t bs_snap_everymadness_cgb_768[];
 const BsSkip bs_everymadness_cgb_skips[] = {
-    { 128, 0xFFFF, bs_everymadness_cgb_recs, bs_snap_everymadness_cgb_128, 204, 217 },
-    { 256, 0xFFFF, bs_everymadness_cgb_recs, bs_snap_everymadness_cgb_256, 204, 217 },
-    { 384, 0xFFFF, bs_everymadness_cgb_recs, bs_snap_everymadness_cgb_384, 204, 217 },
+    { 128, 0xFFFF, bs_everymadness_cgb_recs, bs_snap_everymadness_cgb_128, 204, 216 },
+    { 256, 0xFFFF, bs_everymadness_cgb_recs, bs_snap_everymadness_cgb_256, 204, 216 },
+    { 384, 0xFFFF, bs_everymadness_cgb_recs, bs_snap_everymadness_cgb_384, 204, 216 },
     { 512, 0xFFFF, bs_everymadness_cgb_recs, bs_snap_everymadness_cgb_512, 204, 216 },
     { 640, 0xFFFF, bs_everymadness_cgb_recs, bs_snap_everymadness_cgb_640, 204, 216 },
     { 768, 0xFFFF, bs_everymadness_cgb_recs, bs_snap_everymadness_cgb_768, 204, 216 },
@@ -177,9 +177,9 @@ extern const uint8_t bs_snap_everymadness_dmg_640[];
 extern const uint8_t bs_snap_everymadness_dmg_768[];
 const BsSkip bs_everymadness_dmg_skips[] = {
     { 128, 0xFFFF, bs_everymadness_dmg_recs, bs_snap_everymadness_dmg_128, 204, 216 },
-    { 256, 0xFFFF, bs_everymadness_dmg_recs, bs_snap_everymadness_dmg_256, 204, 216 },
-    { 384, 0xFFFF, bs_everymadness_dmg_recs, bs_snap_everymadness_dmg_384, 204, 216 },
-    { 512, 0xFFFF, bs_everymadness_dmg_recs, bs_snap_everymadness_dmg_512, 204, 216 },
-    { 640, 0xFFFF, bs_everymadness_dmg_recs, bs_snap_everymadness_dmg_640, 204, 216 },
-    { 768, 0xFFFF, bs_everymadness_dmg_recs, bs_snap_everymadness_dmg_768, 204, 216 },
+    { 256, 0xFFFF, bs_everymadness_dmg_recs, bs_snap_everymadness_dmg_256, 204, 215 },
+    { 384, 0xFFFF, bs_everymadness_dmg_recs, bs_snap_everymadness_dmg_384, 204, 215 },
+    { 512, 0xFFFF, bs_everymadness_dmg_recs, bs_snap_everymadness_dmg_512, 204, 215 },
+    { 640, 0xFFFF, bs_everymadness_dmg_recs, bs_snap_everymadness_dmg_640, 204, 215 },
+    { 768, 0xFFFF, bs_everymadness_dmg_recs, bs_snap_everymadness_dmg_768, 204, 215 },
 };

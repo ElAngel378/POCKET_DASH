@@ -70,7 +70,7 @@ extern const uint8_t bs_snap_cantletgo_cgb_512[];
 extern const uint8_t bs_snap_cantletgo_cgb_640[];
 extern const uint8_t bs_snap_cantletgo_cgb_768[];
 const BsSkip bs_cantletgo_cgb_skips[] = {
-    { 128, 0xFFFF, bs_cantletgo_cgb_recs, bs_snap_cantletgo_cgb_128, 212, 236 },
+    { 128, 0xFFFF, bs_cantletgo_cgb_recs, bs_snap_cantletgo_cgb_128, 212, 235 },
     { 256, 0xFFFF, bs_cantletgo_cgb_recs, bs_snap_cantletgo_cgb_256, 212, 235 },
     { 384, 0xFFFF, bs_cantletgo_cgb_recs, bs_snap_cantletgo_cgb_384, 212, 235 },
     { 512, 0xFFFF, bs_cantletgo_cgb_recs, bs_snap_cantletgo_cgb_512, 212, 235 },
@@ -172,8 +172,8 @@ extern const uint8_t bs_snap_cantletgo_dmg_768[];
 const BsSkip bs_cantletgo_dmg_skips[] = {
     { 128, 0xFFFF, bs_cantletgo_dmg_recs, bs_snap_cantletgo_dmg_128, 212, 235 },
     { 256, 0xFFFF, bs_cantletgo_dmg_recs, bs_snap_cantletgo_dmg_256, 212, 235 },
-    { 384, 0xFFFF, bs_cantletgo_dmg_recs, bs_snap_cantletgo_dmg_384, 212, 235 },
-    { 512, 0xFFFF, bs_cantletgo_dmg_recs, bs_snap_cantletgo_dmg_512, 212, 235 },
-    { 640, 0xFFFF, bs_cantletgo_dmg_recs, bs_snap_cantletgo_dmg_640, 212, 235 },
-    { 768, 0xFFFF, bs_cantletgo_dmg_recs, bs_snap_cantletgo_dmg_768, 212, 235 },
+    { 384, 0xFFFF, bs_cantletgo_dmg_recs, bs_snap_cantletgo_dmg_384, 212, 234 },
+    { 512, 0xFFFF, bs_cantletgo_dmg_recs, bs_snap_cantletgo_dmg_512, 212, 234 },
+    { 640, 0xFFFF, bs_cantletgo_dmg_recs, bs_snap_cantletgo_dmg_640, 212, 234 },
+    { 768, 0xFFFF, bs_cantletgo_dmg_recs, bs_snap_cantletgo_dmg_768, 212, 234 },
 };

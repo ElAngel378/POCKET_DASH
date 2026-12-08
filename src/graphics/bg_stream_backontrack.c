@@ -52,11 +52,11 @@ extern const uint8_t bs_snap_backontrack_cgb_512[];
 extern const uint8_t bs_snap_backontrack_cgb_640[];
 extern const uint8_t bs_snap_backontrack_cgb_768[];
 const BsSkip bs_backontrack_cgb_skips[] = {
-    { 128, 0xFFFF, bs_backontrack_cgb_recs, bs_snap_backontrack_cgb_128, 212, 239 },
-    { 256, 0xFFFF, bs_backontrack_cgb_recs, bs_snap_backontrack_cgb_256, 212, 239 },
-    { 384, 0xFFFF, bs_backontrack_cgb_recs, bs_snap_backontrack_cgb_384, 212, 239 },
-    { 512, 0xFFFF, bs_backontrack_cgb_recs, bs_snap_backontrack_cgb_512, 212, 239 },
-    { 640, 0xFFFF, bs_backontrack_cgb_recs, bs_snap_backontrack_cgb_640, 212, 239 },
+    { 128, 0xFFFF, bs_backontrack_cgb_recs, bs_snap_backontrack_cgb_128, 212, 238 },
+    { 256, 0xFFFF, bs_backontrack_cgb_recs, bs_snap_backontrack_cgb_256, 212, 238 },
+    { 384, 0xFFFF, bs_backontrack_cgb_recs, bs_snap_backontrack_cgb_384, 212, 238 },
+    { 512, 0xFFFF, bs_backontrack_cgb_recs, bs_snap_backontrack_cgb_512, 212, 238 },
+    { 640, 0xFFFF, bs_backontrack_cgb_recs, bs_snap_backontrack_cgb_640, 212, 238 },
     { 768, 0xFFFF, bs_backontrack_cgb_recs, bs_snap_backontrack_cgb_768, 212, 238 },
 };
 const uint8_t bs_backontrack_dmg_recs[] = {
