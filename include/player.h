@@ -27,6 +27,7 @@
 // The level's flags (Level.max_fall_7), set by play_level
 extern uint8_t level_max_fall_7;
 #define LEVEL_MAX_FALL_7 1    // Famidash header max fall speed $07: the cube falls up to 7 px a frame
+#define LEVEL_SHORT_MAP  4    // map rows 0..MAP_HALF-1 are empty: never read, another level's map may be there (collision.h)
 #define LEVEL_ORB_RINGS  2    // no orb has a background ring: CGB draws the rings by sprite (sp_draw.c)
 
 // Ball specific orb/pad forces

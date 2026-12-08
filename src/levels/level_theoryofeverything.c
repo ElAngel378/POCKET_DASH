@@ -1,4 +1,4 @@
-#pragma bank 124
+#pragma bank 56
 #include <gbdk/incbin.h>
 
 // Columns 0..255; the rest are in level_theoryofeverything_1.c.. (next banks, same address)

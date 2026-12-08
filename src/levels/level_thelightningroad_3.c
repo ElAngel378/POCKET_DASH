@@ -1,4 +1,4 @@
-#pragma bank 161
+#pragma bank 131
 #include <gbdk/incbin.h>
 
 // Columns 768.. of thelightningroad (read through thelightningroad_map's address)

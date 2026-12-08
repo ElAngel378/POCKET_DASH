@@ -1,5 +1,6 @@
-#pragma bank 163
+#pragma bank 132
 #include <gbdk/incbin.h>
 
-INCBIN(test2_map, "levels/level_data/test2.bin")
+// Rows 0..31 of each column are rows 32..63 of test
+INCBIN(test2_map, "levels/level_data/test2_0.bin")
 INCBIN_EXTERN(test2_map)

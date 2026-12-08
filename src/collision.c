@@ -1,6 +1,7 @@
 #include <gb/gb.h>
 #include "music.h"
 #include "collision.h"
+#include "player.h"
 #include "famidash_metatiles.h"
 #include <string.h>
 #include <gb/cgb.h>
@@ -12,6 +13,9 @@
 // starting at map_bank. Every chunk is the only thing in its bank, so each one starts at the
 // same address as the first: column c is in bank map_bank + (c >> 8), at
 // map + ((c & 255) << 6).
+// In a LEVEL_SHORT_MAP level rows 0..MAP_HALF-1 read as 0 whatever the ROM holds there (another
+// level's map, see collision.h; bank 0 for its column 0): the three functions below that read
+// maps see to it.
 #define MAP_BANK(map_bank, c) ((uint8_t)((map_bank) + (uint8_t)((c) >> MAP_BANK_COLS_SHIFT)))
 #define MAP_COL(map, c) ((map) + (((uint16_t)(c) & (MAP_BANK_COLS - 1u)) << MAP_ROWS_SHIFT))
 
@@ -147,32 +151,77 @@ void load_bkg_tileset(const uint8_t* tiles, uint16_t tile_count, uint8_t bank) {
 
 // Buffer current and adjacent map columns in WRAM to reduce bank switches
 
-// The player's collision window: map rows row0 .. row0+15 of columns map_col and map_col+1
+// 16 bytes of one map column (they never cross a 256-byte page: a column is 64 bytes, aligned)
+static void copy_rows16(uint8_t *dst, const uint8_t *src) __naked {
+    dst; src;                           // de, bc
+    __asm
+        ld      h, d
+        ld      l, e
+        .rept   16
+        ld      a, (bc)
+        ld      (hl+), a
+        inc     c
+        .endm
+        ret
+    __endasm;
+}
+
+// load_collision_columns in a LEVEL_SHORT_MAP level with row0 < MAP_HALF: the rows above MAP_HALF
+// are 0, the rest is read
+static void load_short_map_columns(uint16_t map_col, const uint8_t* map, uint16_t map_w, uint8_t map_bank,
+                                   uint8_t* columns, uint8_t row0) {
+  memset(columns, 0, 32);
+  if (row0 <= (uint8_t)(MAP_HALF - 16u)) return;
+  uint8_t n = row0 - (uint8_t)(MAP_HALF - 16u);
+  columns += (uint8_t)(16u - n);
+  uint8_t _prev = _current_bank;
+  SWITCH_ROM(MAP_BANK(map_bank, map_col));
+  memcpy(columns, MAP_COL(map, map_col) + MAP_HALF, n);
+  if (map_col + 1u < map_w) map_col++;
+  SWITCH_ROM(MAP_BANK(map_bank, map_col));
+  memcpy(columns + 16, MAP_COL(map, map_col) + MAP_HALF, n);
+  SWITCH_ROM(_prev);
+}
+
+// The player's collision window: map rows row0 .. row0+15 of columns map_col and map_col+1.
+// Runs every frame, and DMG frames are tight: keep the normal way short.
 void load_collision_columns(uint16_t map_col, const uint8_t* map,
                             uint16_t map_w, uint8_t map_bank,
                             uint8_t* columns, uint8_t row0) {
+  if (row0 < (uint8_t)MAP_HALF && (level_max_fall_7 & LEVEL_SHORT_MAP)) {
+    load_short_map_columns(map_col, map, map_w, map_bank, columns, row0);
+    return;
+  }
   uint8_t _prev = _current_bank;
   uint16_t right_col = (map_col + 1u < map_w) ? map_col + 1u : map_col;
 
   SWITCH_ROM(MAP_BANK(map_bank, map_col));
-  memcpy(columns, MAP_COL(map, map_col) + row0, 16);
+  copy_rows16(columns, MAP_COL(map, map_col) + row0);
   // the right column is in the next bank when map_col is the last column of a chunk
   SWITCH_ROM(MAP_BANK(map_bank, right_col));
-  memcpy(columns + 16, MAP_COL(map, right_col) + row0, 16);
+  copy_rows16(columns + 16, MAP_COL(map, right_col) + row0);
   SWITCH_ROM(_prev);
 }
 
 // The 16 map rows the VRAM ring holds for band `band`: dest[k] = map row band + ((k - band) & 15),
 // the row shown in VRAM metatile row k. Rows below the map (the ground row) read as 0.
 void get_map_column(uint16_t map_col, const uint8_t *map, uint8_t map_bank, uint8_t *dest, uint8_t band) {
+  uint8_t b = band & 15u;
+  if (band < (uint8_t)MAP_HALF && (level_max_fall_7 & LEVEL_SHORT_MAP)) {
+    // rows above MAP_HALF are 0: all 16, or all but the last b
+    memset(dest, 0, 16);
+    if (band <= (uint8_t)(MAP_HALF - 16u)) return;
+    map += MAP_HALF - 16u;      // (VRAM rows 0..b-1 from MAP_HALF, below)
+  } else {
+    map += (uint8_t)(band & 0x30u);
+  }
   uint8_t _prev = _current_bank;
   SWITCH_ROM(MAP_BANK(map_bank, map_col));
   // VRAM rows b..15 show map rows base+b..base+15, VRAM rows 0..b-1 rows base+16..base+16+b-1
-  const uint8_t *src = MAP_COL(map, map_col) + (band & ~15u);
-  uint8_t b = band & 15u;
-  memcpy(dest + b, src + b, 16u - b);
+  map = MAP_COL(map, map_col);
+  if (band >= (uint8_t)MAP_HALF || !(level_max_fall_7 & LEVEL_SHORT_MAP)) memcpy(dest + b, map + b, (uint8_t)(16u - b));
   if (b) {
-    if ((band & ~15u) + 16u < MAP_ROWS) memcpy(dest, src + 16, b);
+    if (band < (uint8_t)(MAP_ROWS - 16u)) memcpy(dest, map + 16, b);
     else memset(dest, 0, b);   // below the map: the ground row
   }
   SWITCH_ROM(_prev);
@@ -228,7 +277,7 @@ static void map_row_read(void) __naked {
 
 void get_map_row_slots(uint8_t first, uint8_t n, uint8_t row, uint16_t loaded_r, uint8_t reversed,
                        const uint8_t *map, uint16_t map_w, uint8_t map_bank, uint8_t *out) {
-  if (row >= MAP_ROWS) {
+  if (row >= MAP_ROWS || (row < (uint8_t)MAP_HALF && (level_max_fall_7 & LEVEL_SHORT_MAP))) {
     memset(out, 0, n);
     return;
   }

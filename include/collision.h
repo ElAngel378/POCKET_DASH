@@ -74,6 +74,9 @@ void load_level_collision(void) BANKED;
 // consecutive banks (see collision.c and tools/build_levels.py, which must use the same values)
 #define MAP_ROWS_SHIFT 6
 #define MAP_ROWS (1u << MAP_ROWS_SHIFT)
+// Maps with nothing in the upper half share their banks two by two (LEVEL_SHORT_MAP, player.h):
+// the second one's lower half is in the first one's upper half, its map pointer MAP_HALF bytes lower
+#define MAP_HALF (MAP_ROWS / 2u)
 #define MAP_BANK_COLS_SHIFT 8
 #define MAP_BANK_COLS (1u << MAP_BANK_COLS_SHIFT)
 // CGB: the row below the map shows the ground strip

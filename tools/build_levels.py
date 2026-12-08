@@ -154,8 +154,10 @@ def old_format_grid(root, tmx_path, width, height):
 # Must match MAP_ROWS / MAP_BANK_COLS in include/collision.h.
 MAP_ROWS = 64
 MAP_BANK_COLS = 16384 // MAP_ROWS
+MAP_HALF = MAP_ROWS // 2     # pair_maps
 MAP_MAX_COLS = 4095          # the camera is a 16-bit pixel position
 FIRST_MAP_BANK = 30
+LEVEL_SHORT_MAP = 4          # include/player.h
 LAST_BANK = 255
 
 
@@ -173,6 +175,10 @@ def used_banks(generated=()):
     return used
 
 
+def map_chunks(width):
+    return (width + MAP_BANK_COLS - 1) // MAP_BANK_COLS
+
+
 def allocate_banks(count, start, taken):
     """First run of `count` consecutive free banks at or after `start`, then the gaps lower down."""
     for first in (start, 2):
@@ -182,16 +188,39 @@ def allocate_banks(count, start, taken):
     raise SystemExit("no %d consecutive free ROM banks for a level map" % count)
 
 
-def write_map_wrappers(ident, short_name, out_bin, width, first_bank):
-    """level_<short>.c holds the first chunk; level_<short>_<k>.c chunk k (k >= 1)."""
-    data = out_bin.read_bytes()
-    chunks = (width + MAP_BANK_COLS - 1) // MAP_BANK_COLS
-    for old in list(LEVELS_DIR.glob(f"level_{short_name}_[0-9]*.c")) + \
-               list(LEVEL_DATA_DIR.glob(f"{ident}_[0-9]*.bin")):
-        old.unlink()
+def map_top_is_empty(data):
+    """Nothing in rows 0..MAP_HALF - 1: those rows need no ROM, two such maps fit in one"""
+    return not any(any(data[c:c + MAP_HALF]) for c in range(0, len(data), MAP_ROWS))
+
+
+def pair_maps(levels):
+    """Two levels with an empty upper half share their banks: one's lower half is where the other's
+    upper half would be. Similar widths go together. Sets "map_in" (the level whose files and
+    banks hold the map) and "map_guest" (the level in this one's upper half, or None)"""
+    for l in levels:
+        l["map_in"], l["map_guest"] = l, None
+    short = sorted((l for l in levels if l["short_map"]), key=lambda l: (-l["width"], l["ident"]))
+    for host, guest in zip(short[::2], short[1::2]):
+        host["map_guest"], guest["map_in"] = guest, host
+
+
+def write_map_wrappers(level, first_bank):
+    """level_<short>.c holds the first chunk; level_<short>_<k>.c chunk k (k >= 1). Returns the
+    files written."""
+    ident, short_name, guest = level["ident"], level["short_name"], level["map_guest"]
+    data = level["map_data"]
+    if guest:
+        assert map_top_is_empty(data) and map_top_is_empty(guest["map_data"])
+        assert len(guest["map_data"]) <= len(data)
+        both = bytearray(data)
+        for c in range(0, len(guest["map_data"]), MAP_ROWS):
+            both[c:c + MAP_HALF] = guest["map_data"][c + MAP_HALF:c + MAP_ROWS]
+        data = bytes(both)
+    chunks = map_chunks(level["width"])
+    files = []
     for k in range(chunks):
-        if chunks == 1:
-            bin_name = out_bin.name
+        if chunks == 1 and not guest:
+            bin_name = f"{ident}.bin"
         else:
             bin_name = f"{ident}_{k}.bin"
             (LEVEL_DATA_DIR / bin_name).write_bytes(data[k * MAP_BANK_COLS * MAP_ROWS:(k + 1) * MAP_BANK_COLS * MAP_ROWS])
@@ -205,9 +234,12 @@ def write_map_wrappers(ident, short_name, out_bin, width, first_bank):
                         "(next banks, same address)\n")
             elif k:
                 f.write(f"// Columns {k * MAP_BANK_COLS}.. of {ident} (read through {ident}_map's address)\n")
+            if guest:
+                f.write(f"// Rows 0..{MAP_HALF - 1} of each column are rows {MAP_HALF}..{MAP_ROWS - 1} of {guest['ident']}\n")
             f.write(f'INCBIN({sym}, "levels/level_data/{bin_name}")\n')
             f.write(f'INCBIN_EXTERN({sym})\n')
-    return chunks
+        files += [c_path.name, bin_name]
+    return files
 
 
 # Famidash puts a diamond decoration (deco 50 / 51) on some big saw centres; the saw art has its
@@ -258,8 +290,9 @@ def generate_assets_c(levels):
         f.write('// External map data definitions from level files\n')
         for lvl in levels:
             ident = lvl["ident"]
-            f.write(f'BANKREF_EXTERN({ident}_map)\n')
-            f.write(f'extern const uint8_t {ident}_map[];\n')
+            if lvl["map_in"] is lvl:
+                f.write(f'BANKREF_EXTERN({ident}_map)\n')
+                f.write(f'extern const uint8_t {ident}_map[];\n')
         f.write('\n')
 
         # External sprite declarations
@@ -279,9 +312,10 @@ def generate_assets_c(levels):
             f.write(f'  "{lvl["title"]}",\n')
             f.write('  chr_gb_tiles,\n')
             f.write('  chr_gb_tiles_rev,\n')
-            f.write(f'  {ident}_map,\n')
+            map_in = lvl["map_in"]["ident"]
+            f.write(f'  {map_in}_map' + (f' - {MAP_HALF}' if map_in != ident else '') + ',\n')
             f.write(f'  BG_BASE_TILE_COUNT, {lvl["width"]}, {lvl["height"]}, 0, 0,\n')
-            f.write(f'  BANK({ident}_map),\n')
+            f.write(f'  BANK({map_in}_map),\n')
             f.write(f'  {ident}_sp,\n')
             f.write(f'  BANK({ident}_sp),\n')
             f.write(f'  {ident}_sp_dmg,\n')
@@ -458,14 +492,6 @@ def build_all():
                         skip=saw_centre_deco(out_bin.read_bytes()))
         print(f"  - Sprites: {out_sprites_c.name} (Bank {sprite_bank})")
 
-        chunks = (width + MAP_BANK_COLS - 1) // MAP_BANK_COLS
-        map_bank = allocate_banks(chunks, next_map_bank, taken)
-        taken |= set(range(map_bank, map_bank + chunks))
-        next_map_bank = map_bank + chunks
-        write_map_wrappers(ident, short_name, out_bin, width, map_bank)
-        print(f"  - Level wrapper: level_{short_name}.c (Bank {map_bank}"
-              + (f"..{map_bank + chunks - 1}, {chunks} chunks of {MAP_BANK_COLS} columns)" if chunks > 1 else ")"))
-
         song = info["song"]
         song_key = norm_name(song) if song else None
         if song and song_key not in songs:
@@ -473,6 +499,8 @@ def build_all():
         print(f"  - Music: {song or 'silent'} (Furnace)")
 
         bg_color, g_color, max_fall_7 = level_settings(TMX_DIR / f"{stem}.tmx")
+        map_data = out_bin.read_bytes()
+        short_map = map_top_is_empty(map_data)
 
         levels_info.append({
             "stem": stem,
@@ -486,17 +514,31 @@ def build_all():
             "width": width,
             "height": MAP_ROWS,
             "map_top": max(0, MAP_ROWS - height),
-            "map_bank": map_bank,
+            "map_data": map_data,
+            "short_map": short_map,
             "sprite_bank": sprite_bank,
             "bg_color": bg_color,
             "g_color": g_color,
-            "max_fall_7": max_fall_7
+            "max_fall_7": max_fall_7 | (LEVEL_SHORT_MAP if short_map else 0)
         })
 
-    # src/levels/ only holds generated map wrappers: drop those of levels that are gone
-    wanted = {f"level_{l['short_name']}" for l in levels_info}
-    for p in LEVELS_DIR.glob("level_*.c"):
-        if re.sub(r"_\d+$", "", p.stem) not in wanted:
+    print("\nLevel maps:")
+    pair_maps(levels_info)
+    wanted = set()
+    for lvl in levels_info:
+        if lvl["map_in"] is not lvl:
+            continue
+        chunks = map_chunks(lvl["width"])
+        map_bank = allocate_banks(chunks, next_map_bank, taken)
+        taken |= set(range(map_bank, map_bank + chunks))
+        next_map_bank = map_bank + chunks
+        wanted.update(write_map_wrappers(lvl, map_bank))
+        print(f"  - level_{lvl['short_name']}.c: bank {map_bank}" + (f"..{map_bank + chunks - 1}" if chunks > 1 else "")
+              + (f", shared with {lvl['map_guest']['ident']}" if lvl["map_guest"] else ""))
+
+    # src/levels/ only holds generated map wrappers: drop those that are gone (and their chunks)
+    for p in list(LEVELS_DIR.glob("level_*.c")) + list(LEVEL_DATA_DIR.glob("*_[0-9]*.bin")):
+        if p.name not in wanted and re.search(r"_\d+$", p.stem if p.suffix == ".bin" else p.stem + "_0"):
             print(f"Removing stale {p.name}")
             p.unlink()
 

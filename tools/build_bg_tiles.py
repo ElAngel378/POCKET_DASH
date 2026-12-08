@@ -241,7 +241,7 @@ def main():
     # levels in game_levels order
     assets = (ROOT / "src" / "assets.c").read_text()
     order = re.findall(r'&(level_\w+)', assets.split("game_levels[] = {")[1].split("};")[0])
-    ident = dict(re.findall(r'const Level (level_\w+) = \{.*?\n\s*(\w+)_map,', assets, re.S))
+    ident = {lv: lv[len("level_"):] for lv in order}
     src = (ROOT / "include" / "famidash_metatiles_dmg.c").read_text()
     a = src.index("const uint8_t metatiles[FAMIDASH_NUM_METATILES][4]")
     sheet_mt = [list(map(int, m)) for m in re.findall(r'\{ (\d+), (\d+), (\d+), (\d+) \}', src[a:src.index("};", a)])]

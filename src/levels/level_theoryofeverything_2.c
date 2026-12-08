@@ -1,4 +1,4 @@
-#pragma bank 126
+#pragma bank 58
 #include <gbdk/incbin.h>
 
 // Columns 512.. of theoryofeverything (read through theoryofeverything_map's address)

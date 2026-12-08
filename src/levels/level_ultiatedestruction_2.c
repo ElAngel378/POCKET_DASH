@@ -1,4 +1,4 @@
-#pragma bank 149
+#pragma bank 96
 #include <gbdk/incbin.h>
 
 // Columns 512.. of ultiatedestruction (read through ultiatedestruction_map's address)
