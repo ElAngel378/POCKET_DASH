@@ -250,6 +250,15 @@ DRAWN["gda_ground_spikes"] = ("Ground spikes 1.0", (16, 16))
 DRAWN_KIND["gda_ground_spikes"] = "deadly"
 HIT_LIKE["gda_ground_spikes"] = ("gd9", 0)
 DMG_SWAP.add("gda_ground_spikes")
+# GDA's bush ground spikes (Theory of Everything), four kinds. Their ids sit before GDA_OTHER_BASE:
+# in many levels the sprites start at gid 6103, so no object id can be over 6101
+for _n in range(1, 5):
+    _k, _name = "gda_bush_spikes_%d" % _n, "Bush spikes %d" % _n
+    OBJECTS[_k] = (GDA_OTHER_BASE - 5 + _n, _name, (16, 16), None)
+    DRAWN[_k] = (_name, (16, 16))
+    DRAWN_KIND[_k] = "deadly"
+    HIT_LIKE[_k] = ("gd9", 0)
+    DMG_SWAP.add(_k)
 # Pocket Dash's own: the small four-point saw (1p6blocks.chr)
 OBJECTS["pd_saw_star_small"] = (GDA_OTHER_BASE + 1, "1.6 saw, small star", (16, 16), None)
 DRAWN["pd_saw_star_small"] = ("1.6 saw, small star", (16, 16))

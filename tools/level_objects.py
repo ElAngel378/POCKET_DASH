@@ -687,7 +687,7 @@ gd40 gda_slab_single gda_slab_block gda_slab_med gda_slab_side gda_slab_side_h g
 gda_slab_corner gda_slab_corner_big gda_slab_corner_h gda_slab_corner_v gda_slab_unaligned gda_slab_tiny gda_slab_tiny_side
 gda_ea_slab gda_ea_middle gda_ea_corner gda_ea_ins gda_ea_ins_alt gda_ea_aligner fd_top_slab_checkered
 fd_bottom_slab_checkered fd_bottom_slab_checkered_b gd76 gd77 gd78 gd81 gd82
-gd8 gd39 gd103 gd9 gd61 gd135 gda_ground_spikes gd144 gd145 gd177 gd178 gd179 gd191 gd198 gd199
+gd8 gd39 gd103 gd9 gd61 gd135 gda_ground_spikes gda_bush_spikes_1 gda_bush_spikes_2 gda_bush_spikes_3 gda_bush_spikes_4 gd144 gd145 gd177 gd178 gd179 gd191 gd198 gd199
 fd_spike_colshift_r fd_spike_colshift_l fd_diag_spikes
 fd_bg_spikes fd_bg_spikes_top fd_bg_spikes_b fd_bg_spikes_top_b
 fd_half_left_spike_bg fd_half_right_spike_bg fd_half_spike_bg fd_half_spike_bg_top fd_orb_ring fd_pad
