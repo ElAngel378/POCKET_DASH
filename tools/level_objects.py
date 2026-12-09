@@ -686,7 +686,7 @@ gd2 gd3 gd4 gd5 gd6 gd7 gd83
 gd116 gd117 gd118 gd119 gd120 gd121 gd122
 fd_x_full fd_x_line fd_x_corner fd_x_dot fd_x_opp fd_x_none fd_x_three
 fd_black_full fd_black_line fd_black_corner fd_black_dot fd_black_opp fd_black_none fd_black_three
-gd161 gd162 gd163 gd165 gd166 gd167 gd168 gd169 gd164 gd193 gda_side_inner gda_side_block gd1 gd143
+gd161 gd162 gd163 gd165 gd166 gd167 gd168 gd169 gd164 gd193 pd_dark_fill_air gda_side_inner gda_side_block gd1 gd143
 gd146 fd_fake_block fd_chipped_block fd_invis_block fd_small_block fd_invis_small_block fd_block_end_l
 fd_block_end_r fd_cb8_everyend fd_cb5_everyend fd_cb6_polargeist fd_xstep_special fd_xstep_special_b fd_xstep_diamond
 gd40 gda_slab_single gda_slab_block gda_slab_med gda_slab_side gda_slab_side_h gda_slab_side_h_alt

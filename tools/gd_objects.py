@@ -270,6 +270,12 @@ for _n, (_s, _name, _size) in enumerate((("big", "BG squares, big", (64, 24)), (
                                          ("small", "BG squares, small", (32, 16)))):
     OBJECTS["gda_squares_" + _s] = (GDA_OTHER_BASE - 7 + _n, _name, _size, None)
     DRAWN["gda_squares_" + _s] = (_name, _size)
+# The 1.6 dark fill without collision (as the dark pyramid fill and GDA's 1.6_FILLER: the inside
+# of a 1.6 structure is air); id before the flames
+OBJECTS["pd_dark_fill_air"] = (GDA_OTHER_BASE - 12, "1.6 dark fill (no collision)", (16, 16), None)
+DRAWN["pd_dark_fill_air"] = ("1.6 dark fill (no collision)", (16, 16))
+DMG_SWAP.add("pd_dark_fill_air")
+SHADES.add("pd_dark_fill_air")
 # GDA's deco triangles (1.6 flames), any level, turned in Tiled; ids before the 32 px cogwheel
 for _n, (_s, _name, _size) in enumerate((("small", "Flame, small", (16, 16)), ("med", "Flame, medium", (16, 16)),
                                          ("big", "Flame, big", (16, 32)))):
