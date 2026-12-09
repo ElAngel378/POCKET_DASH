@@ -317,15 +317,20 @@ class Composer:
         return v
 
     def outlined_deco(self, parts):
-        """Ground decoration showing behind a white outline (a small spike's): the cell takes palette 1,
-        the one with both colours"""
+        """Decoration in the player's colour (ground decoration, cogwheels) showing behind a white
+        outline (a spike's): the cell takes palette 1, the one with both colours. In palette 2 the
+        outline turned the player's colour and a spike vanished into a cogwheel behind it"""
         key = tuple(parts)
         if key not in self.deco1:
             pals = {self.opal.get(p[0], 0) for p in parts if p[0] not in GO.INVISIBLE}
-            ok = (pals <= {0, 1, 2} and any(p[0] in GO.GROUND_DECO for p in parts)
+            deco = lambda k: k in GO.GROUND_DECO or (self.kind[k] == "none" and self.opal.get(k) == GO.DRAWN_PAL)
+            ok = (pals <= {0, 1, 2} and any(deco(p[0]) for p in parts)
                   and not any(p[0] in GO.FADE for p in parts))
             roles = {v for q in self.shown(parts) for v in q} if ok else ()
-            self.deco1[key] = "white" in roles and "player" in roles
+            # (other decoration: not with a block, palette 1 has no dark shade and blocks' went black)
+            self.deco1[key] = ("white" in roles and "player" in roles
+                               and (any(p[0] in GO.GROUND_DECO for p in parts)
+                                    or not any(self.kind[p[0]] == "solid" for p in parts)))
         return self.deco1[key]
 
     def quarter_split(self, parts):
