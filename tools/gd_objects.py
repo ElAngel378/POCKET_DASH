@@ -259,6 +259,12 @@ for _n in range(1, 5):
     DRAWN_KIND[_k] = "deadly"
     HIT_LIKE[_k] = ("gd9", 0)
     DMG_SWAP.add(_k)
+# GDA's background squares (Electroman), blocks along the pillars' sides; turn them in Tiled. Ids
+# before the bush spikes (GDA_OTHER_BASE - 7 .. - 5)
+for _n, (_s, _name, _size) in enumerate((("big", "BG squares, big", (64, 24)), ("med", "BG squares, medium", (48, 24)),
+                                         ("small", "BG squares, small", (32, 16)))):
+    OBJECTS["gda_squares_" + _s] = (GDA_OTHER_BASE - 7 + _n, _name, _size, None)
+    DRAWN["gda_squares_" + _s] = (_name, _size)
 # Pocket Dash's own: the small four-point saw (1p6blocks.chr)
 OBJECTS["pd_saw_star_small"] = (GDA_OTHER_BASE + 1, "1.6 saw, small star", (16, 16), None)
 DRAWN["pd_saw_star_small"] = ("1.6 saw, small star", (16, 16))

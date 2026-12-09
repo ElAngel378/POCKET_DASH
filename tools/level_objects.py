@@ -699,7 +699,7 @@ gd48 gd49 gd129 gd130 gd131
 gd123 gd124 gd125 gd126 gd127 gd128
 gd98 pd_saw_star_small fd_big_saw_tl fd_big_saw_tm fd_big_saw_tr fd_big_saw_ml fd_big_saw_m fd_big_saw_mr
 fd_big_saw_bl fd_big_saw_bm fd_big_saw_br gd88 gd89 gd183 gd184 gd185 gd186 gd187 gd188
-gd97 gd139 gd180 gd182 gd85 gd86 gd87 gd137 gd138 gd154 gd155 gd181
+gd97 gd139 gd180 gd182 gd85 gd86 gd87 gd137 gd138 gd154 gd155 gd181 gda_squares_small gda_squares_med gda_squares_big
 gd106 gd107 gd110 gd190 gd151 gd152 gd153
 gd18 gd19 gd20 gd21 gd113 gd114 gd115
 """.split()
