@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<tileset version="1.10" tiledversion="1.11.2" name="gd_objects" tilewidth="80" tileheight="48" tilecount="203" columns="17" backgroundcolor="#084ac5">
+<tileset version="1.10" tiledversion="1.11.2" name="gd_objects" tilewidth="80" tileheight="48" tilecount="206" columns="17" backgroundcolor="#084ac5">
  <grid orientation="orthogonal" width="1" height="1"/>
  <tile id="2" type="gd2">
   <properties>
@@ -403,11 +403,11 @@
   </properties>
   <image width="24" height="24" source="tiles/gd154.png"/>
  </tile>
- <tile id="20" type="gd20">
+ <tile id="115" type="gd115">
   <properties>
-   <property name="name" value="Ground deco 1.0, small"/>
+   <property name="name" value="Stepped ground hill, small"/>
   </properties>
-  <image width="48" height="16" source="tiles/gd20.png"/>
+  <image width="40" height="16" source="tiles/gd115.png"/>
  </tile>
  <tile id="5027" type="fd_xstep_diamond">
   <properties>
@@ -505,11 +505,11 @@
   </properties>
   <image width="24" height="24" source="tiles/gd181.png"/>
  </tile>
- <tile id="114" type="gd114">
+ <tile id="6094" type="gda_squares_med">
   <properties>
-   <property name="name" value="Stepped ground hill, medium"/>
+   <property name="name" value="BG squares, medium"/>
   </properties>
-  <image width="48" height="16" source="tiles/gd114.png"/>
+  <image width="48" height="24" source="tiles/gda_squares_med.png"/>
  </tile>
  <tile id="6020" type="gda_slab_tiny_side">
   <properties>
@@ -607,11 +607,11 @@
   </properties>
   <image width="32" height="32" source="tiles/gd89.png"/>
  </tile>
- <tile id="115" type="gd115">
+ <tile id="6092" type="pd_cog_small_32">
   <properties>
-   <property name="name" value="Stepped ground hill, small"/>
+   <property name="name" value="Cogwheel, small (fits a medium ring)"/>
   </properties>
-  <image width="40" height="16" source="tiles/gd115.png"/>
+  <image width="32" height="32" source="tiles/pd_cog_small_32.png"/>
  </tile>
  <tile id="82" type="gd82">
   <properties>
@@ -709,11 +709,11 @@
   </properties>
   <image width="32" height="32" source="tiles/gd187.png"/>
  </tile>
- <tile id="6094" type="gda_squares_med">
+ <tile id="6085" type="gda_star_saw_small">
   <properties>
-   <property name="name" value="BG squares, medium"/>
+   <property name="name" value="Star saw, small"/>
   </properties>
-  <image width="48" height="24" source="tiles/gda_squares_med.png"/>
+  <image width="32" height="32" source="tiles/gda_star_saw_small.png"/>
  </tile>
  <tile id="177" type="gd177">
   <properties>
@@ -811,11 +811,11 @@
   </properties>
   <image width="32" height="32" source="tiles/gd188.png"/>
  </tile>
- <tile id="6092" type="pd_cog_small_32">
+ <tile id="6086" type="gda_star_saw_med">
   <properties>
-   <property name="name" value="Cogwheel, small (fits a medium ring)"/>
+   <property name="name" value="Star saw, medium"/>
   </properties>
-  <image width="32" height="32" source="tiles/pd_cog_small_32.png"/>
+  <image width="32" height="32" source="tiles/gda_star_saw_med.png"/>
  </tile>
  <tile id="5012" type="fd_half_right_spike_bg">
   <properties>
@@ -1188,6 +1188,24 @@
    <property name="name" value="Ground deco 1.0, tiny"/>
   </properties>
   <image width="16" height="16" source="tiles/gd21.png"/>
+ </tile>
+ <tile id="6087" type="gda_star_saw_big">
+  <properties>
+   <property name="name" value="Star saw, big"/>
+  </properties>
+  <image width="48" height="48" source="tiles/gda_star_saw_big.png"/>
+ </tile>
+ <tile id="20" type="gd20">
+  <properties>
+   <property name="name" value="Ground deco 1.0, small"/>
+  </properties>
+  <image width="48" height="16" source="tiles/gd20.png"/>
+ </tile>
+ <tile id="114" type="gd114">
+  <properties>
+   <property name="name" value="Stepped ground hill, medium"/>
+  </properties>
+  <image width="48" height="16" source="tiles/gd114.png"/>
  </tile>
  <tile id="129" type="gd129">
   <properties>

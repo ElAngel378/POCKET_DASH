@@ -270,6 +270,15 @@ for _n, (_s, _name, _size) in enumerate((("big", "BG squares, big", (64, 24)), (
                                          ("small", "BG squares, small", (32, 16)))):
     OBJECTS["gda_squares_" + _s] = (GDA_OTHER_BASE - 7 + _n, _name, _size, None)
     DRAWN["gda_squares_" + _s] = (_name, _size)
+# GDA's star saws (ALT_*_OUTLINE_SAW: big 4-point, medium 3-point, small), GDA's hit radii; ids before
+# the dark fill
+for _n, (_s, _name, _size, _r) in enumerate((("small", "Star saw, small", (32, 32), 2), ("med", "Star saw, medium", (32, 32), 10),
+                                             ("big", "Star saw, big", (48, 48), 8))):
+    OBJECTS["gda_star_saw_" + _s] = (GDA_OTHER_BASE - 15 + _n, _name, _size, None)
+    DRAWN["gda_star_saw_" + _s] = (_name, _size)
+    DRAWN_KIND["gda_star_saw_" + _s] = "deadly"
+    SPIN["gda_star_saw_" + _s] = 1
+    HIT_RADIUS["gda_star_saw_" + _s] = _r
 # The 1.6 dark fill without collision (as the dark pyramid fill and GDA's 1.6_FILLER: the inside
 # of a 1.6 structure is air); id before the flames
 OBJECTS["pd_dark_fill_air"] = (GDA_OTHER_BASE - 12, "1.6 dark fill (no collision)", (16, 16), None)

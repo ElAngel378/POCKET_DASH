@@ -78,10 +78,10 @@ extern const uint8_t bs_test2_dmg_recs[];
 #define BS_SPIN_BASE 28
 #define BS_SPIN_FRAMES 3
 // per level: its spinning tiles (CGB): first tile in the space, number
-static const uint16_t bs_spin_first[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10240, 12479, 0, 18959, 0, 0, 0, 0, 0, 0, 0, 25828, 0 };
-static const uint8_t bs_spin_count[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 25, 51, 0, 16, 0, 0, 0, 0, 0, 0, 0, 4, 0 };
+static const uint16_t bs_spin_first[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10240, 12479, 0, 0, 0, 0, 0, 0, 0, 0, 0, 25531, 0 };
+static const uint8_t bs_spin_count[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 25, 51, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0 };
 // per level: its STRIPES masks (CGB): first tile in the space (8 bytes a pool tile)
-static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { 150, 798, 1344, 2048, 2826, 3517, 4103, 5120, 6684, 8490, 10390, 12785, 16057, 19456, 21998, 22424, 23009, 23452, 23875, 24451, 25119, 25852, 26484 };
+static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { 150, 798, 1344, 2048, 2826, 3517, 4103, 5120, 6684, 8490, 10390, 12785, 16057, 19012, 21701, 22127, 22712, 23155, 23578, 24154, 24822, 25600, 26232 };
 // per level: the CGB data, then the DMG data (DMG: the tiles, then the same tiles mirrored)
 static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
     0, 225,
@@ -97,16 +97,16 @@ static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
     9753, 10560,
     11650, 13200,
     15434, 16369,
-    18127, 19872,
-    21940, 22027,
-    22259, 22507,
-    22951, 23038,
-    23404, 23476,
-    23714, 23956,
-    24370, 24492,
-    25056, 25151,
-    25585, 25974,
-    26462, 26495,
+    18127, 19455,
+    21643, 21730,
+    21962, 22210,
+    22654, 22741,
+    23107, 23179,
+    23417, 23659,
+    24073, 24195,
+    24759, 24854,
+    25288, 25722,
+    26210, 26243,
 };
 // per level: the CGB, then the DMG saved stream states (tools/bg_stream.py snapshot_bytes)
 typedef struct { uint16_t k, col; const uint8_t *rp, *sp; uint8_t rbank, sbank; } BsSkip;
