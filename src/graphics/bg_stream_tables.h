@@ -78,10 +78,10 @@ extern const uint8_t bs_test2_dmg_recs[];
 #define BS_SPIN_BASE 28
 #define BS_SPIN_FRAMES 3
 // per level: its spinning tiles (CGB): first tile in the space, number
-static const uint16_t bs_spin_first[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 11614, 0, 0, 0, 0, 0, 0, 0, 0, 0, 23734, 0 };
+static const uint16_t bs_spin_first[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 11614, 0, 0, 0, 0, 0, 0, 0, 0, 0, 23457, 0 };
 static const uint8_t bs_spin_count[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0 };
 // per level: its STRIPES masks (CGB): first tile in the space (8 bytes a pool tile)
-static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { 150, 798, 1344, 2048, 2826, 3517, 4103, 5120, 6684, 8490, 9910, 12288, 15497, 17868, 19904, 20330, 20915, 21358, 21781, 22357, 23025, 23758, 24384 };
+static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { 150, 798, 1344, 2048, 2826, 3517, 4103, 5120, 6684, 8490, 9910, 12288, 15497, 17830, 19593, 20019, 20604, 21047, 21504, 22080, 22748, 23552, 24178 };
 // per level: the CGB data, then the DMG data (DMG: the tiles, then the same tiles mirrored)
 static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
     0, 225,
@@ -97,16 +97,16 @@ static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
     9753, 9989,
     10797, 12697,
     14931, 15780,
-    17408, 18098,
-    19846, 19933,
-    20165, 20413,
-    20857, 20944,
-    21310, 21382,
-    21620, 21862,
-    22276, 22398,
-    22962, 23057,
-    23491, 23880,
-    24368, 24392,
+    17408, 18041,
+    19535, 19622,
+    19854, 20102,
+    20546, 20633,
+    20999, 21071,
+    21309, 21585,
+    21999, 22121,
+    22685, 22780,
+    23214, 23674,
+    24162, 24186,
 };
 // per level: the CGB, then the DMG saved stream states (tools/bg_stream.py snapshot_bytes)
 typedef struct { uint16_t k, col; const uint8_t *rp, *sp; uint8_t rbank, sbank; } BsSkip;
@@ -224,15 +224,15 @@ static const uint8_t bs_banks[BS_LEVEL_COUNT] = {
     184,   // theoryofeverything
     179,   // electromanadventures
     176,   // clubstep
-    172,   // bestautomaticlvl
-    172,   // leveleasy
-    172,   // subzero
-    172,   // ultiatedestruction
-    172,   // everymadness
-    171,   // demonpark
-    171,   // thelightningroad
-    171,   // test
-    171,   // test2
+    173,   // bestautomaticlvl
+    173,   // leveleasy
+    173,   // subzero
+    173,   // ultiatedestruction
+    173,   // everymadness
+    172,   // demonpark
+    172,   // thelightningroad
+    172,   // test
+    172,   // test2
 };
 
 #endif
