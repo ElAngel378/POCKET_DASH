@@ -469,8 +469,15 @@ void famidash_bg_fade_step(void) BANKED {
     famidash_bkg_palettes_dirty = 1;
 }
 
+static palette_color_t current_sky_color = RGB( 1,  9, 24);
+static palette_color_t current_g_color = RGB( 9, 25,  4);
+
 // Shows pal (20 colours) right away, no fade (practice checkpoint restore)
 void famidash_bg_set_now(const palette_color_t *pal) BANKED {
+    // the colours the triggers compare with: a practice respawn left them at the last trigger's
+    // (past the checkpoint), and that trigger, passed again, did nothing (it saw its colour shown)
+    current_sky_color = pal[0];
+    current_g_color = pal[17];
     memcpy(famidash_bg_target, pal, sizeof(famidash_bg_target));
     memcpy(famidash_bg_palettes, pal, sizeof(famidash_bg_target));
     memcpy(shadow_bkg_palettes, pal, 20 * sizeof(palette_color_t));
@@ -478,7 +485,6 @@ void famidash_bg_set_now(const palette_color_t *pal) BANKED {
     famidash_fade_left = 0;
     fade_restart = 0;
 }
-static palette_color_t current_sky_color = RGB( 1,  9, 24);
 // Colour 3 of palette 2 (the background decorations, BG spikes): the cube's colour 1, like
 // Famidash's player colour in its background palette
 static palette_color_t bg_accent = RGB(15, 31, 0);
@@ -494,8 +500,6 @@ void famidash_set_bg_accent(palette_color_t c, palette_color_t c2) BANKED {
     famidash_bg_palettes[5] = shadow_bkg_palettes[5] = a;
     famidash_bkg_palettes_dirty = 1;
 }
-static palette_color_t current_g_color = RGB( 9, 25,  4);
-
 uint8_t famidash_bkg_palettes_dirty = 0;
 
 #include "famidash_bg_tables.h"   // Famidash's NES colours: the block outline triggers
