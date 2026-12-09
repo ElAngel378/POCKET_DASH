@@ -78,10 +78,10 @@ extern const uint8_t bs_test2_dmg_recs[];
 #define BS_SPIN_BASE 28
 #define BS_SPIN_FRAMES 3
 // per level: its spinning tiles (CGB): first tile in the space, number
-static const uint16_t bs_spin_first[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10240, 12479, 0, 0, 0, 0, 0, 0, 0, 0, 0, 25531, 0 };
+static const uint16_t bs_spin_first[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10086, 12314, 0, 0, 0, 0, 0, 0, 0, 0, 0, 25366, 0 };
 static const uint8_t bs_spin_count[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 25, 51, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0 };
 // per level: its STRIPES masks (CGB): first tile in the space (8 bytes a pool tile)
-static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { 150, 798, 1344, 2048, 2826, 3517, 4103, 5120, 6684, 8490, 10390, 12785, 16057, 19012, 21701, 22127, 22712, 23155, 23578, 24154, 24822, 25600, 26232 };
+static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { 150, 798, 1344, 2048, 2826, 3517, 4103, 5120, 6684, 8490, 10240, 12620, 15892, 18847, 21536, 21962, 22547, 22990, 23413, 23989, 24657, 25390, 26022 };
 // per level: the CGB data, then the DMG data (DMG: the tiles, then the same tiles mirrored)
 static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
     0, 225,
@@ -94,19 +94,19 @@ static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
     4630, 5293,
     6197, 6928,
     8116, 8677,
-    9753, 10560,
-    11650, 13200,
-    15434, 16369,
-    18127, 19455,
-    21643, 21730,
-    21962, 22210,
-    22654, 22741,
-    23107, 23179,
-    23417, 23659,
-    24073, 24195,
-    24759, 24854,
-    25288, 25722,
-    26210, 26243,
+    9753, 10407,
+    11485, 13035,
+    15269, 16204,
+    17962, 19290,
+    21478, 21565,
+    21797, 22045,
+    22489, 22576,
+    22942, 23014,
+    23252, 23494,
+    23908, 24030,
+    24594, 24689,
+    25123, 25512,
+    26000, 26033,
 };
 // per level: the CGB, then the DMG saved stream states (tools/bg_stream.py snapshot_bytes)
 typedef struct { uint16_t k, col; const uint8_t *rp, *sp; uint8_t rbank, sbank; } BsSkip;
