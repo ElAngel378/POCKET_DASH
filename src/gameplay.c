@@ -1154,7 +1154,13 @@ static void mirror_switch(uint16_t px) {
 // portal (the camera where it was), not a checkpoint (the camera moved back: the stream restarts)
 static void mirror_reload(uint8_t idx, uint8_t enable_display, uint8_t portal) {
     stream_jobs_reset();
+    // Interrupts off while it waits: display_off() polls LY for line 145..153, and on DMG in a busy
+    // level (Clubstep) the VBlank handler plus the music timer ran past line 153 every frame, so it
+    // never saw it: the game hung on practice respawns with the screen on (reload_level_state does
+    // the same)
+    disable_interrupts();
     DISPLAY_OFF;
+    enable_interrupts();
     bg_map_reset();
     view_rev = player.reversed;
     PROF_MARK(14);   // mirror: tileset
