@@ -84,6 +84,9 @@ def get_map_dimensions(tmx_path):
     root = tree.getroot()
     width = int(root.attrib.get('width', 0))
     height = int(root.attrib.get('height', 0)) - ROWS_BELOW
+    import level_objects
+    if level_objects.is_object_tmx(root):
+        width += level_objects.GO.END_WALL_COLS   # the end wall the build adds
     return width, height
 
 def export_binary_map(tmx_path, out_bin_path):
@@ -99,6 +102,7 @@ def export_binary_map(tmx_path, out_bin_path):
         # a level made of objects (tools/level_objects.py): their Famidash metatiles, and metatiles
         # of its own for the cells Famidash has none for (tools/compose.py)
         grid = level_objects.compile_tmx(Path(tmx_path), novel)
+        width += level_objects.GO.END_WALL_COLS   # its end wall
     else:
         grid = old_format_grid(root, tmx_path, width, height)
     # the level's own metatiles, for tools/build_bg_tiles.py: id -> CGB quarters, DMG quarters,

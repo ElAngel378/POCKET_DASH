@@ -33,6 +33,11 @@ FD_BASE = 5000
 # Every TMX has this many empty rows under the level: an object can hang below the level's last row
 # without an offset layer. They are not part of the level: only what is drawn in the level's rows counts.
 ROWS_BELOW = 3
+# Every level ends with a wall the build adds after its last column (tools/level_objects.py
+# end_wall): the camera stops with its first column at the screen's edge and the level ends there
+# (src/gameplay.c). The two columns behind it are never on screen.
+END_WALL_COLS = 3
+END_WALL = (("gd2", TRANSFORMS["R270"]), ("gd5", 0), ("gd5", 0))
 
 TOP = {(0, 0), (1, 0)}
 BOTTOM = {(0, 1), (1, 1)}

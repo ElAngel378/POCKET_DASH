@@ -1014,7 +1014,8 @@ static void level_complete_record(uint8_t idx) {
     lc_pending = 1;
 }
 
-// The level end object was reached: start the pull-to-the-edge animation
+// The level end object was reached, or the camera stopped at the end wall: start the
+// pull-to-the-edge animation
 static void start_end_anim(void) {
     percent_hud_complete();
     end_anim_state = END_ANIM_PULL;
@@ -1657,6 +1658,8 @@ void play_level(uint8_t idx) BANKED {
         if (end_anim_state == END_ANIM_INACTIVE && cam_px < max_scroll_px) {
             scroll_acc += SCROLL_SPEED_FP;
             cam_px += scroll_acc >> 8;
+            // the camera stops with the end wall's first column at the screen's edge (no more)
+            if (cam_px > max_scroll_px) cam_px = max_scroll_px;
             // the parallax drifts against the scrolling: not while the camera is still (level
             // start: the player first runs to PLAYER_SCREEN_X)
             if (view_rev || cam_px > PLAYER_SCREEN_X) bg_drift_px++;
@@ -1698,6 +1701,11 @@ void play_level(uint8_t idx) BANKED {
         if (_cpu != CGB_TYPE && famidash_fade_left) famidash_dmg_band_step(&target_bg_idx);
         PROF_MARK(3);   // collision columns, player physics
 
+        // Where the camera stops, the level ends: every level, with a Level end object or not
+        if (cam_px >= max_scroll_px && end_anim_state == END_ANIM_INACTIVE && !player.dead && !end_trigger_requested) {
+            end_trigger_requested = 1;
+            end_trigger_obj_y = PLAYER_WORLD_Y();
+        }
         if (end_trigger_requested && end_anim_state == END_ANIM_INACTIVE) start_end_anim();
 
         uint8_t mj_switched = 0;

@@ -461,15 +461,21 @@ def sprite_rings(root):
     return None
 
 
+def end_wall(w, h):
+    """The end wall the build adds after a level's w columns (GO.END_WALL_COLS), all h rows: a grid
+    block wall, its edge facing the level"""
+    return [(key, (w + i) * 16, y * 16, fl) for i, (key, fl) in enumerate(GO.END_WALL) for y in range(h)]
+
+
 def compile_tmx(path, novel=None):
-    """The metatile rows of an object TMX (novel: see compile_objects)"""
+    """The metatile rows of an object TMX and its end wall (novel: see compile_objects)"""
     root = ET.parse(path).getroot()
     w, h = int(root.get("width")), int(root.get("height")) - GO.ROWS_BELOW
     deco = None
     if novel is not None:
         import dmg_deco
         deco = dmg_deco.pixels(root, path.stem.lower())
-    grid, errors = compile_objects(path.stem.lower(), tmx_objects(root), w, h, novel, deco,
+    grid, errors = compile_objects(path.stem.lower(), tmx_objects(root) + end_wall(w, h), w + GO.END_WALL_COLS, h, novel, deco,
                                    sprite_rings(root) or set())
     if errors:
         raise SystemExit("%s:\n  %s" % (path.name, "\n  ".join(errors[:20])))
