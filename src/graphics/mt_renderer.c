@@ -829,12 +829,35 @@ static void build_mt_rows(uint16_t map_col, const uint8_t *ids, uint8_t *out, ui
 
 uint8_t rt_ids[16];
 
+// fade_hide for column map_col, read into col_buf: a banked call only when the column has a
+// fading cell or there are broken bricks (most columns: its ring slot's bits cleared here)
+static void col_fade_hide(uint16_t map_col) {
+    if (broken_n) {
+        fade_hide(map_col, col_buf, BKG_MT_H);
+        return;
+    }
+    uint8_t fn = fade_n;
+    if (!fn) return;
+    uint8_t ff = fade_first, n = BKG_MT_H;
+    const uint8_t *p = col_buf;
+    do {
+        if ((uint8_t)(*p++ - ff) < fn) {
+            fade_hide(map_col, col_buf, BKG_MT_H);
+            return;
+        }
+    } while (--n);
+    uint16_t bit = (uint16_t)1 << ((uint8_t)map_col & 15u);
+    fade_on &= ~bit;
+    fade_unknown &= ~bit;
+    fade_any &= ~bit;
+}
+
 void prepare_mt_column(uint16_t map_col, const uint8_t* map, uint8_t map_bank, uint8_t reversed) BANKED {
     if (_cpu == CGB_TYPE) bm_info_update();
     BG_STREAM_TO(map_col);
     cur_map_col = map_col;
     get_map_column(map_col, map, map_bank, col_buf, mt_band);
-    if (fade_n | broken_n) fade_hide(map_col, col_buf, BKG_MT_H);
+    col_fade_hide(map_col);
     build_mt_rows(map_col, col_buf, metatile_column_buf, reversed, 0, BKG_MT_H);
 }
 
@@ -853,7 +876,7 @@ void prepare_mt_column_slice(uint16_t map_col, const uint8_t* map, uint8_t map_b
         BG_STREAM_TO(map_col);
         cur_map_col = map_col;
         get_map_column(map_col, map, map_bank, col_buf, mt_band);
-        if (fade_n | broken_n) fade_hide(map_col, col_buf, BKG_MT_H);
+        col_fade_hide(map_col);
     }
     PROF_MARK(12);
 #ifdef DEBUG_PROFILE_NOINT
@@ -872,7 +895,7 @@ void prepare_mt_column_slice(uint16_t map_col, const uint8_t* map, uint8_t map_b
 // column is rebuilt).
 void refetch_mt_column(const uint8_t* map, uint8_t map_bank) BANKED {
     get_map_column(cur_map_col, map, map_bank, col_buf, mt_band);
-    if (fade_n | broken_n) fade_hide(cur_map_col, col_buf, BKG_MT_H);
+    col_fade_hide(cur_map_col);
 }
 
 // Display off: the 2 x 32 bytes at fc_src to the 2 map columns at fc_dst (32 rows, 32 bytes apart)
@@ -1176,12 +1199,25 @@ static void row_tiles_cgb(void) __naked {
 static const uint8_t rq_off[4] = { 0, 1, 16, 17 };
 static const uint8_t rq_px[4] = { 0, 1, 8, 9 };
 
+// Any fading cell in rt_ids[0..n-1]? Most rows have none: fade_row (a banked call, two loops)
+// on every row job cost DMG frames in a whole level with a few fading cells
+static uint8_t row_has_fade(uint8_t n) {
+    uint8_t fn = fade_n;
+    if (!fn) return 0;
+    uint8_t ff = fade_first;
+    const uint8_t *p = rt_ids;
+    do {
+        if ((uint8_t)(*p++ - ff) < fn) return 1;
+    } while (--n);
+    return 0;
+}
+
 static void build_row_slots(uint8_t first, uint8_t n, uint8_t row, uint16_t loaded_r, const uint8_t* map, uint16_t map_w, uint8_t map_bank, uint8_t reversed) {
     const uint8_t (*mt_table)[4] = reversed ? mt_tab_rev : mt_tab;
     if (_cpu != CGB_TYPE) {
         // DMG: tiles straight from the metatile table (no attributes, parallax or saw tiles)
         get_map_row_slots(first, n, row, loaded_r, reversed, map, map_w, map_bank, rt_ids);
-        if (fade_n | broken_n) fade_row(first, n, row, loaded_r, reversed, rt_ids);
+        if (broken_n || row_has_fade(n)) fade_row(first, n, row, loaded_r, reversed, rt_ids);
         rt_n = n;
         rt_mt = mt_table[0];
         row_tiles_dmg();
@@ -1201,7 +1237,7 @@ static void build_row_slots(uint8_t first, uint8_t n, uint8_t row, uint16_t load
         return;
     }
     get_map_row_slots(first, n, row, loaded_r, reversed, map, map_w, map_bank, rt_ids);
-    if (fade_n | broken_n) fade_row(first, n, row, loaded_r, reversed, rt_ids);
+    if (broken_n || row_has_fade(n)) fade_row(first, n, row, loaded_r, reversed, rt_ids);
     uint8_t r0 = row_ty0[row];
     rt_n = n;
     rt_mt = mt_table[0];

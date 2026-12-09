@@ -2126,7 +2126,8 @@ void play_level(uint8_t idx) BANKED {
             row0_job_issued = 1;
         }
         // fading objects whose look changed with the scroll
-        if ((fade_n | broken_n) && !mj_active && !mj_switched) {
+        // (fade_any: no fading cell in the ring, most of a level: nothing to do, a banked call less)
+        if ((broken_n || (fade_n && fade_any)) && !mj_active && !mj_switched) {
             fade_update((uint8_t)scroll_px);
         }
         if (bg_gdma_isr_on) {

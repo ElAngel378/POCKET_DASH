@@ -27,7 +27,8 @@ void broken_fix_ring(uint16_t col, uint8_t *ids) BANKED;
 void player_columns_load(uint16_t col) BANKED;
 
 // Fading objects (bg_stream.c)
-extern uint8_t fade_n;
+extern uint8_t fade_n, fade_first;
+extern uint16_t fade_on, fade_any, fade_unknown;
 void fade_hide(uint16_t col, uint8_t *ids, uint8_t n) BANKED;
 void fade_row(uint8_t first, uint8_t n, uint8_t row, uint16_t loaded_r, uint8_t reversed, uint8_t *ids) BANKED;
 uint8_t col_job_next(void) BANKED;

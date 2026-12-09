@@ -32,10 +32,10 @@ static uint16_t bs_spin_tile;
 static uint8_t bs_spin_frame, bs_spin_pos, bs_spin_timer, bs_spin_issued;
 
 uint8_t fade_n;                     // 0: a level without them, nothing here runs
-static uint8_t fade_first;
-static uint16_t fade_on;            // ring slots (map column & 15) drawn faded, a bit each
-static uint16_t fade_any;           // ring slots that may hold a fading cell
-static uint16_t fade_unknown;       // ring slots whose fading cells may be at either look
+uint8_t fade_first;               // bg_stream.h
+uint16_t fade_on;                   // (bg_stream.h) ring slots (map column & 15) drawn faded, a bit each
+uint16_t fade_any;                  // (bg_stream.h) ring slots that may hold a fading cell
+uint16_t fade_unknown;              // (bg_stream.h) ring slots whose fading cells may be at either look
 volatile uint8_t bg_fj_n;           // the cell job (fade_cells_copy): cells left
 uint8_t bg_fj_x, bg_fj_start;       // its map column; its first entry in mj_out
 
@@ -446,7 +446,7 @@ static uint8_t brick_cell(void) {
 void fade_update(uint8_t scx) BANKED {
     if (bg_fj_n) return;
     if (broken_todo && !bg_rj_pending && brick_cell()) return;
-    if (!fade_n) return;
+    if (!fade_n || !fade_any) return;   // (gameplay.c tests fade_any too)
     uint8_t reversed = view_rev;
     // the ring slots s whose screen x ((s or -s) * 16 - scx) is in FADE_FROM .. FADE_TO - 1: in
     // 8 bits (16-bit shifts made this a few % of every DMG frame)
