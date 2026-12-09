@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<tileset version="1.10" tiledversion="1.11.2" name="gd_objects" tilewidth="80" tileheight="48" tilecount="198" columns="17" backgroundcolor="#084ac5">
+<tileset version="1.10" tiledversion="1.11.2" name="gd_objects" tilewidth="80" tileheight="48" tilecount="202" columns="17" backgroundcolor="#084ac5">
  <grid orientation="orthogonal" width="1" height="1"/>
  <tile id="2" type="gd2">
   <properties>
@@ -295,11 +295,11 @@
   </properties>
   <image width="24" height="24" source="tiles/gd185.png"/>
  </tile>
- <tile id="154" type="gd154">
+ <tile id="87" type="gd87">
   <properties>
-   <property name="name" value="Spiked wheel (a quarter)"/>
+   <property name="name" value="Cogwheel, small"/>
   </properties>
-  <image width="24" height="24" source="tiles/gd154.png"/>
+  <image width="24" height="24" source="tiles/gd87.png"/>
  </tile>
  <tile id="130" type="gd130">
   <properties>
@@ -397,11 +397,11 @@
   </properties>
   <image width="24" height="24" source="tiles/gd186.png"/>
  </tile>
- <tile id="181" type="gd181">
+ <tile id="154" type="gd154">
   <properties>
-   <property name="name" value="Cart wheel, medium"/>
+   <property name="name" value="Spiked wheel (a quarter)"/>
   </properties>
-  <image width="24" height="24" source="tiles/gd181.png"/>
+  <image width="24" height="24" source="tiles/gd154.png"/>
  </tile>
  <tile id="20" type="gd20">
   <properties>
@@ -499,11 +499,11 @@
   </properties>
   <image width="24" height="24" source="tiles/gd85.png"/>
  </tile>
- <tile id="89" type="gd89">
+ <tile id="181" type="gd181">
   <properties>
-   <property name="name" value="Saw, medium"/>
+   <property name="name" value="Cart wheel, medium"/>
   </properties>
-  <image width="32" height="32" source="tiles/gd89.png"/>
+  <image width="24" height="24" source="tiles/gd181.png"/>
  </tile>
  <tile id="114" type="gd114">
   <properties>
@@ -595,17 +595,17 @@
   </properties>
   <image width="16" height="16" source="tiles/gd82.png"/>
  </tile>
- <tile id="87" type="gd87">
+ <tile id="107" type="gd107">
   <properties>
-   <property name="name" value="Cogwheel, small"/>
+   <property name="name" value="Chain, short"/>
   </properties>
-  <image width="24" height="24" source="tiles/gd87.png"/>
+  <image width="16" height="24" source="tiles/gd107.png"/>
  </tile>
- <tile id="187" type="gd187">
+ <tile id="89" type="gd89">
   <properties>
-   <property name="name" value="1.6 saw, medium"/>
+   <property name="name" value="Saw, medium"/>
   </properties>
-  <image width="32" height="32" source="tiles/gd187.png"/>
+  <image width="32" height="32" source="tiles/gd89.png"/>
  </tile>
  <tile id="115" type="gd115">
   <properties>
@@ -697,17 +697,17 @@
   </properties>
   <image width="16" height="16" source="tiles/gd177.png"/>
  </tile>
- <tile id="107" type="gd107">
+ <tile id="110" type="gd110">
   <properties>
-   <property name="name" value="Chain, short"/>
+   <property name="name" value="Chain, thin"/>
   </properties>
-  <image width="16" height="24" source="tiles/gd107.png"/>
+  <image width="16" height="24" source="tiles/gd110.png"/>
  </tile>
- <tile id="188" type="gd188">
+ <tile id="187" type="gd187">
   <properties>
-   <property name="name" value="1.6 saw, star"/>
+   <property name="name" value="1.6 saw, medium"/>
   </properties>
-  <image width="32" height="32" source="tiles/gd188.png"/>
+  <image width="32" height="32" source="tiles/gd187.png"/>
  </tile>
  <tile id="6094" type="gda_squares_med">
   <properties>
@@ -799,23 +799,23 @@
   </properties>
   <image width="16" height="16" source="tiles/fd_half_right_spike_bg.png"/>
  </tile>
- <tile id="110" type="gd110">
+ <tile id="151" type="gd151">
   <properties>
-   <property name="name" value="Chain, thin"/>
+   <property name="name" value="Spiky art, tall"/>
   </properties>
-  <image width="16" height="24" source="tiles/gd110.png"/>
+  <image width="8" height="24" source="tiles/gd151.png"/>
  </tile>
- <tile id="86" type="gd86">
+ <tile id="188" type="gd188">
   <properties>
-   <property name="name" value="Cogwheel, medium"/>
+   <property name="name" value="1.6 saw, star"/>
   </properties>
-  <image width="32" height="32" source="tiles/gd86.png"/>
+  <image width="32" height="32" source="tiles/gd188.png"/>
  </tile>
- <tile id="6093" type="gda_squares_big">
+ <tile id="6092" type="pd_cog_small_32">
   <properties>
-   <property name="name" value="BG squares, big"/>
+   <property name="name" value="Cogwheel, small (fits a medium ring)"/>
   </properties>
-  <image width="64" height="24" source="tiles/gda_squares_big.png"/>
+  <image width="32" height="32" source="tiles/pd_cog_small_32.png"/>
  </tile>
  <tile id="5013" type="fd_half_spike_bg">
   <properties>
@@ -901,23 +901,23 @@
   </properties>
   <image width="16" height="16" source="tiles/fd_wavy_top_s.png"/>
  </tile>
- <tile id="151" type="gd151">
+ <tile id="6091" type="gda_flame_big">
   <properties>
-   <property name="name" value="Spiky art, tall"/>
+   <property name="name" value="Flame, big"/>
   </properties>
-  <image width="8" height="24" source="tiles/gd151.png"/>
+  <image width="16" height="32" source="tiles/gda_flame_big.png"/>
  </tile>
- <tile id="138" type="gd138">
+ <tile id="86" type="gd86">
   <properties>
-   <property name="name" value="Gear ring, medium"/>
+   <property name="name" value="Cogwheel, medium"/>
   </properties>
-  <image width="32" height="32" source="tiles/gd138.png"/>
+  <image width="32" height="32" source="tiles/gd86.png"/>
  </tile>
- <tile id="129" type="gd129">
+ <tile id="184" type="gd184">
   <properties>
-   <property name="name" value="Cloud, big"/>
+   <property name="name" value="Black saw, medium"/>
   </properties>
-  <image width="64" height="32" source="tiles/gd129.png"/>
+  <image width="40" height="40" source="tiles/gd184.png"/>
  </tile>
  <tile id="5021" type="fd_wavy_bot_l">
   <properties>
@@ -1009,11 +1009,11 @@
   </properties>
   <image width="8" height="32" source="tiles/gd190.png"/>
  </tile>
- <tile id="184" type="gd184">
+ <tile id="138" type="gd138">
   <properties>
-   <property name="name" value="Black saw, medium"/>
+   <property name="name" value="Gear ring, medium"/>
   </properties>
-  <image width="40" height="40" source="tiles/gd184.png"/>
+  <image width="32" height="32" source="tiles/gd138.png"/>
  </tile>
  <tile id="155" type="gd155">
   <properties>
@@ -1153,6 +1153,18 @@
   </properties>
   <image width="16" height="16" source="tiles/gd182.png"/>
  </tile>
+ <tile id="6089" type="gda_flame_small">
+  <properties>
+   <property name="name" value="Flame, small"/>
+  </properties>
+  <image width="16" height="16" source="tiles/gda_flame_small.png"/>
+ </tile>
+ <tile id="6090" type="gda_flame_med">
+  <properties>
+   <property name="name" value="Flame, medium"/>
+  </properties>
+  <image width="16" height="16" source="tiles/gda_flame_med.png"/>
+ </tile>
  <tile id="152" type="gd152">
   <properties>
    <property name="name" value="Spiky art, medium"/>
@@ -1170,6 +1182,18 @@
    <property name="name" value="Ground deco 1.0, tiny"/>
   </properties>
   <image width="16" height="16" source="tiles/gd21.png"/>
+ </tile>
+ <tile id="129" type="gd129">
+  <properties>
+   <property name="name" value="Cloud, big"/>
+  </properties>
+  <image width="64" height="32" source="tiles/gd129.png"/>
+ </tile>
+ <tile id="6093" type="gda_squares_big">
+  <properties>
+   <property name="name" value="BG squares, big"/>
+  </properties>
+  <image width="64" height="24" source="tiles/gda_squares_big.png"/>
  </tile>
  <tile id="113" type="gd113">
   <properties>

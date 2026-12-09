@@ -74,14 +74,14 @@ extern const uint8_t bs_test_dmg_recs[];
 BANKREF_EXTERN(bs_test2)
 extern const uint8_t bs_test2_cgb_recs[];
 extern const uint8_t bs_test2_dmg_recs[];
-#define BS_TILE_BANK 230
+#define BS_TILE_BANK 229
 #define BS_SPIN_BASE 28
 #define BS_SPIN_FRAMES 3
 // per level: its spinning tiles (CGB): first tile in the space, number
-static const uint16_t bs_spin_first[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10240, 12482, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24158, 0 };
-static const uint8_t bs_spin_count[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 25, 50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0 };
+static const uint16_t bs_spin_first[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10240, 12479, 0, 18968, 0, 0, 0, 0, 0, 0, 0, 25833, 0 };
+static const uint8_t bs_spin_count[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 25, 51, 0, 16, 0, 0, 0, 0, 0, 0, 0, 4, 0 };
 // per level: its STRIPES masks (CGB): first tile in the space (8 bytes a pool tile)
-static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { 150, 798, 1344, 2048, 2826, 3517, 4103, 5120, 6684, 8490, 10390, 12782, 16067, 18563, 20328, 20754, 21339, 21782, 22205, 22781, 23449, 24182, 24814 };
+static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { 150, 798, 1344, 2048, 2826, 3517, 4103, 5120, 6684, 8490, 10390, 12785, 16057, 19456, 22003, 22429, 23014, 23457, 23880, 24456, 25124, 25857, 26489 };
 // per level: the CGB data, then the DMG data (DMG: the tiles, then the same tiles mirrored)
 static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
     0, 225,
@@ -95,18 +95,18 @@ static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
     6197, 6928,
     8116, 8677,
     9753, 10560,
-    11650, 13198,
-    15444, 16379,
-    18137, 18776,
-    20270, 20357,
-    20589, 20837,
-    21281, 21368,
-    21734, 21806,
-    22044, 22286,
-    22700, 22822,
-    23386, 23481,
-    23915, 24304,
-    24792, 24825,
+    11650, 13200,
+    15434, 16369,
+    18127, 19877,
+    21945, 22032,
+    22264, 22512,
+    22956, 23043,
+    23409, 23481,
+    23719, 23961,
+    24375, 24497,
+    25061, 25156,
+    25590, 25979,
+    26467, 26500,
 };
 // per level: the CGB, then the DMG saved stream states (tools/bg_stream.py snapshot_bytes)
 typedef struct { uint16_t k, col; const uint8_t *rp, *sp; uint8_t rbank, sbank; } BsSkip;
@@ -208,31 +208,31 @@ static const uint8_t * const bs_recs[BS_LEVEL_COUNT * 2] = {
     bs_test2_cgb_recs, bs_test2_dmg_recs,
 };
 // per level: its fading cells (tools/compose.py): first metatile, how many; each one's hidden look is that many further
-static const uint8_t bs_fade[BS_LEVEL_COUNT * 2] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 2, 94, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 3 };
+static const uint8_t bs_fade[BS_LEVEL_COUNT * 2] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 2, 138, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 3 };
 static const uint8_t bs_banks[BS_LEVEL_COUNT] = {
-    192,   // stereomadness
-    192,   // backontrack
-    192,   // polargeist
-    192,   // dryout
-    191,   // baseafterbase
-    191,   // cantletgo
-    191,   // jumper
-    190,   // timemachine
-    189,   // cycles
-    186,   // xstep
-    184,   // clutterfunk
-    182,   // theoryofeverything
-    177,   // electromanadventures
-    173,   // clubstep
-    170,   // bestautomaticlvl
-    170,   // leveleasy
-    170,   // subzero
-    170,   // ultiatedestruction
-    170,   // everymadness
-    169,   // demonpark
-    169,   // thelightningroad
-    169,   // test
-    169,   // test2
+    191,   // stereomadness
+    191,   // backontrack
+    191,   // polargeist
+    191,   // dryout
+    190,   // baseafterbase
+    190,   // cantletgo
+    190,   // jumper
+    189,   // timemachine
+    188,   // cycles
+    185,   // xstep
+    183,   // clutterfunk
+    181,   // theoryofeverything
+    176,   // electromanadventures
+    172,   // clubstep
+    167,   // bestautomaticlvl
+    167,   // leveleasy
+    167,   // subzero
+    167,   // ultiatedestruction
+    167,   // everymadness
+    166,   // demonpark
+    166,   // thelightningroad
+    166,   // test
+    166,   // test2
 };
 
 #endif

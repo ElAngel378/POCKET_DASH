@@ -270,6 +270,16 @@ for _n, (_s, _name, _size) in enumerate((("big", "BG squares, big", (64, 24)), (
                                          ("small", "BG squares, small", (32, 16)))):
     OBJECTS["gda_squares_" + _s] = (GDA_OTHER_BASE - 7 + _n, _name, _size, None)
     DRAWN["gda_squares_" + _s] = (_name, _size)
+# GDA's deco triangles (1.6 flames), any level, turned in Tiled; ids before the 32 px cogwheel
+for _n, (_s, _name, _size) in enumerate((("small", "Flame, small", (16, 16)), ("med", "Flame, medium", (16, 16)),
+                                         ("big", "Flame, big", (16, 32)))):
+    OBJECTS["gda_flame_" + _s] = (GDA_OTHER_BASE - 11 + _n, _name, _size, None)
+    DRAWN["gda_flame_" + _s] = (_name, _size)
+# Pocket Dash's own: the small cogwheel in a 32 px box, centred, to sit in a medium gear ring (gd138):
+# the 24 px one can only be 4 px off its centre
+OBJECTS["pd_cog_small_32"] = (GDA_OTHER_BASE - 8, "Cogwheel, small (fits a medium ring)", (32, 32), None)
+DRAWN["pd_cog_small_32"] = ("Cogwheel, small (fits a medium ring)", (32, 32))
+SPIN["pd_cog_small_32"] = 1
 # Pocket Dash's own: the small four-point saw (1p6blocks.chr)
 OBJECTS["pd_saw_star_small"] = (GDA_OTHER_BASE + 1, "1.6 saw, small star", (16, 16), None)
 DRAWN["pd_saw_star_small"] = ("1.6 saw, small star", (16, 16))
