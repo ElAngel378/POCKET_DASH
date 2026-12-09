@@ -92,6 +92,9 @@ static void stripe_tiles(uint8_t *p, uint8_t n, uint16_t t) {
 }
 
 static void run_flush(void) {
+    // nothing to copy: leave VRAM bank alone (run_tile is the last run's, maybe a bank 1 one; this
+    // runs every column, and gameplay's tile loads expect bank 0)
+    if (!run_n) return;
     uint8_t s = run_slot;
     uint16_t g = tile_of(run_tile);
     if (!bs_dmg) VBK_REG = (run_tile & 0x8000u) ? 1u : 0u;
@@ -105,6 +108,7 @@ static void run_flush(void) {
         g += k;
         run_n -= (uint8_t)k;
     }
+    if (!bs_dmg) VBK_REG = 0;
 }
 static void run_add(uint8_t s, uint16_t t) {
     // (slots 127 and 128 are not next to each other in VRAM: 0x97F0, 0x8800)
