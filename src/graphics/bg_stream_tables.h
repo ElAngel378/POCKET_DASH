@@ -81,7 +81,7 @@ extern const uint8_t bs_test2_dmg_recs[];
 static const uint16_t bs_spin_first[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 11614, 0, 0, 0, 0, 0, 0, 0, 0, 0, 23457, 0 };
 static const uint8_t bs_spin_count[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0 };
 // per level: its STRIPES masks (CGB): first tile in the space (8 bytes a pool tile)
-static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { 150, 798, 1344, 2048, 2826, 3517, 4103, 5120, 6684, 8490, 9910, 12288, 15497, 17830, 19593, 20019, 20604, 21047, 21504, 22080, 22748, 23552, 24178 };
+static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { 150, 798, 1344, 2048, 2826, 3517, 4103, 5120, 6684, 8490, 9910, 12288, 15497, 17824, 19572, 19998, 20583, 21026, 21504, 22080, 22748, 23552, 24178 };
 // per level: the CGB data, then the DMG data (DMG: the tiles, then the same tiles mirrored)
 static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
     0, 225,
@@ -97,12 +97,12 @@ static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
     9753, 9989,
     10797, 12697,
     14931, 15780,
-    17408, 18041,
-    19535, 19622,
-    19854, 20102,
-    20546, 20633,
-    20999, 21071,
-    21309, 21585,
+    17408, 18032,
+    19514, 19601,
+    19833, 20081,
+    20525, 20612,
+    20978, 21050,
+    21288, 21585,
     21999, 22121,
     22685, 22780,
     23214, 23674,
