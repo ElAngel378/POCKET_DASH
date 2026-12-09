@@ -101,9 +101,9 @@ extern const uint8_t bs_snap_demonpark_cgb_640[];
 extern const uint8_t bs_snap_demonpark_cgb_768[];
 extern const uint8_t bs_snap_demonpark_cgb_896[];
 const BsSkip bs_demonpark_cgb_skips[] = {
-    { 128, 0xFFFF, bs_demonpark_cgb_recs, bs_snap_demonpark_cgb_128, 169, 195 },
-    { 256, 0xFFFF, bs_demonpark_cgb_recs, bs_snap_demonpark_cgb_256, 169, 195 },
-    { 384, 0xFFFF, bs_demonpark_cgb_recs, bs_snap_demonpark_cgb_384, 169, 195 },
+    { 128, 0xFFFF, bs_demonpark_cgb_recs, bs_snap_demonpark_cgb_128, 169, 196 },
+    { 256, 0xFFFF, bs_demonpark_cgb_recs, bs_snap_demonpark_cgb_256, 169, 196 },
+    { 384, 0xFFFF, bs_demonpark_cgb_recs, bs_snap_demonpark_cgb_384, 169, 196 },
     { 512, 0xFFFF, bs_demonpark_cgb_recs, bs_snap_demonpark_cgb_512, 169, 195 },
     { 640, 0xFFFF, bs_demonpark_cgb_recs, bs_snap_demonpark_cgb_640, 169, 195 },
     { 768, 0xFFFF, bs_demonpark_cgb_recs, bs_snap_demonpark_cgb_768, 169, 195 },
@@ -263,9 +263,9 @@ extern const uint8_t bs_snap_demonpark_dmg_896[];
 const BsSkip bs_demonpark_dmg_skips[] = {
     { 128, 163, bs_demonpark_dmg_recs + 1961, bs_snap_demonpark_dmg_128, 169, 195 },
     { 256, 299, bs_demonpark_dmg_recs + 2057, bs_snap_demonpark_dmg_256, 169, 195 },
-    { 384, 0xFFFF, bs_demonpark_dmg_recs, bs_snap_demonpark_dmg_384, 169, 194 },
-    { 512, 0xFFFF, bs_demonpark_dmg_recs, bs_snap_demonpark_dmg_512, 169, 194 },
-    { 640, 0xFFFF, bs_demonpark_dmg_recs, bs_snap_demonpark_dmg_640, 169, 194 },
+    { 384, 0xFFFF, bs_demonpark_dmg_recs, bs_snap_demonpark_dmg_384, 169, 195 },
+    { 512, 0xFFFF, bs_demonpark_dmg_recs, bs_snap_demonpark_dmg_512, 169, 195 },
+    { 640, 0xFFFF, bs_demonpark_dmg_recs, bs_snap_demonpark_dmg_640, 169, 195 },
     { 768, 0xFFFF, bs_demonpark_dmg_recs, bs_snap_demonpark_dmg_768, 169, 194 },
     { 896, 0xFFFF, bs_demonpark_dmg_recs, bs_snap_demonpark_dmg_896, 169, 194 },
 };

@@ -198,9 +198,9 @@ extern const uint8_t bs_snap_thelightningroad_dmg_512[];
 extern const uint8_t bs_snap_thelightningroad_dmg_640[];
 extern const uint8_t bs_snap_thelightningroad_dmg_768[];
 const BsSkip bs_thelightningroad_dmg_skips[] = {
-    { 128, 0xFFFF, bs_thelightningroad_dmg_recs, bs_snap_thelightningroad_dmg_128, 169, 193 },
-    { 256, 0xFFFF, bs_thelightningroad_dmg_recs, bs_snap_thelightningroad_dmg_256, 169, 193 },
-    { 384, 0xFFFF, bs_thelightningroad_dmg_recs, bs_snap_thelightningroad_dmg_384, 169, 193 },
+    { 128, 0xFFFF, bs_thelightningroad_dmg_recs, bs_snap_thelightningroad_dmg_128, 169, 194 },
+    { 256, 0xFFFF, bs_thelightningroad_dmg_recs, bs_snap_thelightningroad_dmg_256, 169, 194 },
+    { 384, 0xFFFF, bs_thelightningroad_dmg_recs, bs_snap_thelightningroad_dmg_384, 169, 194 },
     { 512, 0xFFFF, bs_thelightningroad_dmg_recs, bs_snap_thelightningroad_dmg_512, 169, 193 },
     { 640, 0xFFFF, bs_thelightningroad_dmg_recs, bs_snap_thelightningroad_dmg_640, 169, 193 },
     { 768, 0xFFFF, bs_thelightningroad_dmg_recs, bs_snap_thelightningroad_dmg_768, 169, 193 },

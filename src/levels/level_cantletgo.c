@@ -1,4 +1,4 @@
-#pragma bank 30
+#pragma bank 34
 #include <gbdk/incbin.h>
 
 // Columns 0..255; the rest are in level_cantletgo_1.c.. (next banks, same address)

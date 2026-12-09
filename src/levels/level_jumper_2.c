@@ -1,4 +1,4 @@
-#pragma bank 36
+#pragma bank 50
 #include <gbdk/incbin.h>
 
 // Columns 512.. of jumper (read through jumper_map's address)

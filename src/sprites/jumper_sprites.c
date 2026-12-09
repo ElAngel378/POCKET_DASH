@@ -3,7 +3,7 @@
 
 BANKREF(jumper_sp)
 
-// Extracted 163 objects from SP layer
+// Extracted 161 objects from SP layer
 const SpDef jumper_sp[] = {
     {224, 1008, 44},
     {448, 960, 43},
@@ -166,12 +166,10 @@ const SpDef jumper_sp[] = {
     {14144, 960, 57},
     {14144, 976, 57},
     {14144, 992, 57},
-    {14320, 848, 15},
-    {14320, 960, 15},
     {0xFFFF, 0, 0}
 };
 
-// Extracted 57 gameplay-critical objects for DMG mode
+// Extracted 55 gameplay-critical objects for DMG mode
 const SpDef jumper_sp_dmg[] = {
     {784, 1008, 10},
     {928, 5, 130},
@@ -228,7 +226,5 @@ const SpDef jumper_sp_dmg[] = {
     {13408, 952, 8},
     {13504, 4, 160},
     {13872, 4, 161},
-    {14320, 848, 15},
-    {14320, 960, 15},
     {0xFFFF, 0, 0}
 };

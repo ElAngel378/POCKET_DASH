@@ -3,7 +3,7 @@
 
 BANKREF(thelightningroad_sp)
 
-// Extracted 345 objects from SP layer
+// Extracted 342 objects from SP layer
 const SpDef thelightningroad_sp[] = {
     {160, 0, 128},
     {160, 0, 192},
@@ -347,13 +347,10 @@ const SpDef thelightningroad_sp[] = {
     {13200, 656, 11},
     {13216, 640, 11},
     {13280, 656, 11},
-    {13456, 560, 15},
-    {13456, 720, 15},
-    {13456, 896, 15},
     {0xFFFF, 0, 0}
 };
 
-// Extracted 289 gameplay-critical objects for DMG mode
+// Extracted 286 gameplay-critical objects for DMG mode
 const SpDef thelightningroad_sp_dmg[] = {
     {160, 0, 128},
     {240, 992, 10},
@@ -641,8 +638,5 @@ const SpDef thelightningroad_sp_dmg[] = {
     {13200, 656, 11},
     {13216, 640, 11},
     {13280, 656, 11},
-    {13456, 560, 15},
-    {13456, 720, 15},
-    {13456, 896, 15},
     {0xFFFF, 0, 0}
 };

@@ -1,4 +1,4 @@
-#pragma bank 75
+#pragma bank 79
 #include <gbdk/incbin.h>
 
 // Columns 0..255; the rest are in level_electromanadventures_1.c.. (next banks, same address)

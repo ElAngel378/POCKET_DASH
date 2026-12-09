@@ -3,7 +3,7 @@
 
 BANKREF(cantletgo_sp)
 
-// Extracted 126 objects from SP layer
+// Extracted 124 objects from SP layer
 const SpDef cantletgo_sp[] = {
     {176, 976, 43},
     {336, 960, 42},
@@ -129,12 +129,10 @@ const SpDef cantletgo_sp[] = {
     {12784, 952, 11},
     {13136, 992, 43},
     {13168, 912, 45},
-    {13360, 832, 15},
-    {13360, 928, 15},
     {0xFFFF, 0, 0}
 };
 
-// Extracted 52 gameplay-critical objects for DMG mode
+// Extracted 50 gameplay-critical objects for DMG mode
 const SpDef cantletgo_sp_dmg[] = {
     {976, 944, 11},
     {1328, 1008, 10},
@@ -186,7 +184,5 @@ const SpDef cantletgo_sp_dmg[] = {
     {12400, 992, 11},
     {12464, 976, 11},
     {12784, 952, 11},
-    {13360, 832, 15},
-    {13360, 928, 15},
     {0xFFFF, 0, 0}
 };

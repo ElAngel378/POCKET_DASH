@@ -3,7 +3,7 @@
 
 BANKREF(clubstep_sp)
 
-// Extracted 528 objects from SP layer
+// Extracted 527 objects from SP layer
 const SpDef clubstep_sp[] = {
     {128, 928, 56},
     {144, 960, 61},
@@ -532,11 +532,10 @@ const SpDef clubstep_sp[] = {
     {14128, 4, 128},
     {14160, 896, 11},
     {14192, 896, 57},
-    {14464, 944, 15},
     {0xFFFF, 0, 0}
 };
 
-// Extracted 293 gameplay-critical objects for DMG mode
+// Extracted 292 gameplay-critical objects for DMG mode
 const SpDef clubstep_sp_dmg[] = {
     {160, 4, 129},
     {256, 1008, 10},
@@ -830,6 +829,5 @@ const SpDef clubstep_sp_dmg[] = {
     {14128, 896, 11},
     {14128, 4, 128},
     {14160, 896, 11},
-    {14464, 944, 15},
     {0xFFFF, 0, 0}
 };

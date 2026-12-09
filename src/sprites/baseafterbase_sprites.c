@@ -3,7 +3,7 @@
 
 BANKREF(baseafterbase_sp)
 
-// Extracted 151 objects from SP layer
+// Extracted 150 objects from SP layer
 const SpDef baseafterbase_sp[] = {
     {624, 992, 43},
     {672, 944, 45},
@@ -155,11 +155,10 @@ const SpDef baseafterbase_sp[] = {
     {13504, 928, 45},
     {13520, 928, 45},
     {13680, 928, 45},
-    {13872, 928, 15},
     {0xFFFF, 0, 0}
 };
 
-// Extracted 29 gameplay-critical objects for DMG mode
+// Extracted 28 gameplay-critical objects for DMG mode
 const SpDef baseafterbase_sp_dmg[] = {
     {1264, 2, 131},
     {1568, 952, 11},
@@ -189,6 +188,5 @@ const SpDef baseafterbase_sp_dmg[] = {
     {9848, 920, 9},
     {11808, 960, 8},
     {11968, 2, 139},
-    {13872, 928, 15},
     {0xFFFF, 0, 0}
 };

@@ -3,7 +3,7 @@
 
 BANKREF(cycles_sp)
 
-// Extracted 279 objects from SP layer
+// Extracted 277 objects from SP layer
 const SpDef cycles_sp[] = {
     {256, 1008, 43},
     {288, 912, 45},
@@ -282,12 +282,10 @@ const SpDef cycles_sp[] = {
     {12768, 944, 9},
     {12912, 976, 43},
     {12944, 976, 44},
-    {13136, 832, 15},
-    {13136, 928, 15},
     {0xFFFF, 0, 0}
 };
 
-// Extracted 95 gameplay-critical objects for DMG mode
+// Extracted 93 gameplay-critical objects for DMG mode
 const SpDef cycles_sp_dmg[] = {
     {448, 1008, 10},
     {528, 992, 11},
@@ -382,7 +380,5 @@ const SpDef cycles_sp_dmg[] = {
     {12624, 992, 10},
     {12688, 960, 11},
     {12768, 944, 9},
-    {13136, 832, 15},
-    {13136, 928, 15},
     {0xFFFF, 0, 0}
 };

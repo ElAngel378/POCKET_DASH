@@ -3,7 +3,7 @@
 
 BANKREF(leveleasy_sp)
 
-// Extracted 148 objects from SP layer
+// Extracted 146 objects from SP layer
 const SpDef leveleasy_sp[] = {
     {160, 0, 128},
     {160, 0, 210},
@@ -151,12 +151,10 @@ const SpDef leveleasy_sp[] = {
     {14000, 848, 63},
     {14000, 928, 63},
     {14000, 944, 63},
-    {14288, 832, 15},
-    {14288, 928, 15},
     {0xFFFF, 0, 0}
 };
 
-// Extracted 34 gameplay-critical objects for DMG mode
+// Extracted 32 gameplay-critical objects for DMG mode
 const SpDef leveleasy_sp_dmg[] = {
     {160, 0, 128},
     {2000, 4, 138},
@@ -190,7 +188,5 @@ const SpDef leveleasy_sp_dmg[] = {
     {12272, 864, 1},
     {12432, 2, 137},
     {13504, 864, 27},
-    {14288, 832, 15},
-    {14288, 928, 15},
     {0xFFFF, 0, 0}
 };

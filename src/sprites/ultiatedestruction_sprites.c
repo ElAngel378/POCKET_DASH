@@ -3,7 +3,7 @@
 
 BANKREF(ultiatedestruction_sp)
 
-// Extracted 100 objects from SP layer
+// Extracted 99 objects from SP layer
 const SpDef ultiatedestruction_sp[] = {
     {784, 1008, 42},
     {816, 992, 43},
@@ -104,11 +104,10 @@ const SpDef ultiatedestruction_sp[] = {
     {10400, 960, 56},
     {10496, 960, 9},
     {10592, 960, 60},
-    {10768, 944, 15},
     {0xFFFF, 0, 0}
 };
 
-// Extracted 25 gameplay-critical objects for DMG mode
+// Extracted 24 gameplay-critical objects for DMG mode
 const SpDef ultiatedestruction_sp_dmg[] = {
     {976, 0, 133},
     {1008, 0, 134},
@@ -134,6 +133,5 @@ const SpDef ultiatedestruction_sp_dmg[] = {
     {9952, 944, 9},
     {10192, 928, 8},
     {10496, 960, 9},
-    {10768, 944, 15},
     {0xFFFF, 0, 0}
 };

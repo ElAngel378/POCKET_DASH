@@ -3,7 +3,7 @@
 
 BANKREF(theoryofeverything_sp)
 
-// Extracted 480 objects from SP layer
+// Extracted 479 objects from SP layer
 const SpDef theoryofeverything_sp[] = {
     {160, 5, 130},
     {192, 992, 11},
@@ -484,11 +484,10 @@ const SpDef theoryofeverything_sp[] = {
     {13416, 544, 50},
     {13552, 624, 50},
     {13776, 5, 131},
-    {13840, 544, 15},
     {0xFFFF, 0, 0}
 };
 
-// Extracted 224 gameplay-critical objects for DMG mode
+// Extracted 223 gameplay-critical objects for DMG mode
 const SpDef theoryofeverything_sp_dmg[] = {
     {160, 5, 130},
     {192, 992, 11},
@@ -713,6 +712,5 @@ const SpDef theoryofeverything_sp_dmg[] = {
     {13216, 0, 170},
     {13360, 4, 171},
     {13776, 5, 131},
-    {13840, 544, 15},
     {0xFFFF, 0, 0}
 };

@@ -117,9 +117,9 @@ extern const uint8_t bs_snap_leveleasy_cgb_512[];
 extern const uint8_t bs_snap_leveleasy_cgb_640[];
 extern const uint8_t bs_snap_leveleasy_cgb_768[];
 const BsSkip bs_leveleasy_cgb_skips[] = {
-    { 128, 168, bs_leveleasy_cgb_recs + 1546, bs_snap_leveleasy_cgb_128, 170, 201 },
-    { 256, 0xFFFF, bs_leveleasy_cgb_recs, bs_snap_leveleasy_cgb_256, 170, 201 },
-    { 384, 0xFFFF, bs_leveleasy_cgb_recs, bs_snap_leveleasy_cgb_384, 170, 201 },
+    { 128, 168, bs_leveleasy_cgb_recs + 1546, bs_snap_leveleasy_cgb_128, 170, 202 },
+    { 256, 0xFFFF, bs_leveleasy_cgb_recs, bs_snap_leveleasy_cgb_256, 170, 202 },
+    { 384, 0xFFFF, bs_leveleasy_cgb_recs, bs_snap_leveleasy_cgb_384, 170, 202 },
     { 512, 0xFFFF, bs_leveleasy_cgb_recs, bs_snap_leveleasy_cgb_512, 170, 201 },
     { 640, 0xFFFF, bs_leveleasy_cgb_recs, bs_snap_leveleasy_cgb_640, 170, 201 },
     { 768, 0xFFFF, bs_leveleasy_cgb_recs, bs_snap_leveleasy_cgb_768, 170, 201 },
@@ -253,7 +253,7 @@ const BsSkip bs_leveleasy_dmg_skips[] = {
     { 128, 0xFFFF, bs_leveleasy_dmg_recs, bs_snap_leveleasy_dmg_128, 170, 201 },
     { 256, 0xFFFF, bs_leveleasy_dmg_recs, bs_snap_leveleasy_dmg_256, 170, 201 },
     { 384, 0xFFFF, bs_leveleasy_dmg_recs, bs_snap_leveleasy_dmg_384, 170, 201 },
-    { 512, 0xFFFF, bs_leveleasy_dmg_recs, bs_snap_leveleasy_dmg_512, 170, 200 },
-    { 640, 0xFFFF, bs_leveleasy_dmg_recs, bs_snap_leveleasy_dmg_640, 170, 200 },
-    { 768, 0xFFFF, bs_leveleasy_dmg_recs, bs_snap_leveleasy_dmg_768, 170, 200 },
+    { 512, 0xFFFF, bs_leveleasy_dmg_recs, bs_snap_leveleasy_dmg_512, 170, 201 },
+    { 640, 0xFFFF, bs_leveleasy_dmg_recs, bs_snap_leveleasy_dmg_640, 170, 201 },
+    { 768, 0xFFFF, bs_leveleasy_dmg_recs, bs_snap_leveleasy_dmg_768, 170, 201 },
 };

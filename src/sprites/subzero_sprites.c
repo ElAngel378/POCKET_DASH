@@ -3,7 +3,7 @@
 
 BANKREF(subzero_sp)
 
-// Extracted 299 objects from SP layer
+// Extracted 298 objects from SP layer
 const SpDef subzero_sp[] = {
     {112, 1008, 44},
     {240, 1008, 44},
@@ -303,11 +303,10 @@ const SpDef subzero_sp[] = {
     {12960, 1008, 44},
     {13104, 1008, 44},
     {13344, 968, 59},
-    {13568, 976, 15},
     {0xFFFF, 0, 0}
 };
 
-// Extracted 46 gameplay-critical objects for DMG mode
+// Extracted 45 gameplay-critical objects for DMG mode
 const SpDef subzero_sp_dmg[] = {
     {448, 960, 11},
     {640, 864, 7},
@@ -354,6 +353,5 @@ const SpDef subzero_sp_dmg[] = {
     {11312, 832, 16},
     {11936, 0, 129},
     {12656, 976, 11},
-    {13568, 976, 15},
     {0xFFFF, 0, 0}
 };

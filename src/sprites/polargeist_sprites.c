@@ -3,7 +3,7 @@
 
 BANKREF(polargeist_sp)
 
-// Extracted 175 objects from SP layer
+// Extracted 174 objects from SP layer
 const SpDef polargeist_sp[] = {
     {280, 992, 11},
     {520, 992, 11},
@@ -179,11 +179,10 @@ const SpDef polargeist_sp[] = {
     {14608, 976, 43},
     {14656, 896, 45},
     {14704, 976, 43},
-    {14928, 928, 15},
     {0xFFFF, 0, 0}
 };
 
-// Extracted 52 gameplay-critical objects for DMG mode
+// Extracted 51 gameplay-critical objects for DMG mode
 const SpDef polargeist_sp_dmg[] = {
     {280, 992, 11},
     {520, 992, 11},
@@ -236,6 +235,5 @@ const SpDef polargeist_sp_dmg[] = {
     {13824, 992, 10},
     {14144, 992, 11},
     {14208, 992, 11},
-    {14928, 928, 15},
     {0xFFFF, 0, 0}
 };

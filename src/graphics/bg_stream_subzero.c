@@ -174,6 +174,6 @@ const BsSkip bs_subzero_dmg_skips[] = {
     { 256, 0xFFFF, bs_subzero_dmg_recs, bs_snap_subzero_dmg_256, 170, 200 },
     { 384, 0xFFFF, bs_subzero_dmg_recs, bs_snap_subzero_dmg_384, 170, 200 },
     { 512, 0xFFFF, bs_subzero_dmg_recs, bs_snap_subzero_dmg_512, 170, 200 },
-    { 640, 0xFFFF, bs_subzero_dmg_recs, bs_snap_subzero_dmg_640, 170, 197 },
-    { 768, 0xFFFF, bs_subzero_dmg_recs, bs_snap_subzero_dmg_768, 170, 197 },
+    { 640, 0xFFFF, bs_subzero_dmg_recs, bs_snap_subzero_dmg_640, 170, 200 },
+    { 768, 0xFFFF, bs_subzero_dmg_recs, bs_snap_subzero_dmg_768, 170, 200 },
 };

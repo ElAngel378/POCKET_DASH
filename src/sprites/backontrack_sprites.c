@@ -3,7 +3,7 @@
 
 BANKREF(backontrack_sp)
 
-// Extracted 133 objects from SP layer
+// Extracted 132 objects from SP layer
 const SpDef backontrack_sp[] = {
     {208, 1008, 10},
     {560, 992, 43},
@@ -137,11 +137,10 @@ const SpDef backontrack_sp[] = {
     {13040, 944, 45},
     {13280, 992, 43},
     {13296, 992, 10},
-    {13520, 928, 15},
     {0xFFFF, 0, 0}
 };
 
-// Extracted 32 gameplay-critical objects for DMG mode
+// Extracted 31 gameplay-critical objects for DMG mode
 const SpDef backontrack_sp_dmg[] = {
     {208, 1008, 10},
     {768, 1008, 10},
@@ -174,6 +173,5 @@ const SpDef backontrack_sp_dmg[] = {
     {11376, 1008, 10},
     {11408, 0, 138},
     {13296, 992, 10},
-    {13520, 928, 15},
     {0xFFFF, 0, 0}
 };

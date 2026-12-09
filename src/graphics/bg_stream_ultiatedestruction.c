@@ -54,11 +54,11 @@ extern const uint8_t bs_snap_ultiatedestruction_cgb_384[];
 extern const uint8_t bs_snap_ultiatedestruction_cgb_512[];
 extern const uint8_t bs_snap_ultiatedestruction_cgb_640[];
 const BsSkip bs_ultiatedestruction_cgb_skips[] = {
-    { 128, 0xFFFF, bs_ultiatedestruction_cgb_recs, bs_snap_ultiatedestruction_cgb_128, 170, 197 },
-    { 256, 0xFFFF, bs_ultiatedestruction_cgb_recs, bs_snap_ultiatedestruction_cgb_256, 170, 197 },
-    { 384, 0xFFFF, bs_ultiatedestruction_cgb_recs, bs_snap_ultiatedestruction_cgb_384, 170, 197 },
-    { 512, 0xFFFF, bs_ultiatedestruction_cgb_recs, bs_snap_ultiatedestruction_cgb_512, 170, 197 },
-    { 640, 0xFFFF, bs_ultiatedestruction_cgb_recs, bs_snap_ultiatedestruction_cgb_640, 170, 197 },
+    { 128, 0xFFFF, bs_ultiatedestruction_cgb_recs, bs_snap_ultiatedestruction_cgb_128, 170, 200 },
+    { 256, 0xFFFF, bs_ultiatedestruction_cgb_recs, bs_snap_ultiatedestruction_cgb_256, 170, 200 },
+    { 384, 0xFFFF, bs_ultiatedestruction_cgb_recs, bs_snap_ultiatedestruction_cgb_384, 170, 200 },
+    { 512, 0xFFFF, bs_ultiatedestruction_cgb_recs, bs_snap_ultiatedestruction_cgb_512, 170, 200 },
+    { 640, 0xFFFF, bs_ultiatedestruction_cgb_recs, bs_snap_ultiatedestruction_cgb_640, 170, 200 },
 };
 const uint8_t bs_ultiatedestruction_dmg_recs[] = {
     119, 0, 1, 0, 0, 120, 12, 255, 255, 25, 3, 0, 4, 2, 7, 0,

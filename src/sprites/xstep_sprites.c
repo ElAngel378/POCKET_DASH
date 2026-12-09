@@ -3,7 +3,7 @@
 
 BANKREF(xstep_sp)
 
-// Extracted 528 objects from SP layer
+// Extracted 527 objects from SP layer
 const SpDef xstep_sp[] = {
     {304, 992, 42},
     {320, 5, 128},
@@ -532,11 +532,10 @@ const SpDef xstep_sp[] = {
     {13296, 912, 54},
     {13344, 1, 173},
     {13360, 4, 175},
-    {13472, 928, 15},
     {0xFFFF, 0, 0}
 };
 
-// Extracted 292 gameplay-critical objects for DMG mode
+// Extracted 291 gameplay-critical objects for DMG mode
 const SpDef xstep_sp_dmg[] = {
     {320, 5, 128},
     {336, 992, 10},
@@ -829,6 +828,5 @@ const SpDef xstep_sp_dmg[] = {
     {13208, 0, 174},
     {13344, 1, 173},
     {13360, 4, 175},
-    {13472, 928, 15},
     {0xFFFF, 0, 0}
 };

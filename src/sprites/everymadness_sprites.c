@@ -3,7 +3,7 @@
 
 BANKREF(everymadness_sp)
 
-// Extracted 196 objects from SP layer
+// Extracted 194 objects from SP layer
 const SpDef everymadness_sp[] = {
     {800, 864, 43},
     {864, 864, 42},
@@ -199,12 +199,10 @@ const SpDef everymadness_sp[] = {
     {14064, 896, 63},
     {14064, 976, 63},
     {14064, 992, 57},
-    {14288, 832, 15},
-    {14288, 928, 15},
     {0xFFFF, 0, 0}
 };
 
-// Extracted 19 gameplay-critical objects for DMG mode
+// Extracted 17 gameplay-critical objects for DMG mode
 const SpDef everymadness_sp_dmg[] = {
     {960, 0, 132},
     {1712, 0, 133},
@@ -223,7 +221,5 @@ const SpDef everymadness_sp_dmg[] = {
     {13088, 800, 7},
     {13456, 800, 26},
     {14032, 800, 27},
-    {14288, 832, 15},
-    {14288, 928, 15},
     {0xFFFF, 0, 0}
 };

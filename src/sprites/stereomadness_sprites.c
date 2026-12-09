@@ -3,7 +3,7 @@
 
 BANKREF(stereomadness_sp)
 
-// Extracted 152 objects from SP layer
+// Extracted 151 objects from SP layer
 const SpDef stereomadness_sp[] = {
     {224, 6, 130},
     {224, 6, 195},
@@ -156,11 +156,10 @@ const SpDef stereomadness_sp[] = {
     {14064, 896, 63},
     {14064, 976, 63},
     {14064, 992, 57},
-    {14288, 880, 15},
     {0xFFFF, 0, 0}
 };
 
-// Extracted 16 gameplay-critical objects for DMG mode
+// Extracted 15 gameplay-critical objects for DMG mode
 const SpDef stereomadness_sp_dmg[] = {
     {224, 6, 130},
     {4080, 4, 132},
@@ -177,6 +176,5 @@ const SpDef stereomadness_sp_dmg[] = {
     {13024, 2, 142},
     {13024, 2, 142},
     {14032, 816, 27},
-    {14288, 880, 15},
     {0xFFFF, 0, 0}
 };

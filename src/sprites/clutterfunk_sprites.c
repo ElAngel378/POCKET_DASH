@@ -3,7 +3,7 @@
 
 BANKREF(clutterfunk_sp)
 
-// Extracted 480 objects from SP layer
+// Extracted 479 objects from SP layer
 const SpDef clutterfunk_sp[] = {
     {352, 1008, 43},
     {352, 1008, 10},
@@ -484,11 +484,10 @@ const SpDef clutterfunk_sp[] = {
     {15616, 816, 45},
     {15648, 832, 45},
     {15680, 848, 45},
-    {16032, 928, 15},
     {0xFFFF, 0, 0}
 };
 
-// Extracted 228 gameplay-critical objects for DMG mode
+// Extracted 227 gameplay-critical objects for DMG mode
 const SpDef clutterfunk_sp_dmg[] = {
     {352, 1008, 10},
     {432, 992, 11},
@@ -717,6 +716,5 @@ const SpDef clutterfunk_sp_dmg[] = {
     {15192, 736, 11},
     {15224, 704, 10},
     {15488, 4, 132},
-    {16032, 928, 15},
     {0xFFFF, 0, 0}
 };

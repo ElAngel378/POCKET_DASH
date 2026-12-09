@@ -3,7 +3,7 @@
 
 BANKREF(timemachine_sp)
 
-// Extracted 326 objects from SP layer
+// Extracted 325 objects from SP layer
 const SpDef timemachine_sp[] = {
     {176, 3, 130},
     {176, 3, 195},
@@ -330,11 +330,10 @@ const SpDef timemachine_sp[] = {
     {15696, 960, 44},
     {15728, 912, 60},
     {15728, 960, 44},
-    {15920, 896, 15},
     {0xFFFF, 0, 0}
 };
 
-// Extracted 74 gameplay-critical objects for DMG mode
+// Extracted 73 gameplay-critical objects for DMG mode
 const SpDef timemachine_sp_dmg[] = {
     {176, 3, 130},
     {704, 960, 9},
@@ -409,6 +408,5 @@ const SpDef timemachine_sp_dmg[] = {
     {14688, 912, 8},
     {14864, 5, 148},
     {15216, 928, 9},
-    {15920, 896, 15},
     {0xFFFF, 0, 0}
 };

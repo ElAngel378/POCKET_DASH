@@ -3,7 +3,7 @@
 
 BANKREF(demonpark_sp)
 
-// Extracted 353 objects from SP layer
+// Extracted 351 objects from SP layer
 const SpDef demonpark_sp[] = {
     {160, 0, 128},
     {160, 0, 192},
@@ -356,12 +356,10 @@ const SpDef demonpark_sp[] = {
     {15472, 784, 45},
     {15472, 864, 45},
     {15776, 944, 10},
-    {15984, 864, 15},
-    {15984, 944, 15},
     {0xFFFF, 0, 0}
 };
 
-// Extracted 169 gameplay-critical objects for DMG mode
+// Extracted 167 gameplay-critical objects for DMG mode
 const SpDef demonpark_sp_dmg[] = {
     {160, 0, 128},
     {224, 0, 131},
@@ -530,7 +528,5 @@ const SpDef demonpark_sp_dmg[] = {
     {15296, 0, 131},
     {15344, 912, 2},
     {15776, 944, 10},
-    {15984, 864, 15},
-    {15984, 944, 15},
     {0xFFFF, 0, 0}
 };

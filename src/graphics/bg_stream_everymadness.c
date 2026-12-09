@@ -128,9 +128,9 @@ const BsSkip bs_everymadness_cgb_skips[] = {
     { 128, 0xFFFF, bs_everymadness_cgb_recs, bs_snap_everymadness_cgb_128, 170, 197 },
     { 256, 0xFFFF, bs_everymadness_cgb_recs, bs_snap_everymadness_cgb_256, 170, 197 },
     { 384, 0xFFFF, bs_everymadness_cgb_recs, bs_snap_everymadness_cgb_384, 170, 197 },
-    { 512, 0xFFFF, bs_everymadness_cgb_recs, bs_snap_everymadness_cgb_512, 170, 196 },
-    { 640, 0xFFFF, bs_everymadness_cgb_recs, bs_snap_everymadness_cgb_640, 170, 196 },
-    { 768, 0xFFFF, bs_everymadness_cgb_recs, bs_snap_everymadness_cgb_768, 170, 196 },
+    { 512, 0xFFFF, bs_everymadness_cgb_recs, bs_snap_everymadness_cgb_512, 170, 197 },
+    { 640, 0xFFFF, bs_everymadness_cgb_recs, bs_snap_everymadness_cgb_640, 170, 197 },
+    { 768, 0xFFFF, bs_everymadness_cgb_recs, bs_snap_everymadness_cgb_768, 170, 197 },
 };
 const uint8_t bs_everymadness_dmg_recs[] = {
     207, 0, 1, 0, 0, 208, 12, 255, 255, 70, 4, 0, 8, 1, 10, 0,
@@ -266,5 +266,5 @@ const BsSkip bs_everymadness_dmg_skips[] = {
     { 384, 0xFFFF, bs_everymadness_dmg_recs, bs_snap_everymadness_dmg_384, 170, 196 },
     { 512, 0xFFFF, bs_everymadness_dmg_recs, bs_snap_everymadness_dmg_512, 170, 196 },
     { 640, 0xFFFF, bs_everymadness_dmg_recs, bs_snap_everymadness_dmg_640, 170, 196 },
-    { 768, 0xFFFF, bs_everymadness_dmg_recs, bs_snap_everymadness_dmg_768, 170, 195 },
+    { 768, 0xFFFF, bs_everymadness_dmg_recs, bs_snap_everymadness_dmg_768, 170, 196 },
 };

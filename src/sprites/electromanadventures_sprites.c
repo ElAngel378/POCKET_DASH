@@ -3,7 +3,7 @@
 
 BANKREF(electromanadventures_sp)
 
-// Extracted 449 objects from SP layer
+// Extracted 448 objects from SP layer
 const SpDef electromanadventures_sp[] = {
     {160, 6, 164},
     {160, 6, 239},
@@ -453,11 +453,10 @@ const SpDef electromanadventures_sp[] = {
     {13768, 880, 45},
     {13816, 880, 45},
     {13856, 976, 10},
-    {14048, 944, 15},
     {0xFFFF, 0, 0}
 };
 
-// Extracted 164 gameplay-critical objects for DMG mode
+// Extracted 163 gameplay-critical objects for DMG mode
 const SpDef electromanadventures_sp_dmg[] = {
     {160, 6, 164},
     {720, 976, 10},
@@ -622,6 +621,5 @@ const SpDef electromanadventures_sp_dmg[] = {
     {13552, 3, 147},
     {13760, 5, 173},
     {13856, 976, 10},
-    {14048, 944, 15},
     {0xFFFF, 0, 0}
 };

@@ -1,4 +1,4 @@
-#pragma bank 32
+#pragma bank 36
 #include <gbdk/incbin.h>
 
 // Columns 512.. of cantletgo (read through cantletgo_map's address)

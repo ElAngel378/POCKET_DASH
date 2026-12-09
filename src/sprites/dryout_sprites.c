@@ -3,7 +3,7 @@
 
 BANKREF(dryout_sp)
 
-// Extracted 137 objects from SP layer
+// Extracted 136 objects from SP layer
 const SpDef dryout_sp[] = {
     {160, 6, 130},
     {576, 976, 43},
@@ -141,11 +141,10 @@ const SpDef dryout_sp[] = {
     {13040, 864, 45},
     {13120, 960, 43},
     {13200, 992, 10},
-    {13456, 928, 15},
     {0xFFFF, 0, 0}
 };
 
-// Extracted 38 gameplay-critical objects for DMG mode
+// Extracted 37 gameplay-critical objects for DMG mode
 const SpDef dryout_sp_dmg[] = {
     {160, 6, 130},
     {1648, 6, 131},
@@ -184,6 +183,5 @@ const SpDef dryout_sp_dmg[] = {
     {12368, 976, 10},
     {12880, 5, 164},
     {13200, 992, 10},
-    {13456, 928, 15},
     {0xFFFF, 0, 0}
 };

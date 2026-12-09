@@ -1,4 +1,4 @@
-#pragma bank 85
+#pragma bank 89
 #include <gbdk/incbin.h>
 
 // Columns 512.. of bestautomaticlvl (read through bestautomaticlvl_map's address)

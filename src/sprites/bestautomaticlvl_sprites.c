@@ -3,7 +3,7 @@
 
 BANKREF(bestautomaticlvl_sp)
 
-// Extracted 279 objects from SP layer
+// Extracted 278 objects from SP layer
 const SpDef bestautomaticlvl_sp[] = {
     {32, 1008, 10},
     {112, 1008, 10},
@@ -283,11 +283,10 @@ const SpDef bestautomaticlvl_sp[] = {
     {10848, 0, 131},
     {10864, 0, 130},
     {10880, 0, 132},
-    {10992, 992, 15},
     {0xFFFF, 0, 0}
 };
 
-// Extracted 233 gameplay-critical objects for DMG mode
+// Extracted 232 gameplay-critical objects for DMG mode
 const SpDef bestautomaticlvl_sp_dmg[] = {
     {32, 1008, 10},
     {112, 1008, 10},
@@ -521,6 +520,5 @@ const SpDef bestautomaticlvl_sp_dmg[] = {
     {10848, 0, 131},
     {10864, 0, 130},
     {10880, 0, 132},
-    {10992, 992, 15},
     {0xFFFF, 0, 0}
 };
