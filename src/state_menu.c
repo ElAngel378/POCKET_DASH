@@ -364,6 +364,21 @@ static void draw_sky(void) {
     }
 }
 
+// CGB: the sky's parallax GDMA (~3.4 lines) with the display on: only in a VBlank with time left
+// for it. A music tick running into VBlank can wake the main code as late as line 152: most of
+// the tiles were lost then (scrambled bricks through the fade-in).
+static void sky_upload(uint8_t phase) {
+    for (;;) {
+        wait_vbl_done();
+        disable_interrupts();   // no music tick between the check and the GDMA
+        uint8_t ly = LY_REG;
+        if (!(LCDC_REG & LCDCF_ON) || (ly >= 144u && ly <= 149u)) break;
+        enable_interrupts();
+    }
+    set_bg_parallax_phase(phase);
+    enable_interrupts();
+}
+
 static void menu_load_playbutton_gfx(void) __nonbanked {
     uint8_t prev_bank = _current_bank;
     SWITCH_ROM(BANK(playbutton));
@@ -1328,8 +1343,7 @@ GameState update_menu_state(void) BANKED {
     uint8_t sky_scx = setting_parallax_enabled ? (uint8_t)(frame_counter >> 1) : 0u;   // DMG SCX
     uint8_t sky_phase = (uint8_t)(-(int8_t)sky_scx) & 63u;                            // CGB
     if (_cpu == CGB_TYPE && setting_show_bg_enabled) {
-        wait_vbl_done();   // the display is on: the parallax GDMA has to run in VBlank
-        set_bg_parallax_phase(sky_phase);
+        sky_upload(sky_phase);
     }
 
     uint8_t dmg_sky_irq = (_cpu != CGB_TYPE && setting_show_bg_enabled);
@@ -1740,8 +1754,7 @@ GameState update_credits_state(GameState back) BANKED {
     uint8_t sky_scx = setting_parallax_enabled ? (uint8_t)(frame_counter >> 1) : 0u;   // DMG SCX
     uint8_t sky_phase = (uint8_t)(-(int8_t)sky_scx) & 63u;                            // CGB
     if (_cpu == CGB_TYPE && setting_show_bg_enabled) {
-        wait_vbl_done();   // the display is on: the parallax GDMA has to run in VBlank
-        set_bg_parallax_phase(sky_phase);
+        sky_upload(sky_phase);
     }
     uint8_t dmg_sky_irq = (_cpu != CGB_TYPE && setting_show_bg_enabled);
     if (dmg_sky_irq) {
@@ -2106,8 +2119,7 @@ static void help_screen(void) {
     SPRITES_8x16;
 
     if (_cpu == CGB_TYPE && setting_show_bg_enabled) {
-        wait_vbl_done();   // the display is on: the parallax GDMA has to run in VBlank
-        set_bg_parallax_phase(0);
+        sky_upload(0);
     }
 
     uint8_t page = 0;
