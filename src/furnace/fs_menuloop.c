@@ -6,19 +6,22 @@ BANKREF_EXTERN(fs_menuloop_chunk0)
 extern const uint8_t fs_menuloop_chunk0[];
 BANKREF_EXTERN(fs_menuloop_chunk1)
 extern const uint8_t fs_menuloop_chunk1[];
+BANKREF_EXTERN(fs_menuloop_chunk2)
+extern const uint8_t fs_menuloop_chunk2[];
 
-static const fur_chunk_t fs_menuloop_chunks[2] = {
+static const fur_chunk_t fs_menuloop_chunks[3] = {
     { BANK(fs_menuloop_chunk0), fs_menuloop_chunk0 },
     { BANK(fs_menuloop_chunk1), fs_menuloop_chunk1 },
+    { BANK(fs_menuloop_chunk2), fs_menuloop_chunk2 },
 };
 
 BANKREF(fs_menuloop)
 const fur_song_t fs_menuloop = {
-    2, /* chunks */
-    1, /* wave pool chunk */
-    0, /* anti-click */
-    0, /* anti-click step at 51.2 Hz */
+    3, /* chunks */
+    2, /* wave pool chunk */
+    1, /* anti-click */
+    40960, /* anti-click step at 51.2 Hz */
     1310720UL, /* tick period in 1/16 cycles */
-    { { 0, 0 }, { 0, 370 }, { 0, 859 }, { 0, 3663 }, { 0, 5733 } }, /* stream entry points */
+    { { 0, 0 }, { 0, 66 }, { 0, 2834 }, { 0, 6911 }, { 0, 14740 } }, /* stream entry points */
     fs_menuloop_chunks
 };

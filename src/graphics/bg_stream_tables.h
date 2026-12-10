@@ -78,10 +78,10 @@ extern const uint8_t bs_test2_dmg_recs[];
 #define BS_SPIN_BASE 28
 #define BS_SPIN_FRAMES 3
 // per level: its spinning tiles (CGB): first tile in the space, number
-static const uint16_t bs_spin_first[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10086, 12314, 0, 0, 0, 0, 0, 0, 0, 0, 0, 25366, 0 };
+static const uint16_t bs_spin_first[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10086, 12314, 0, 0, 0, 0, 0, 0, 0, 0, 0, 25363, 0 };
 static const uint8_t bs_spin_count[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 25, 51, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0 };
 // per level: its STRIPES masks (CGB): first tile in the space (8 bytes a pool tile)
-static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { 150, 798, 1344, 2048, 2826, 3517, 4103, 5120, 6684, 8490, 10240, 12620, 15892, 18847, 21536, 21962, 22547, 22990, 23413, 23989, 24657, 25390, 26022 };
+static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { 150, 798, 1344, 2048, 2826, 3517, 4103, 5120, 6684, 8490, 10240, 12620, 15892, 18852, 21533, 21959, 22544, 22987, 23410, 23986, 24654, 25387, 26019 };
 // per level: the CGB data, then the DMG data (DMG: the tiles, then the same tiles mirrored)
 static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
     0, 225,
@@ -97,16 +97,16 @@ static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
     9753, 10407,
     11485, 13035,
     15269, 16204,
-    17962, 19290,
-    21478, 21565,
-    21797, 22045,
-    22489, 22576,
-    22942, 23014,
-    23252, 23494,
-    23908, 24030,
-    24594, 24689,
-    25123, 25512,
-    26000, 26033,
+    17962, 19297,
+    21475, 21562,
+    21794, 22042,
+    22486, 22573,
+    22939, 23011,
+    23249, 23491,
+    23905, 24027,
+    24591, 24686,
+    25120, 25509,
+    25997, 26030,
 };
 // per level: the CGB, then the DMG saved stream states (tools/bg_stream.py snapshot_bytes)
 typedef struct { uint16_t k, col; const uint8_t *rp, *sp; uint8_t rbank, sbank; } BsSkip;
@@ -208,7 +208,7 @@ static const uint8_t * const bs_recs[BS_LEVEL_COUNT * 2] = {
     bs_test2_cgb_recs, bs_test2_dmg_recs,
 };
 // per level: its fading cells (tools/compose.py): first metatile, how many; each one's hidden look is that many further
-static const uint8_t bs_fade[BS_LEVEL_COUNT * 2] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 2, 138, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 3 };
+static const uint8_t bs_fade[BS_LEVEL_COUNT * 2] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 2, 138, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 3 };
 static const uint8_t bs_banks[BS_LEVEL_COUNT] = {
     191,   // stereomadness
     191,   // backontrack
