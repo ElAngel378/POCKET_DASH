@@ -1514,6 +1514,7 @@ GameState update_menu_state(void) BANKED {
     bg_parallax_isr_start();
     fade_from_black(2);
     uint8_t prev_joy = joypad();
+    uint8_t rainbow_due = 0;
 
     while (1) {
         if (_cpu == CGB_TYPE && setting_show_bg_enabled && setting_parallax_enabled) {
@@ -1552,7 +1553,10 @@ GameState update_menu_state(void) BANKED {
                 dmg_prep = n;
             }
         }
-        if (_cpu == CGB_TYPE && (frame_counter & 15) == 0) {
+        if ((frame_counter & 15) == 0) rainbow_due = 1;
+        // (~35 lines: in a frame already busy it made the loop miss VBlank, so then it waits for the next)
+        if (_cpu == CGB_TYPE && rainbow_due && (LY_REG < 80u || LY_REG >= 144u)) {
+            rainbow_due = 0;
             // with the box open: the rainbow into the shadow palettes only, the box's own 0 / 4 / 7
             // over it, then all written at once with the title above the box darker
             if (popup) fade_hold = 1;
