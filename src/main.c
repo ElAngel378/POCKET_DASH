@@ -73,7 +73,9 @@ void level_select_vbl_isr(void) {
 
 // not inline: it is called from four places and bank 0 is full
 static void step_music(void) {
-  if (bg_vbl_on && (LCDC_REG & LCDCF_ON)) {
+  uint8_t prev_ie = IE_REG;
+  uint8_t nest = prev_ie & LCD_IFLAG;   // a DMG menu, see below
+  if (!nest && bg_vbl_on && (LCDC_REG & LCDCF_ON)) {
     uint8_t ly = LY_REG;
     // also once line 144 is reached with the VBlank handler still to come (the timer interrupt's
     // entry takes ~3 lines)
@@ -82,14 +84,12 @@ static void step_music(void) {
       return;
     }
   }
-  uint8_t prev_ie = IE_REG;
-  // The scanline (STAT) handler, when it is on, may come in the middle of a tick: the DMG menus
-  // change SCX at a scanline, and a tick in the way makes that land up to 33 lines late (the sky's
-  // top rows, then the title's side buttons jumped). No level uses it: there a tick runs whole (see
-  // above). VBlank may nest too where its handler runs no music (bg_vbl_on: music_vbl_run).
-  uint8_t nest = prev_ie & LCD_IFLAG;
+  // The DMG menus change SCX at a scanline (STAT handler; no level uses it): a tick in the way makes
+  // that land up to 33 lines late and the sky jumps. So there the STAT and VBlank handlers may come
+  // in the middle of a tick, and no tick waits for VBlank (on the title that made them up to 5 ms
+  // late, an uneven beat). The VBlank handler then has no ticks put off to run in the middle of one.
   if (nest) {
-    if (!bg_vbl_on) nest |= VBL_IFLAG;
+    nest |= VBL_IFLAG;
     IE_REG = nest;
     enable_interrupts();
   }

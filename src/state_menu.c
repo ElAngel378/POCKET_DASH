@@ -315,13 +315,6 @@ static void menu_stat_isr(void) __nonbanked {
     }
 }
 
-// Start of every frame: logo at SCX 0, the STAT handler scrolls the sky from line 16. Done in
-// the VBlank interrupt: the main loop's ground update can run well into the next frame.
-static void menu_vbl_isr(void) __nonbanked {
-    SCX_REG = 0;
-    LYC_REG = MENU_LYC_TOP;
-}
-
 static void menu_load_dmg_sky_tiles(void) __nonbanked {
     uint8_t prev_bank = _current_bank;
     SWITCH_ROM(BANK(bg_parallax_data_0));
@@ -451,8 +444,9 @@ static uint8_t tb_dmg_bank[4];
 static uint8_t tb_dmg_left_ram[2], tb_dmg_row0_ram[2];
 static uint8_t dmg_buf;            // buffer shown
 static uint8_t dmg_scx;            // SCX the shown tiles are for
-static uint8_t dmg_prep;           // sides of scroll position dmg_scx + 1 copied into the other buffer
-static uint8_t dmg_wait;           // frames since the last scroll step
+static volatile uint8_t dmg_prep;  // quarter sides (TB_DMG_PARTS) of scroll position dmg_scx + 1 copied into the other buffer
+static uint8_t dmg_wait;           // VBlanks since the last scroll step
+#define TB_DMG_PARTS 8u
 static uint8_t dmg_c0[2];          // first map column shown per side (0xFF: none)
 
 static void tb_dmg_init(void) __nonbanked {
@@ -532,8 +526,10 @@ static void ground_rows_hblank(uint8_t phase) __nonbanked {
     SWITCH_ROM(prev_bank);
 }
 
-// The tiles of one side (0 icon, 1 wrench) for scroll position scx into buffer buf
-static void tb_dmg_copy(uint8_t side, uint8_t scx, uint8_t buf) __nonbanked {
+// A quarter of a side's tiles (part 0..3 icon, 4..7 wrench) for scroll position scx into buffer buf:
+// ~10 lines
+static void tb_dmg_copy(uint8_t part, uint8_t scx, uint8_t buf) __nonbanked {
+    uint8_t side = part >> 2;
     uint8_t prev_bank = _current_bank;
     const uint8_t *src;
     if (setting_show_bg_enabled) {
@@ -545,13 +541,16 @@ static void tb_dmg_copy(uint8_t side, uint8_t scx, uint8_t buf) __nonbanked {
         src = tb_dmg_plain + (uint16_t)side * (TB_DMG_TILES * 16);
     }
     uint8_t tile = (uint8_t)(TB_DMG_BUF_TILE + buf * (2 * TB_DMG_TILES) + side * TB_DMG_TILES);
+    part &= 3u;
+    tile += (uint8_t)(part * (TB_DMG_TILES / 4));
+    src += (uint16_t)part * (TB_DMG_TILES / 4 * 16);
     if (LCDC_REG & LCDCF_ON) {
         hb_src = src;
         hb_dst = (uint8_t *)(0x8800u + (uint16_t)(tile - 128u) * 16u);   // (buffer tiles are >= 128)
-        hb_bursts = TB_DMG_TILES * 2;
+        hb_bursts = TB_DMG_TILES / 4 * 2;
         tb_hblank_copy();
     } else {
-        set_bkg_data(tile, TB_DMG_TILES, src);   // display off: no waiting
+        set_bkg_data(tile, TB_DMG_TILES / 4, src);   // display off: no waiting
     }
     SWITCH_ROM(prev_bank);
 }
@@ -559,61 +558,178 @@ static void tb_dmg_copy(uint8_t side, uint8_t scx, uint8_t buf) __nonbanked {
 // Map cells of the sides. SCX runs 0..255 (the sky repeats every 64 px and the 32 column map is
 // 256 px wide), so a scroll step moves a side's cells by at most one column, wrapping around the
 // map (no jump back at the 64 px wrap, which made that frame rewrite 13 columns and miss a VBlank).
-// All the tile numbers are worked out once (tb_dmg_ids_init): a step writes the button's 5 x 4
-// cells and the column it left (its sky tiles back), 2 small writes per side; written late, they
-// would land after the LCD drew the button's first rows (line 48).
-static uint8_t dmg_ids[2][2][TB_DMG_TILES];               // [side][buffer]: row major, 5 x 4
-static uint8_t dmg_col_ids[2][2][TB_DMG_COLS][TB_DMG_ROWS]; // the same, a column at a time
+// A step (tb_dmg_step) writes the button's 5 x 4 cells and the column it left (its sky tiles back)
 static uint8_t dmg_sky_col[2][8][TB_DMG_ROWS];             // [side][map column & 7]: sky tiles
 
-static void tb_dmg_ids_init(void) {
+static void tb_dmg_sky_init(void) {
     for (uint8_t side = 0; side < 2; side++) {
         uint8_t row0 = tb_dmg_row0_ram[side];
-        for (uint8_t b = 0; b < 2; b++) {
-            uint8_t first = (uint8_t)(TB_DMG_BUF_TILE + b * (2 * TB_DMG_TILES) + side * TB_DMG_TILES);
-            for (uint8_t r = 0; r < TB_DMG_ROWS; r++)
-                for (uint8_t i = 0; i < TB_DMG_COLS; i++) {
-                    uint8_t t = (uint8_t)(first + r * TB_DMG_COLS + i);
-                    dmg_ids[side][b][r * TB_DMG_COLS + i] = t;
-                    dmg_col_ids[side][b][i][r] = t;
-                }
-        }
         for (uint8_t c = 0; c < 8; c++)
             for (uint8_t r = 0; r < TB_DMG_ROWS; r++)
                 dmg_sky_col[side][c][r] = setting_show_bg_enabled ? (uint8_t)(TB_DMG_SKY_TILE + sky_ty0(row0 + r) + c) : 0;
     }
 }
 
-// Map cells of both sides for scroll position scx from buffer buf
-static void tb_dmg_place(uint8_t scx, uint8_t buf) {
-    for (uint8_t side = 0; side < 2; side++) {
-        uint8_t row0 = tb_dmg_row0_ram[side];
-        uint8_t c0 = (uint8_t)((((uint16_t)tb_dmg_left_ram[side] + scx) >> 3) & 31);
-        if (c0 + TB_DMG_COLS <= 32) {
-            set_bkg_tiles(c0, row0, TB_DMG_COLS, TB_DMG_ROWS, dmg_ids[side][buf]);
-        } else {                                  // across the map's right edge
-            for (uint8_t i = 0; i < TB_DMG_COLS; i++)
-                set_bkg_tiles((uint8_t)((c0 + i) & 31), row0, 1, TB_DMG_ROWS, dmg_col_ids[side][buf][i]);
-        }
+// Start of every frame: logo at SCX 0, the STAT handler scrolls the sky from line 16. Done in
+// the VBlank interrupt: the main loop's ground update can run well into the next frame.
+// The sky moves a pixel every 2 frames, once the side buttons' tiles for the next position are
+// ready (the main loop: a step put off a frame is not seen). Here too: the buttons' map cells (from
+// line 48) have to move in the frame the STAT handler takes the new menu_sky_scx. In the main loop
+// they were late whenever a music tick came first, and the buttons jumped for a frame.
+#define MENU_BANK 29   // this file's
+
+// The map writes of the next scroll step, worked out by the main loop (tb_dmg_plan)
+typedef struct {            // (tb_dmg_step reads it in this order)
+    uint8_t *cells;         // first cell of the button
+    uint8_t tile;           // its first tile
+    uint8_t wrap;           // across the map's right edge
+    uint8_t *old;           // first cell of the column it leaves (0: none), its sky tiles
+    const uint8_t *sky;
+} tb_step_t;
+static tb_step_t tb_steps[2];
+
+static void tb_dmg_plan(uint8_t scx, uint8_t buf) {
+    uint8_t tile = (uint8_t)(TB_DMG_BUF_TILE + buf * (2u * TB_DMG_TILES));
+    tb_step_t *t = tb_steps;
+    for (uint8_t side = 0; side < 2u; side++, t++) {
+        uint8_t *map = (uint8_t *)(0x9800u + ((uint16_t)tb_dmg_row0_ram[side] << 5));
+        uint8_t c0 = (uint8_t)((((uint16_t)tb_dmg_left_ram[side] + scx) >> 3) & 31u);
         uint8_t old = dmg_c0[side];
-        if (old != 0xFF && old != c0) {           // the columns left: sky again (normally 1)
-            for (uint8_t i = 0; i < TB_DMG_COLS; i++) {
-                uint8_t c = (uint8_t)((old + i) & 31);
-                if ((uint8_t)((c - c0) & 31) >= TB_DMG_COLS)
-                    set_bkg_tiles(c, row0, 1, TB_DMG_ROWS, dmg_sky_col[side][c & 7]);
-            }
-        }
+        t->cells = map + c0;
+        t->tile = tile;
+        t->wrap = (c0 > 32u - TB_DMG_COLS);
+        t->old = (old != 0xFFu && old != c0) ? map + old : 0;
+        t->sky = dmg_sky_col[side][old & 7u];
         dmg_c0[side] = c0;
+        tile += TB_DMG_TILES;
     }
 }
 
-// Show both sides for scroll position scx now (through the other buffer)
+// In VBlank, ~3 lines, ~4 with a button across the map's right edge. In C it took up to 7, and the
+// last cells, written in line 0, were lost: wrong sky tiles stayed behind.
+static void tb_dmg_step(void) __naked {
+    __asm
+        ld      hl, #_tb_steps
+        ld      c, #2
+    1$:
+        push    bc
+        ld      a, (hl+)
+        ld      e, a
+        ld      a, (hl+)
+        ld      d, a                    ; first cell
+        ld      a, (hl+)
+        ld      b, a                    ; first tile
+        ld      a, (hl+)                ; across the edge
+        push    hl
+        ld      h, d
+        ld      l, e
+        or      a, a
+        ld      a, b
+        jr      NZ, 2$
+        ld      de, #28                 ; to the next row
+        .rept 3
+        .rept 4
+        ld      (hl+), a
+        inc     a
+        .endm
+        ld      (hl), a
+        inc     a
+        add     hl, de
+        .endm
+        .rept 4
+        ld      (hl+), a
+        inc     a
+        .endm
+        ld      (hl), a
+        jr      4$
+    2$:                                 ; a column at a time
+        ld      de, #32
+        ld      c, #5
+    3$:
+        ld      b, a
+        push    hl
+        .rept 3
+        ld      (hl), a
+        add     a, #5
+        add     hl, de
+        .endm
+        ld      (hl), a
+        pop     hl
+        ld      a, l                    ; the next column, & 31
+        inc     a
+        xor     a, l
+        and     a, #0x1f
+        xor     a, l
+        ld      l, a
+        ld      a, b
+        inc     a
+        dec     c
+        jr      NZ, 3$
+    4$:
+        pop     hl
+        ld      a, (hl+)
+        ld      e, a
+        ld      a, (hl+)
+        ld      d, a                    ; the column left
+        ld      a, (hl+)
+        ld      c, a
+        ld      a, (hl+)
+        ld      b, a                    ; its sky tiles
+        push    hl
+        ld      a, d
+        or      a, a
+        jr      Z, 5$
+        ld      h, d
+        ld      l, e
+        ld      de, #32
+        .rept 3
+        ld      a, (bc)
+        ld      (hl), a
+        inc     bc
+        add     hl, de
+        .endm
+        ld      a, (bc)
+        ld      (hl), a
+    5$:
+        pop     hl
+        pop     bc
+        dec     c
+        jp      NZ, 1$
+        ret
+    __endasm;
+}
+
+// Show both sides for scroll position scx now (while the title loads)
 static void tb_dmg_show(uint8_t scx) {
-    uint8_t nb = dmg_buf ^ 1;
-    tb_dmg_copy(0, scx, nb);
-    tb_dmg_copy(1, scx, nb);
-    tb_dmg_place(scx, nb);
+    uint8_t nb = dmg_buf ^ 1u;
+    for (uint8_t p = 0; p < TB_DMG_PARTS; p++) tb_dmg_copy(p, scx, nb);
+    tb_dmg_plan(scx, nb);
+    uint8_t done = 0;
+    while (!done) {
+        disable_interrupts();
+        if (!(LCDC_REG & LCDCF_ON) || (LY_REG >= 144u && LY_REG <= 146u)) {
+            tb_dmg_step();
+            done = 1;
+        }
+        enable_interrupts();
+    }
     dmg_buf = nb; dmg_scx = scx; dmg_prep = 0;
+}
+
+static void menu_vbl_isr(void) __nonbanked {
+    SCX_REG = 0;
+    LYC_REG = MENU_LYC_TOP;
+    if (dmg_wait < 2u) dmg_wait++;
+    if (dmg_wait >= 2u && dmg_prep >= TB_DMG_PARTS && LY_REG >= 144u && LY_REG <= 148u) {   // (later, the cells would not all make it before line 0: the next VBlank)
+        uint8_t prev_bank = _current_bank;
+        uint8_t scx = (uint8_t)(dmg_scx + 1u);   // 0..255, see dmg_sky_col
+        menu_sky_scx = scx;
+        SWITCH_ROM(MENU_BANK);
+        tb_dmg_step();
+        SWITCH_ROM(prev_bank);
+        dmg_buf ^= 1u; dmg_scx = scx; dmg_wait = 0;
+        dmg_prep = 0;
+    }
 }
 
 static void menu_stop_irqs(uint8_t dmg_sky_irq) {
@@ -1270,7 +1386,7 @@ GameState update_menu_state(void) BANKED {
 
     } else {
         tb_dmg_init();
-        tb_dmg_ids_init();
+        tb_dmg_sky_init();
     }
     memset(&mc_s, 0, sizeof(mc_state_t));
     mc_seed = DIV_REG | 1u;
@@ -1393,28 +1509,21 @@ GameState update_menu_state(void) BANKED {
         }
         bg_wait_vbl();
         if (popup) WY_REG = hb_wy;
-        if (dmg_scroll) {
-            // DMG: the sky moves a pixel every 2 frames, once the side buttons' tiles for the next
-            // position are ready (below; a step put off a frame is not seen). In VBlank: the STAT
-            // handler takes menu_sky_scx at line 16, and the side buttons' map cells (from line
-            // 48) have to move with it in the same frame.
-            if (dmg_wait < 2) dmg_wait++;
-            if (dmg_wait >= 2 && dmg_prep >= 2) {
-                uint8_t scx = (uint8_t)(dmg_scx + 1);   // 0..255, see tb_dmg_place
-                uint8_t nb = dmg_buf ^ 1;
-                menu_sky_scx = scx;
-                tb_dmg_place(scx, nb);
-                dmg_buf = nb; dmg_scx = scx; dmg_prep = 0; dmg_wait = 0;
-            }
-        }
         if (!popup) mc_update();   // (the box covers the ground: the icon waits, hidden)
         draw_ground(ground_x);
-        if (dmg_scroll && dmg_prep < 2) {
-            // the next scroll position into the buffer not shown, a side per frame: ~42 lines of
-            // HBlank copy, only if they end before VBlank (the menu icon's frames can be long)
-            uint8_t ly = LY_REG;
-            if (ly < 96u || ly >= 144u) {
+        if (dmg_scroll) {
+            // the next scroll position into the buffer not shown, a quarter side (~10 lines) at a
+            // time, while there is time before VBlank for one and the rest of the loop, or frames
+            // are dropped. A music tick takes up to ~33 lines more: only counted when the timer
+            // says one is due before VBlank (a timer count is 2.2 lines)
+            while (dmg_prep < TB_DMG_PARTS) {
+                uint8_t ly = LY_REG;
+                if (ly < 144u) {
+                    if (ly >= 118u) break;
+                    if (ly >= 84u && (uint8_t)(0u - TIMA_REG) <= (uint8_t)((144u - ly) >> 1)) break;
+                }
                 tb_dmg_copy(dmg_prep, (uint8_t)(dmg_scx + 1), dmg_buf ^ 1);
+                if (dmg_prep == TB_DMG_PARTS - 1u) tb_dmg_plan((uint8_t)(dmg_scx + 1), dmg_buf ^ 1);
                 dmg_prep++;
             }
         }
