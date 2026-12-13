@@ -1144,6 +1144,10 @@ static void mc_update(void) {
     if (mc_q_valid) {
         if (bg_cube_pending) return;    // (the copy always runs in the next VBlank)
         if (mc_q_copied) {
+            // DMG title: the image in HBlanks, ~8 lines. In VBlank the side buttons' step comes first
+            // (menu_vbl_isr) and left too little time for it: the icon stood still in ~30 % of the
+            // frames. Not before this frame: until its VBlank these tiles were the ones on screen
+            if (_cpu != CGB_TYPE && !mc_credits) mc_copy_hblank(mc_mini ? 4u : 8u);
             mc_front ^= 1;
             mc_art_id = mc_q_id;
             mc_art_cut = mc_q_cut;
@@ -1230,11 +1234,8 @@ static void mc_update(void) {
         bg_cube_src = mc_q_cut ? (const uint8_t *)mc_art : src;
         bg_cube_bank = mc_bank;
         bg_cube_dst = (uint8_t *)(0x8000u + ((uint16_t)(MC_TILE + (uint8_t)((mc_front ^ 1u) << 2)) << 4));
-        // DMG title: copied now, in HBlanks (~8 lines, into the tiles not shown). In VBlank the side
-        // buttons' step comes first (menu_vbl_isr) and left too little time for it: the icon stood
-        // still in ~30 % of the frames
-        if (_cpu != CGB_TYPE && !mc_credits) mc_copy_hblank(mc_mini ? 4u : 8u);
-        else bg_cube_pending = mc_mini ? 2u : 4u;   // (mini: the image, an empty tile)
+        // (DMG title: copied by the next mc_update)
+        if (_cpu == CGB_TYPE || mc_credits) bg_cube_pending = mc_mini ? 2u : 4u;   // (mini: the image, an empty tile)
     }
     mc_q_valid = 1;
 }
