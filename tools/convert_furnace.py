@@ -192,7 +192,24 @@ def copy_player():
                   "zombie_lp:\n\tld\ta, #0x09\n"),
                  ("\tjr\tnz, 1$\n\tjp\tresume\n\nop_acreset:\n",
                   "\tjr\tnz, zombie_lp\n\tjp\tresume\n\nop_acreset:\n"),
-                 ("\tjr\tz, op_call8\n", "\tjp\tz, op_call8\n")):
+                 ("\tjr\tz, op_call8\n", "\tjp\tz, op_call8\n"),
+                 # the DMG menus: no handler between a wave and its trigger
+                 ("ac_wave:\n\tld\ta, (_fur_ac_on)\n",
+                  "ac_wave:\n"
+                  "\tldh\ta, (0xff)\t\t; a DMG menu (its STAT handler is on: step_music, main.c): that handler\n"
+                  "\tand\t#0x02\t\t\t; and VBlank's may interrupt the tick. Not between the DIV read and\n"
+                  "\tjr\tz, 8$\t\t\t; the trigger (~9 lines): when one is that near, wait until it is done\n"
+                  "7$:\tldh\ta, (0x44)\n"
+                  "\tld\tc, a\n"
+                  "\tldh\ta, (0x45)\t\t; LYC - LY\n"
+                  "\tsub\tc\n"
+                  "\tcp\t#11\n"
+                  "\tjr\tc, 7$\n"
+                  "\tld\ta, #144\n"
+                  "\tsub\tc\n"
+                  "\tcp\t#11\n"
+                  "\tjr\tc, 7$\n"
+                  "8$:\tld\ta, (_fur_ac_on)\n")):
         assert tick.count(a) == 1, a
         tick = tick.replace(a, b)
     (OUT / "furplayer_tick.s").write_text(tick)

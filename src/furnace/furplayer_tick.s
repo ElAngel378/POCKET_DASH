@@ -743,7 +743,20 @@ _fur_forget_wave::
 ; Wave op: the wave, rotated for the real time of the coming restart (BC = wave id + 1, wave pool
 ; bank left selected like wave_copy; the caller restores the stream's)
 ac_wave:
-	ld	a, (_fur_ac_on)
+	ldh	a, (0xff)		; a DMG menu (its STAT handler is on: step_music, main.c): that handler
+	and	#0x02			; and VBlank's may interrupt the tick. Not between the DIV read and
+	jr	z, 8$			; the trigger (~9 lines): when one is that near, wait until it is done
+7$:	ldh	a, (0x44)
+	ld	c, a
+	ldh	a, (0x45)		; LYC - LY
+	sub	c
+	cp	#11
+	jr	c, 7$
+	ld	a, #144
+	sub	c
+	cp	#11
+	jr	c, 7$
+8$:	ld	a, (_fur_ac_on)
 	ld	c, a			; C = flags
 	ldh	a, (0x04)		; DIV
 	call	ac_divtime
