@@ -165,8 +165,9 @@ void apply_rainbow_palette(uint8_t color_index) BANKED {
     // (sky, outline, body, shadow). Palette 4: ground (white line, 3 shades).
     palette_color_t bg_pals[8];
     bg_pals[0] = sky;
-    bg_pals[1] = shade(sky, 8);
-    bg_pals[2] = shade(sky, 11);
+    // (BG SHADES, the settings' BG MODE B: GDA's brighter ones, as in the levels)
+    bg_pals[1] = shade(sky, setting_bg_shades ? 11 : 8);
+    bg_pals[2] = shade(sky, setting_bg_shades ? 13 : 11);
     bg_pals[3] = setting_bg_stripes ? sky : bg_pals[2];   // the parallax stripes (STRIPES)
     bg_pals[4] = RGB(31, 31, 31);
     bg_pals[5] = shade(sky, 12);

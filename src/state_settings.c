@@ -133,7 +133,7 @@ static const SettingItem settings_list[] = {
     { "SHOW %",       SETTING_TYPE_TOGGLE, &setting_show_percent,     0, 1, toggle_labels, on_setting_change },
     { "CUBE CAM",     SETTING_TYPE_CHOICE, &setting_cube_cam,         0, 2, cube_cam_labels, on_setting_change },
     { "SHIP CAM",     SETTING_TYPE_TOGGLE, &setting_old_ship_cam,     0, 1, ship_cam_labels, on_setting_change },
-    { "CHECKPOINTS",  SETTING_TYPE_TOGGLE, &setting_auto_checkpoints, 0, 1, checkpoints_labels, on_setting_change },
+    { "CHECKPOINT",   SETTING_TYPE_TOGGLE, &setting_auto_checkpoints, 0, 1, checkpoints_labels, on_setting_change },
     { "FLIP A/B",     SETTING_TYPE_TOGGLE, &setting_flip_ab,          0, 1, toggle_labels, on_setting_change },
     { "WIPE SAVE",    SETTING_TYPE_ACTION, NULL,                      0, 0, NULL, NULL }   // opens the wipe box
 };
@@ -169,6 +169,7 @@ static void reset_audio_full(void) {
 #define ROW_Y(r)  ((uint8_t)(5u + ((r) << 1)))
 #define PAL_BOARD 2u
 #define PAL_RED   6u      // CGB: the board with red letters (no tile of settings_bg uses it)
+#define PAL_BLUE  4u      // and with blue ones (free once the chains take palette 5, which has their two colours)
 
 static uint8_t text_tile(char c) {
     if (c >= 'A' && c <= 'Z') return (uint8_t)(FONT_PUSAB_START + 13 + (c - 'A'));
@@ -216,16 +217,30 @@ static void render_all_settings(uint8_t current_sel, uint8_t scroll_offset) {
 #define WB_WAIT 75u       // frames the "wiped" line stays
 #define WB_KEYS (J_START | J_A)
 
-// A line of text in row y of the box, from column x of its inside
+// A line of text in row y of the box, from column x of its inside. CGB: $blue$, #red#
 static void wb_text(uint8_t y, uint8_t x, const char *str) {
-    uint8_t line[18];
+    uint8_t line[18], attr[18];
+    uint8_t pal = PAL_BOARD;
     memset(line, 0, 18);
-    for (; *str; str++) line[x++] = text_tile(*str);
+    memset(attr, PAL_BOARD, 18);
+    for (; *str; str++) {
+        if (*str == '$' || *str == '#') {
+            pal = (pal != PAL_BOARD) ? PAL_BOARD : (*str == '$') ? PAL_BLUE : PAL_RED;
+            continue;
+        }
+        attr[x] = pal;
+        line[x++] = text_tile(*str);
+    }
+    if (_cpu == CGB_TYPE) {
+        VBK_REG = 1;
+        set_win_tiles(1, y, 18, 1, attr);
+        VBK_REG = 0;
+    }
     set_win_tiles(1, y, 18, 1, line);
 }
 
 static void wb_options(uint8_t sel) {
-    static const char * const opts[3] = { "  WIPE PROGRESS", "  WIPE MEMORY", "  WIPE ALL" };
+    static const char * const opts[3] = { "  WIPE PROGRESS", "  WIPE MEMORY", "  #WIPE ALL#" };
     static const char * const what[3] = { "LEVELS AND COINS", "SETTINGS AND ICON", "EVERYTHING" };
     static const uint8_t what_x[3] = { 1, 0, 4 };
     for (uint8_t o = 0; o < 3u; o++) {
@@ -233,7 +248,7 @@ static void wb_options(uint8_t sel) {
         if (o == sel) set_win_tile_xy(2, (uint8_t)(2u + o), text_tile('>'));
     }
     wb_text(6, what_x[sel], what[sel]);
-    wb_text(8, 0, "PRESS START AND A");
+    wb_text(8, 0, "PRESS $START$ AND $A$");
 }
 
 static void wb_build(void) {
@@ -269,11 +284,11 @@ static uint8_t wb_wipe(uint8_t sel) {
     if (setting_sfx_enabled) play_sample_with_music(BANK_SFX_DATA, quit_sound_data, QUIT_SOUND_LEN);
     if (sel == 0u) {
         clear_all_level_saves();
-        wb_text(6, 2, "PROGRESS WIPED");
+        wb_text(6, 2, "PROGRESS #WIPED#");
     } else {
         clear_settings();
         ui_load();
-        wb_text(6, 3, "MEMORY WIPED");
+        wb_text(6, 3, "MEMORY #WIPED#");
     }
     wb_text(8, 0, "");
     return 0;
@@ -367,8 +382,12 @@ GameState update_settings_state(void) BANKED {
         // red letters: the text's palette, its white and its grey corners red
         pals[PAL_RED * 4u] = pals[PAL_BOARD * 4u];
         pals[PAL_RED * 4u + 1u] = pals[PAL_BOARD * 4u + 1u];
-        pals[PAL_RED * 4u + 2u] = RGB8(170, 20, 20);
-        pals[PAL_RED * 4u + 3u] = RGB8(255, 50, 50);
+        pals[PAL_RED * 4u + 2u] = RGB8(200, 60, 60);
+        pals[PAL_RED * 4u + 3u] = RGB8(255, 112, 112);
+        pals[PAL_BLUE * 4u] = pals[PAL_BOARD * 4u];
+        pals[PAL_BLUE * 4u + 1u] = pals[PAL_BOARD * 4u + 1u];
+        pals[PAL_BLUE * 4u + 2u] = RGB8(48, 122, 173);
+        pals[PAL_BLUE * 4u + 3u] = RGB8(70, 180, 255);   // (How to play's blue)
         fade_set_bkg_palette(0, 8, pals);
         pals[2] = RGB8(0, 0, 0);    // the cursor: white, black outline
         pals[3] = RGB8(255, 255, 255);
