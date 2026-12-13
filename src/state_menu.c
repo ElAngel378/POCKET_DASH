@@ -444,9 +444,10 @@ static uint8_t tb_dmg_bank[4];
 static uint8_t tb_dmg_left_ram[2], tb_dmg_row0_ram[2];
 static uint8_t dmg_buf;            // buffer shown
 static uint8_t dmg_scx;            // SCX the shown tiles are for
-static volatile uint8_t dmg_prep;  // quarter sides (TB_DMG_PARTS) of scroll position dmg_scx + 1 copied into the other buffer
+static volatile uint8_t dmg_prep;  // 8-byte bursts (of TB_DMG_BURSTS) of scroll position dmg_scx + 1 copied into the other buffer
 static uint8_t dmg_wait;           // VBlanks since the last scroll step
-#define TB_DMG_PARTS 8u
+#define TB_DMG_SIDE_BURSTS (TB_DMG_TILES * 2u)   // 2 a tile
+#define TB_DMG_BURSTS (2u * TB_DMG_SIDE_BURSTS)
 static uint8_t dmg_c0[2];          // first map column shown per side (0xFF: none)
 
 static void tb_dmg_init(void) __nonbanked {
@@ -526,10 +527,11 @@ static void ground_rows_hblank(uint8_t phase) __nonbanked {
     SWITCH_ROM(prev_bank);
 }
 
-// A quarter of a side's tiles (part 0..3 icon, 4..7 wrench) for scroll position scx into buffer buf:
-// ~10 lines
-static void tb_dmg_copy(uint8_t part, uint8_t scx, uint8_t buf) __nonbanked {
-    uint8_t side = part >> 2;
+// n 8-byte bursts of the sides' tiles (icon, then wrench) for scroll position scx into buffer buf,
+// from burst first on, all of one side: n lines and ~4 to set up
+static void tb_dmg_copy(uint8_t first, uint8_t n, uint8_t scx, uint8_t buf) __nonbanked {
+    uint8_t side = 0;
+    if (first >= TB_DMG_SIDE_BURSTS) { side = 1; first -= TB_DMG_SIDE_BURSTS; }
     uint8_t prev_bank = _current_bank;
     const uint8_t *src;
     if (setting_show_bg_enabled) {
@@ -541,16 +543,14 @@ static void tb_dmg_copy(uint8_t part, uint8_t scx, uint8_t buf) __nonbanked {
         src = tb_dmg_plain + (uint16_t)side * (TB_DMG_TILES * 16);
     }
     uint8_t tile = (uint8_t)(TB_DMG_BUF_TILE + buf * (2 * TB_DMG_TILES) + side * TB_DMG_TILES);
-    part &= 3u;
-    tile += (uint8_t)(part * (TB_DMG_TILES / 4));
-    src += (uint16_t)part * (TB_DMG_TILES / 4 * 16);
+    src += (uint16_t)first << 3;
     if (LCDC_REG & LCDCF_ON) {
         hb_src = src;
-        hb_dst = (uint8_t *)(0x8800u + (uint16_t)(tile - 128u) * 16u);   // (buffer tiles are >= 128)
-        hb_bursts = TB_DMG_TILES / 4 * 2;
+        hb_dst = (uint8_t *)(0x8800u + (uint16_t)(tile - 128u) * 16u + ((uint16_t)first << 3));   // (buffer tiles are >= 128)
+        hb_bursts = n;
         tb_hblank_copy();
     } else {
-        set_bkg_data(tile, TB_DMG_TILES / 4, src);   // display off: no waiting
+        set_bkg_data((uint8_t)(tile + (first >> 1)), (uint8_t)(n >> 1), src);   // display off: no waiting
     }
     SWITCH_ROM(prev_bank);
 }
@@ -702,7 +702,8 @@ static void tb_dmg_step(void) __naked {
 // Show both sides for scroll position scx now (while the title loads)
 static void tb_dmg_show(uint8_t scx) {
     uint8_t nb = dmg_buf ^ 1u;
-    for (uint8_t p = 0; p < TB_DMG_PARTS; p++) tb_dmg_copy(p, scx, nb);
+    tb_dmg_copy(0, TB_DMG_SIDE_BURSTS, scx, nb);
+    tb_dmg_copy(TB_DMG_SIDE_BURSTS, TB_DMG_SIDE_BURSTS, scx, nb);
     tb_dmg_plan(scx, nb);
     uint8_t done = 0;
     while (!done) {
@@ -720,7 +721,7 @@ static void menu_vbl_isr(void) __nonbanked {
     SCX_REG = 0;
     LYC_REG = MENU_LYC_TOP;
     if (dmg_wait < 2u) dmg_wait++;
-    if (dmg_wait >= 2u && dmg_prep >= TB_DMG_PARTS && LY_REG >= 144u && LY_REG <= 148u) {   // (later, the cells would not all make it before line 0: the next VBlank)
+    if (dmg_wait >= 2u && dmg_prep >= TB_DMG_BURSTS && LY_REG >= 144u && LY_REG <= 148u) {   // (later, the cells would not all make it before line 0: the next VBlank)
         uint8_t prev_bank = _current_bank;
         uint8_t scx = (uint8_t)(dmg_scx + 1u);   // 0..255, see dmg_sky_col
         menu_sky_scx = scx;
@@ -1089,6 +1090,17 @@ static void mc_art_load_cut(const uint8_t *src) __nonbanked {
     SWITCH_ROM(prev_bank);
 }
 
+// The image at bg_cube_src to bg_cube_dst, 8 bytes a line
+static void mc_copy_hblank(uint8_t bursts) __nonbanked {
+    uint8_t prev_bank = _current_bank;
+    hb_src = bg_cube_src;
+    hb_dst = bg_cube_dst;
+    hb_bursts = bursts;
+    SWITCH_ROM(bg_cube_bank);
+    tb_hblank_copy();
+    SWITCH_ROM(prev_bank);
+}
+
 static void mc_draw(void) {
     uint8_t t = (uint8_t)(MC_TILE + (uint8_t)(mc_front << 2));
     int16_t ox = mc_q_x + 8;
@@ -1218,7 +1230,11 @@ static void mc_update(void) {
         bg_cube_src = mc_q_cut ? (const uint8_t *)mc_art : src;
         bg_cube_bank = mc_bank;
         bg_cube_dst = (uint8_t *)(0x8000u + ((uint16_t)(MC_TILE + (uint8_t)((mc_front ^ 1u) << 2)) << 4));
-        bg_cube_pending = mc_mini ? 2u : 4u;   // (mini: the image, an empty tile)
+        // DMG title: copied now, in HBlanks (~8 lines, into the tiles not shown). In VBlank the side
+        // buttons' step comes first (menu_vbl_isr) and left too little time for it: the icon stood
+        // still in ~30 % of the frames
+        if (_cpu != CGB_TYPE && !mc_credits) mc_copy_hblank(mc_mini ? 4u : 8u);
+        else bg_cube_pending = mc_mini ? 2u : 4u;   // (mini: the image, an empty tile)
     }
     mc_q_valid = 1;
 }
@@ -1512,19 +1528,27 @@ GameState update_menu_state(void) BANKED {
         if (!popup) mc_update();   // (the box covers the ground: the icon waits, hidden)
         draw_ground(ground_x);
         if (dmg_scroll) {
-            // the next scroll position into the buffer not shown, a quarter side (~10 lines) at a
-            // time, while there is time before VBlank for one and the rest of the loop, or frames
-            // are dropped. A music tick takes up to ~33 lines more: only counted when the timer
-            // says one is due before VBlank (a timer count is 2.2 lines)
-            while (dmg_prep < TB_DMG_PARTS) {
+            // the next scroll position into the buffer not shown, a burst a line, as many as fit
+            // before the rest of the loop and VBlank (more, and frames are dropped). A music tick
+            // takes up to ~35 lines of that: with one due by then (the timer: a count is 2.2 lines)
+            // either done before it comes, or early enough for both
+            while (dmg_prep < TB_DMG_BURSTS) {
                 uint8_t ly = LY_REG;
-                if (ly < 144u) {
-                    if (ly >= 118u) break;
-                    if (ly >= 84u && (uint8_t)(0u - TIMA_REG) <= (uint8_t)((144u - ly) >> 1)) break;
+                if (ly >= 144u) ly = 0;
+                uint8_t end = 124u;
+                uint8_t due = (uint8_t)(0u - TIMA_REG);
+                if (ly < 136u && due < (uint8_t)((136u - ly) >> 1)) {
+                    due = (uint8_t)(ly + (due << 1));   // its line
+                    end = (due > 102u) ? (uint8_t)(due - 12u) : 90u;
                 }
-                tb_dmg_copy(dmg_prep, (uint8_t)(dmg_scx + 1), dmg_buf ^ 1);
-                if (dmg_prep == TB_DMG_PARTS - 1u) tb_dmg_plan((uint8_t)(dmg_scx + 1), dmg_buf ^ 1);
-                dmg_prep++;
+                if ((uint8_t)(ly + 4u) >= end) break;
+                uint8_t n = (uint8_t)(end - ly);
+                uint8_t left = (uint8_t)(((dmg_prep < TB_DMG_SIDE_BURSTS) ? TB_DMG_SIDE_BURSTS : TB_DMG_BURSTS) - dmg_prep);
+                if (n > left) n = left;
+                tb_dmg_copy(dmg_prep, n, (uint8_t)(dmg_scx + 1), dmg_buf ^ 1);
+                n += dmg_prep;
+                if (n == TB_DMG_BURSTS) tb_dmg_plan((uint8_t)(dmg_scx + 1), dmg_buf ^ 1);
+                dmg_prep = n;
             }
         }
         if (_cpu == CGB_TYPE && (frame_counter & 15) == 0) {
