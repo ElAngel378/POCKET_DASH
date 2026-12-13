@@ -1532,7 +1532,7 @@ GameState update_menu_state(void) BANKED {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Credits (settings, or the title's help box): the title's sky, ground and running icon, with a
+// Credits (the title's help box): the title's sky, ground and running icon, with a
 // text band in place of the logo and the buttons. A page at a time, wiped in and out a column a
 // frame. A: the next page, B / START: back.
 
@@ -1694,7 +1694,7 @@ static void cr_vbl_isr(void) __nonbanked {
     LYC_REG = CR_TOP_Y - 1;
 }
 
-GameState update_credits_state(GameState back) BANKED {
+GameState update_credits_state(void) BANKED {
     fade_set_black();
     fade_hold = 1;
     fade_set_dmg_palettes(0xE4, 0xE4, 0xD2);
@@ -1858,7 +1858,7 @@ GameState update_credits_state(GameState back) BANKED {
         music_play_menu();
         music_ready = 1;
     }
-    return back;
+    return STATE_MENU;
 }
 
 // ---------------------------------------------------------------------------------------------

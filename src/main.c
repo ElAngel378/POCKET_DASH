@@ -307,10 +307,7 @@ void main(void) {
         current_state = update_music_test_state();
         break;
       case STATE_SETTINGS:
-        current_state = update_settings_state(0);
-        break;
-      case STATE_SETTINGS_AT_CREDITS:
-        current_state = update_settings_state(1);
+        current_state = update_settings_state();
         break;
       case STATE_LEVEL_COMPLETE:
         current_state = update_level_complete_state();
@@ -319,10 +316,7 @@ void main(void) {
         current_state = update_icon_select_state();
         break;
       case STATE_CREDITS:
-        current_state = update_credits_state(STATE_MENU);
-        break;
-      case STATE_CREDITS_SETTINGS:
-        current_state = update_credits_state(STATE_SETTINGS_AT_CREDITS);
+        current_state = update_credits_state();
         break;
       case STATE_INTRO:
         current_state = update_intro_state();

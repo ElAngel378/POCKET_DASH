@@ -765,6 +765,17 @@ static uint8_t practice_draw_checkpoints(uint8_t oam_index, uint16_t cam_x, uint
     return oam_index;
 }
 
+// The joypad in a level: FLIP A/B swaps the two buttons, UP is the jump button too
+static uint8_t level_joypad(void) {
+    uint8_t joy = joypad();
+    if (setting_flip_ab) {
+        uint8_t ab = joy & (J_A | J_B);
+        if (ab == J_A || ab == J_B) joy ^= (J_A | J_B);
+    }
+    if (joy & J_UP) joy |= J_A;
+    return joy;
+}
+
 // play_level helpers: the rare paths (pause, level complete, mirror portal, death, level end).
 // They are out of play_level because SDCC's register allocator is very slow on one huge
 // function. Per-frame code stays inline: moving it out cost frames on DMG.
@@ -962,8 +973,7 @@ static uint8_t pause_menu(uint8_t idx) {
         practice_clear_checkpoints();
         reload_level_state(idx);
         if (practice_mode) practice_init_checkpoint();
-        prev_joy = joypad();
-        if (prev_joy & J_UP) prev_joy |= J_A;
+        prev_joy = level_joypad();
         player.last_joy = prev_joy;
         return 0;
     }
@@ -986,8 +996,7 @@ static uint8_t pause_menu(uint8_t idx) {
     TAC_REG = 0x04;
     music_ready = saved_music_ready;
 
-    prev_joy = joypad();
-    if (prev_joy & J_UP) prev_joy |= J_A;
+    prev_joy = level_joypad();
     player.last_joy = prev_joy;
     pause_suppress_jump = 1;
     return 0;
@@ -1343,7 +1352,7 @@ static void practice_respawn(uint8_t idx) {
 
     // Like a normal restart: a held jump acts right away (prev_joy only keeps B/SELECT
     // from placing or removing a checkpoint on the first frame)
-    prev_joy = joypad();
+    prev_joy = level_joypad();
     player.last_joy = 0;
     pause_suppress_jump = 0;
 }
@@ -1612,8 +1621,7 @@ void play_level(uint8_t idx) BANKED {
         gpplayy = PLAYER_WORLD_Y();
         gpstate = (uint8_t)(player.mode | (player.mini << 4) | (player.gravity_flipped << 5) | (player.dead << 7));
 #endif
-        uint8_t joy = joypad();
-        if (joy & J_UP) joy |= J_A;
+        uint8_t joy = level_joypad();
 
         if (pause_suppress_jump) {
             if (!(joy & J_A)) {

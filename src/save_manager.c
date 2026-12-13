@@ -99,6 +99,7 @@ uint8_t setting_cube_cam        = 0;   // saved in the version 10 byte (once FUR
 uint8_t setting_auto_checkpoints = 1;
 uint8_t setting_bg_shades        = 0;   // saved in bit 2 of the gradient / 30 FPS byte
 uint8_t setting_bg_stripes       = 0;   // saved in bits 3, 4 of that byte (0 off, 1 A, 2 B)
+uint8_t setting_flip_ab          = 0;   // saved in bit 5 of that byte
 
 static uint8_t calc_checksum(const uint8_t *data, uint8_t len) {
     uint8_t sum = 0x5A;
@@ -171,6 +172,41 @@ uint8_t saved_level_progress(uint8_t slot, uint8_t is_practice) BANKED {
     return 0;
 }
 
+// The settings, icon and colours of a first boot
+static void default_settings(void) {
+    setting_music_enabled   = 1;
+    setting_sfx_enabled     = 1;
+    setting_dmg_gradient    = 0;
+    setting_dmg_30fps       = 0;
+    setting_show_bg_enabled = 1;
+    setting_parallax_enabled = 1;
+    setting_effects_enabled = 1;
+    setting_show_percent    = 1;
+    setting_old_ship_cam    = 0;
+    setting_cube_cam        = 0;
+    setting_auto_checkpoints = 1;
+    setting_bg_shades       = 0;
+    setting_bg_stripes      = 0;
+    setting_flip_ab         = 0;
+    selected_icon           = 0;
+    selected_color_primary  = 0;
+    selected_color_secondary = 1;
+    selected_dmg_primary    = 2;
+    selected_dmg_secondary  = 1;
+}
+
+void clear_settings(void) BANKED {
+    default_settings();
+    save_game_data();
+}
+
+// No signature: init_save_system starts a new save
+void clear_whole_save(void) BANKED {
+    ENABLE_RAM;
+    SRAM_BASE_ADDR[0] = 0;
+    DISABLE_RAM;
+}
+
 void clear_all_level_saves(void) BANKED {
     for (uint8_t i = 0; i < NUM_RAM_SAVE_LEVELS; i++) {
         level_progress_normal[i] = 0;
@@ -218,6 +254,8 @@ void init_save_system(void) BANKED {
                 setting_bg_shades        = (sram[5 + V10_SAVE_LEVELS * 2 + 2] >> 2) & 1u;
                 setting_bg_stripes       = (sram[5 + V10_SAVE_LEVELS * 2 + 2] >> 3) & 3u;
                 if (setting_bg_stripes > STRIPES_B) setting_bg_stripes = 0;
+                if (setting_bg_stripes) setting_bg_shades = 0;   // (no BG MODE has both)
+                setting_flip_ab          = (sram[5 + V10_SAVE_LEVELS * 2 + 2] >> 5) & 1u;
                 setting_show_bg_enabled  = sram[5 + V10_SAVE_LEVELS * 2 + 3] ? 1 : 0;
                 setting_parallax_enabled = sram[5 + V10_SAVE_LEVELS * 2 + 4] ? 1 : 0;
                 setting_effects_enabled  = sram[5 + V10_SAVE_LEVELS * 2 + 5] ? 1 : 0;
@@ -315,24 +353,7 @@ void init_save_system(void) BANKED {
         level_progress_practice[i] = 0;
         level_coins[i] = 0;
     }
-    setting_music_enabled   = 1;
-    setting_sfx_enabled     = 1;
-    setting_dmg_gradient    = 0;
-    setting_dmg_30fps       = 0;
-    setting_show_bg_enabled = 1;
-    setting_parallax_enabled = 1;
-    setting_effects_enabled = 1;
-    setting_show_percent    = 1;
-    setting_old_ship_cam    = 0;
-    setting_cube_cam        = 0;
-    setting_auto_checkpoints = 1;
-    setting_bg_shades       = 0;
-    setting_bg_stripes      = 0;
-    selected_icon           = 0;
-    selected_color_primary  = 0;
-    selected_color_secondary = 1;
-    selected_dmg_primary    = 2;
-    selected_dmg_secondary  = 1;
+    default_settings();
     DISABLE_RAM;
     save_game_data();
 }
@@ -354,7 +375,7 @@ void save_game_data(void) BANKED {
 
     sram[5 + V10_SAVE_LEVELS * 2 + 0] = setting_music_enabled;
     sram[5 + V10_SAVE_LEVELS * 2 + 1] = setting_sfx_enabled;
-    sram[5 + V10_SAVE_LEVELS * 2 + 2] = (uint8_t)(setting_dmg_gradient | (setting_dmg_30fps << 1) | (setting_bg_shades << 2) | (setting_bg_stripes << 3));
+    sram[5 + V10_SAVE_LEVELS * 2 + 2] = (uint8_t)(setting_dmg_gradient | (setting_dmg_30fps << 1) | (setting_bg_shades << 2) | (setting_bg_stripes << 3) | (setting_flip_ab << 5));
     sram[5 + V10_SAVE_LEVELS * 2 + 3] = setting_show_bg_enabled;
     sram[5 + V10_SAVE_LEVELS * 2 + 4] = setting_parallax_enabled;
     sram[5 + V10_SAVE_LEVELS * 2 + 5] = setting_effects_enabled;

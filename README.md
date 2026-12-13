@@ -53,7 +53,7 @@ This game is being actively developed (coding and music) by Sotos_24 and ElAngel
 - Practice mode with checkpoints (placed by hand or automatically)
 - Music covers of every song, played by a Furnace-accurate Game Boy driver ([more info](docs/MUSIC.md)), and a music test
 - Icon select, level complete screen, saved progress
-- Settings for the look and the camera (parallax, background shades, stripes, cube and ship camera), and a help menu (how to play, credits)
+- Settings for the look and the camera (background and parallax, background mode, cube and ship camera), flipped A and B buttons, and a help menu (how to play, credits)
 - Runs on the original Game Boy (DMG), Game Boy Color and Super Game Boy
 - Tested on Mesen, SameBoy, mGBA, Gambatte, BGB, Gearboy and VBA-M, with fixes for each emulator's sound quirks
 - Make your own levels in Tiled ([guide](docs/MAKING_LEVELS.md))

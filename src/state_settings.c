@@ -36,8 +36,7 @@ const uint8_t extra_font_tiles[4 * 16] = {  // also used by state_level_complete
 typedef enum {
     SETTING_TYPE_TOGGLE = 0,
     SETTING_TYPE_CHOICE,
-    SETTING_TYPE_ACTION,
-    SETTING_TYPE_CREDITS        // A: leaves for the credits
+    SETTING_TYPE_ACTION
 } SettingType;
 
 typedef struct {
@@ -48,7 +47,6 @@ typedef struct {
     uint8_t max_val;
     const char * const *val_labels;
     void (*on_change)(uint8_t new_val);
-    void (*on_action)(void);
 } SettingItem;
 
 #include "settings.h"
@@ -57,9 +55,28 @@ typedef struct {
 static const char * const toggle_labels[] = { "OFF", "ON" };
 static const char * const ship_cam_labels[] = { "A", "B" };
 static const char * const cube_cam_labels[] = { "A", "B", "C" };
-static const char * const stripes_labels[] = { "OFF", "A", "B" };
+static const char * const show_bg_labels[] = { "ON", "OFF", "STA" };
+static const char * const bg_mode_labels[] = { "A", "B", "C", "D" };
+static const char * const inst_respawn_labels[] = { "ON", "OFF" };   // (EFFECTS the other way round)
+static const char * const checkpoints_labels[] = { "OFF", "AUTO" };
 
-static uint8_t action_feedback_timer = 0;
+// Two rows that each stand for two settings (ui_load, on_show_bg_change, on_bg_mode_change)
+#define SHOW_BG_ON  0u
+#define SHOW_BG_OFF 1u
+#define SHOW_BG_STA 2u      // a still background (no parallax)
+static uint8_t ui_show_bg;
+static uint8_t ui_bg_mode;  // BG MODE: 0 A .. 3 D, bg_modes
+// The background boxes' shades (0 the old ones, more contrast; 1 GDA's, brighter) and the stripes
+// instead of a flat box of sky behind spikes and other objects (CGB: STRIPES_A they move with the
+// panels, STRIPES_B fixed columns, like Famidash)
+static const uint8_t bg_modes[4][2] = { { 0, 0 }, { 1, 0 }, { 0, STRIPES_A }, { 0, STRIPES_B } };
+
+static void ui_load(void) {
+    ui_show_bg = !setting_show_bg_enabled ? SHOW_BG_OFF : setting_parallax_enabled ? SHOW_BG_ON : SHOW_BG_STA;
+    ui_bg_mode = 0;
+    for (uint8_t i = 1; i < 4u; i++)
+        if (setting_bg_shades == bg_modes[i][0] && setting_bg_stripes == bg_modes[i][1]) ui_bg_mode = i;
+}
 
 static void stop_music_safe(void) {
     disable_interrupts();
@@ -89,19 +106,14 @@ static void on_sfx_toggle(uint8_t new_val) {
 }
 
 static void on_show_bg_change(uint8_t new_val) {
-    if (!new_val) {
-        // If BG is off, Parallax is also off
-        setting_parallax_enabled = 0;
-    }
+    setting_show_bg_enabled = (new_val != SHOW_BG_OFF);
+    setting_parallax_enabled = (new_val == SHOW_BG_ON);
     save_game_data();
 }
 
-static void on_parallax_change(uint8_t new_val) {
-    // Parallax requires BG; force back off if BG is disabled
-    if (new_val && !setting_show_bg_enabled) {
-        setting_parallax_enabled = 0;
-        return;
-    }
+static void on_bg_mode_change(uint8_t new_val) {
+    setting_bg_shades = bg_modes[new_val][0];
+    setting_bg_stripes = bg_modes[new_val][1];
     save_game_data();
 }
 
@@ -110,33 +122,20 @@ static void on_setting_change(uint8_t new_val) {
     save_game_data();
 }
 
-static void on_wipe_save_action(void) {
-    clear_all_level_saves();
-    if (setting_sfx_enabled) {
-        play_sample_with_music(BANK_SFX_DATA, quit_sound_data, QUIT_SOUND_LEN);
-    }
-    action_feedback_timer = 45;
-}
-
 static const SettingItem settings_list[] = {
-    { "MUSIC",        SETTING_TYPE_TOGGLE, &setting_music_enabled,    0, 1, toggle_labels, on_music_toggle,   NULL },
-    { "SFX",          SETTING_TYPE_TOGGLE, &setting_sfx_enabled,      0, 1, toggle_labels, on_sfx_toggle,     NULL },
-    { "GRADIENT",     SETTING_TYPE_TOGGLE, &setting_dmg_gradient,     0, 1, toggle_labels, on_setting_change, NULL },
-    { "30 FPS",       SETTING_TYPE_TOGGLE, &setting_dmg_30fps,        0, 1, toggle_labels, on_setting_change, NULL },
-    { "SHOW BG",      SETTING_TYPE_TOGGLE, &setting_show_bg_enabled,  0, 1, toggle_labels, on_show_bg_change, NULL },
-    { "PARALLAX",     SETTING_TYPE_TOGGLE, &setting_parallax_enabled, 0, 1, toggle_labels, on_parallax_change, NULL },
-    // the background boxes' shades: OFF the old ones (more contrast), ON GDA's (brighter)
-    { "BG SHADES",    SETTING_TYPE_TOGGLE, &setting_bg_shades,        0, 1, toggle_labels,  on_setting_change, NULL },
-    // Famidash-style stripes instead of a flat box of sky behind spikes and other objects (CGB):
-    // A the parallax stripes move with the panels, B they stay on fixed columns (like Famidash)
-    { "STRIPES",      SETTING_TYPE_CHOICE, &setting_bg_stripes,       0, 2, stripes_labels, on_setting_change, NULL },
-    { "EFFECTS",      SETTING_TYPE_TOGGLE, &setting_effects_enabled,  0, 1, toggle_labels, on_setting_change, NULL },
-    { "SHOW %",       SETTING_TYPE_TOGGLE, &setting_show_percent,     0, 1, toggle_labels, on_setting_change, NULL },
-    { "CUBE CAM",     SETTING_TYPE_CHOICE, &setting_cube_cam,         0, 2, cube_cam_labels, on_setting_change, NULL },
-    { "SHIP CAM",     SETTING_TYPE_TOGGLE, &setting_old_ship_cam,     0, 1, ship_cam_labels, on_setting_change, NULL },
-    { "AUTO CP",      SETTING_TYPE_TOGGLE, &setting_auto_checkpoints, 0, 1, toggle_labels,   on_setting_change, NULL },
-    { "WIPE SAVE",    SETTING_TYPE_ACTION, NULL,                      0, 0, NULL,            NULL,              on_wipe_save_action },
-    { "CREDITS",      SETTING_TYPE_CREDITS, NULL,                     0, 0, NULL,            NULL,              NULL }
+    { "MUSIC",        SETTING_TYPE_TOGGLE, &setting_music_enabled,    0, 1, toggle_labels, on_music_toggle },
+    { "SFX",          SETTING_TYPE_TOGGLE, &setting_sfx_enabled,      0, 1, toggle_labels, on_sfx_toggle },
+    { "GRADIENT",     SETTING_TYPE_TOGGLE, &setting_dmg_gradient,     0, 1, toggle_labels, on_setting_change },
+    { "30 FPS",       SETTING_TYPE_TOGGLE, &setting_dmg_30fps,        0, 1, toggle_labels, on_setting_change },
+    { "SHOW BG",      SETTING_TYPE_CHOICE, &ui_show_bg,               0, 2, show_bg_labels, on_show_bg_change },
+    { "BG MODE",      SETTING_TYPE_CHOICE, &ui_bg_mode,               0, 3, bg_mode_labels, on_bg_mode_change },
+    { "INST RESPWN",  SETTING_TYPE_TOGGLE, &setting_effects_enabled,  0, 1, inst_respawn_labels, on_setting_change },
+    { "SHOW %",       SETTING_TYPE_TOGGLE, &setting_show_percent,     0, 1, toggle_labels, on_setting_change },
+    { "CUBE CAM",     SETTING_TYPE_CHOICE, &setting_cube_cam,         0, 2, cube_cam_labels, on_setting_change },
+    { "SHIP CAM",     SETTING_TYPE_TOGGLE, &setting_old_ship_cam,     0, 1, ship_cam_labels, on_setting_change },
+    { "CHECKPOINTS",  SETTING_TYPE_TOGGLE, &setting_auto_checkpoints, 0, 1, checkpoints_labels, on_setting_change },
+    { "FLIP A/B",     SETTING_TYPE_TOGGLE, &setting_flip_ab,          0, 1, toggle_labels, on_setting_change },
+    { "WIPE SAVE",    SETTING_TYPE_ACTION, NULL,                      0, 0, NULL, NULL }   // opens the wipe box
 };
 // GRADIENT and 30 FPS (rows 2, 3) only exist on DMG
 #define HIDE_GRADIENT ((_cpu == CGB_TYPE || sgb_present) ? 2u : 0u)
@@ -163,98 +162,184 @@ static void reset_audio_full(void) {
     enable_interrupts();
 }
 
-static void draw_fixed_text(uint8_t x, uint8_t y, const char *str, uint8_t width) {
-    uint8_t len = 0;
-    while (*str && len < width) {
-        char c = *str++;
-        uint8_t tile;
-        if (c == ' ') tile = 0;
-        else if (c == '%') tile = 1;
-        else if (c == '/') tile = 2;
-        else if (c >= '0' && c <= '9') tile = (c - '0') + 3;
-        else if (c >= 'A' && c <= 'Z') tile = (c - 'A') + 13;
-        else if (c >= 'a' && c <= 'z') tile = (c - 'a') + 13;
-        else if (c == '<') tile = 39;
-        else if (c == '>') tile = 40;
-        else if (c == '-') tile = 41;
-        else if (c == ':') tile = 42;
-        else tile = 0;
+// The table: columns 1..18 (settings_bg.c's, a column wider on both sides). The rows' text takes all
+// of its inside, the cursor is a sprite left of the table.
+#define ROW_X     2u
+#define ROW_COLS  16u
+#define ROW_Y(r)  ((uint8_t)(5u + ((r) << 1)))
+#define PAL_BOARD 2u
+#define PAL_RED   6u      // CGB: the board with red letters (no tile of settings_bg uses it)
 
-        if (tile == 0) {
-            set_bkg_tile_xy(x++, y, 0); // Tile 0 is brown interior
-        } else {
-            set_bkg_tile_xy(x++, y, (uint8_t)(FONT_PUSAB_START + tile));
-        }
-        len++;
-    }
-    while (len < width) {
-        set_bkg_tile_xy(x++, y, 0);
-        len++;
-    }
+static uint8_t text_tile(char c) {
+    if (c >= 'A' && c <= 'Z') return (uint8_t)(FONT_PUSAB_START + 13 + (c - 'A'));
+    if (c >= '0' && c <= '9') return (uint8_t)(FONT_PUSAB_START + 3 + (c - '0'));
+    if (c == '%') return (uint8_t)(FONT_PUSAB_START + 1);
+    if (c == '/') return (uint8_t)(FONT_PUSAB_START + 2);
+    if (c == '>') return (uint8_t)(FONT_PUSAB_START + 40);
+    return 0;   // the board
 }
 
-static void render_setting_row(uint8_t visible_row, uint8_t item_idx, uint8_t is_selected) {
-    uint8_t row_y = 5 + visible_row * 2;
-    if (item_idx >= NUM_SETTINGS) {
-        for (uint8_t x = 3; x <= 16; x++) set_bkg_tile_xy(x, row_y, 0);
-        return;
-    }
-
+static void render_setting_row(uint8_t visible_row, uint8_t item_idx) {
+    uint8_t row_y = ROW_Y(visible_row);
     const SettingItem *item = &settings_list[SET_ITEM(item_idx)];
-    char line_buf[15];
-    for (uint8_t i = 0; i < 14; i++) line_buf[i] = ' '; // Clean spaces - NO DOTS!
-    line_buf[14] = '\0';
+    uint8_t line[ROW_COLS];
+    memset(line, 0, ROW_COLS);
 
-    // Position 0: Cursor
-    line_buf[0] = is_selected ? '>' : ' ';
-
-    // Position 1..: Setting name
-    uint8_t p = 1;
-    const char *n = item->name;
-    if (item->type == SETTING_TYPE_ACTION && action_feedback_timer > 0 && is_selected) {
-        n = "SAVE WIPED";
-    }
-    while (*n && p < 13) {
-        line_buf[p++] = *n++;
+    // the name at the left, the value at the right
+    uint8_t x = 0;
+    for (const char *n = item->name; *n; n++) line[x++] = text_tile(*n);
+    if (item->val_ptr) {
+        const char *v = item->val_labels[*item->val_ptr];
+        uint8_t len = 0;
+        while (v[len]) len++;
+        x = (uint8_t)(ROW_COLS - len);
+        while (*v) line[x++] = text_tile(*v++);
     }
 
-    // Determine value string
-    const char *val_str = "";
-    if (item->type == SETTING_TYPE_TOGGLE && item->val_ptr) {
-        val_str = item->val_labels[*item->val_ptr ? 1 : 0];
-    } else if (item->type == SETTING_TYPE_CHOICE && item->val_ptr) {
-        val_str = item->val_labels[*item->val_ptr];
+    if (_cpu == CGB_TYPE) {
+        VBK_REG = 1;
+        fill_bkg_rect(ROW_X, row_y, ROW_COLS, 1, item->type == SETTING_TYPE_ACTION ? PAL_RED : PAL_BOARD);
+        VBK_REG = 0;
     }
-
-    // Right-align val_str at end of line (pos 14 - vlen)
-    uint8_t vlen = 0;
-    const char *v = val_str;
-    while (*v++) vlen++;
-    if (vlen > 0 && vlen <= 5) {
-        uint8_t start_pos = (uint8_t)(14 - vlen);
-        v = val_str;
-        for (uint8_t i = 0; i < vlen; i++) {
-            line_buf[start_pos + i] = *v++;
-        }
-    }
-
-    draw_fixed_text(3, row_y, line_buf, 14);
+    set_bkg_tiles(ROW_X, row_y, ROW_COLS, 1, line);
 }
 
 static void render_all_settings(uint8_t current_sel, uint8_t scroll_offset) {
-    for (uint8_t r = 0; r < VISIBLE_ROWS; r++) {
-        uint8_t idx = scroll_offset + r;
-        render_setting_row(r, idx, (idx == current_sel));
+    for (uint8_t r = 0; r < VISIBLE_ROWS; r++) render_setting_row(r, (uint8_t)(scroll_offset + r));
+    move_sprite(0, 7u, (uint8_t)((ROW_Y(current_sel - scroll_offset) << 3) + 16u));
+}
+
+// ---- WIPE SAVE's box: the window, the title's help box again (state_menu.c). UP / DOWN pick, START
+// and A together wipe, B closes it.
+#define WB_ROWS 11u
+#define WB_Y    (144u - WB_ROWS * 8u)
+#define WB_WAIT 75u       // frames the "wiped" line stays
+#define WB_KEYS (J_START | J_A)
+
+// A line of text in row y of the box, from column x of its inside
+static void wb_text(uint8_t y, uint8_t x, const char *str) {
+    uint8_t line[18];
+    memset(line, 0, 18);
+    for (; *str; str++) line[x++] = text_tile(*str);
+    set_win_tiles(1, y, 18, 1, line);
+}
+
+static void wb_options(uint8_t sel) {
+    static const char * const opts[3] = { "  WIPE PROGRESS", "  WIPE MEMORY", "  WIPE ALL" };
+    static const char * const what[3] = { "LEVELS AND COINS", "SETTINGS AND ICON", "EVERYTHING" };
+    static const uint8_t what_x[3] = { 1, 0, 4 };
+    for (uint8_t o = 0; o < 3u; o++) {
+        wb_text((uint8_t)(2u + o), 1, opts[o]);
+        if (o == sel) set_win_tile_xy(2, (uint8_t)(2u + o), text_tile('>'));
+    }
+    wb_text(6, what_x[sel], what[sel]);
+    wb_text(8, 0, "PRESS START AND A");
+}
+
+static void wb_build(void) {
+    for (uint8_t y = 0; y < WB_ROWS; y++) {
+        // (settings_bg's frame: top 2 .. 4, sides 5 6, bottom 7 .. 9 24 25)
+        uint8_t l = 5, m = 0, r = 6;
+        if (y == 0u) { l = 3; m = 2; r = 4; }
+        else if (y == WB_ROWS - 1u) { l = 24; m = 7; r = 25; }
+        uint8_t edge = (m != 0u);
+        for (uint8_t k = 0; ; k++) {   // the tiles, then (CGB) the attributes
+            fill_win_rect(1, y, 18, 1, m);
+            set_win_tile_xy(0, y, l);
+            set_win_tile_xy(19, y, r);
+            if (y == WB_ROWS - 1u) {
+                set_win_tile_xy(9, y, k ? 7 : 8);
+                set_win_tile_xy(10, y, k ? 7 : 9);
+            }
+            if (k || _cpu != CGB_TYPE) break;
+            VBK_REG = 1;
+            m = edge ? 1 : PAL_BOARD;
+            l = r = edge ? 7 : 1;
+        }
+        VBK_REG = 0;
     }
 }
 
-GameState update_settings_state(uint8_t at_credits) BANKED {
+// Wipes as picked. Returns 1 when the whole save went: the game restarts.
+static uint8_t wb_wipe(uint8_t sel) {
+    if (sel == 2u) {
+        clear_whole_save();
+        return 1;
+    }
+    if (setting_sfx_enabled) play_sample_with_music(BANK_SFX_DATA, quit_sound_data, QUIT_SOUND_LEN);
+    if (sel == 0u) {
+        clear_all_level_saves();
+        wb_text(6, 2, "PROGRESS WIPED");
+    } else {
+        clear_settings();
+        ui_load();
+        wb_text(6, 3, "MEMORY WIPED");
+    }
+    wb_text(8, 0, "");
+    return 0;
+}
+
+// Returns 1 when the game has to restart
+static uint8_t wipe_box(void) {
+    uint8_t sel = 0, wy = 144, closing = 0, wait = 0;
+    uint8_t prev_joy = J_A;
+    uint8_t armed = 0;   // the A that opened the box has to be let go first
+    hide_sprite(0);   // the list's cursor (render_all_settings shows it again)
+    wb_build();
+    wb_options(0);
+    WX_REG = 7;
+    WY_REG = 144;
+    SHOW_WIN;
+    while (1) {
+        wait_vbl_done();
+        WY_REG = wy;
+        if (closing) {
+            wy = (uint8_t)(wy + 8u);
+            if (wy >= 144u) break;
+            continue;
+        }
+        if (wy > WB_Y) wy = (uint8_t)(wy - (uint8_t)(((uint8_t)(wy - WB_Y) >> 2) + 1u));
+        if (wait && --wait == 0u) wb_options(sel);
+
+        uint8_t joy = joypad();
+        uint8_t pressed = joy & ~prev_joy;
+        prev_joy = joy;
+        if (!(joy & WB_KEYS)) armed = 1;
+        if (pressed & J_B) {
+            closing = 1;
+        } else if (armed && !wait && (joy & WB_KEYS) == WB_KEYS) {
+            if (wb_wipe(sel)) return 1;
+            armed = 0;
+            wait = WB_WAIT;
+        } else if (!wait && (pressed & (J_UP | J_DOWN))) {
+            if (pressed & J_DOWN) sel = (sel == 2u) ? 0u : (uint8_t)(sel + 1u);
+            else sel = (sel == 0u) ? 2u : (uint8_t)(sel - 1u);
+            wb_options(sel);
+        }
+    }
+    HIDE_WIN;
+    return 0;
+}
+
+static void leave_settings(void) {
+    fade_capture_current();
+    fade_to_black(2);
+    HIDE_SPRITES;
+    HIDE_WIN;
+    for (uint8_t s = 0; s < 40; s++) hide_sprite(s);
+    SPRITES_8x16;   // what the other screens expect
+    SCX_REG = 0;
+    SCY_REG = 0;
+}
+
+GameState update_settings_state(void) BANKED {
     // load with the display on (off shows white); fade_from_black shows the palettes
     fade_set_black();
     fade_hold = 1;
     HIDE_SPRITES;
     for (uint8_t s = 0; s < 40; s++) hide_sprite(s);
     HIDE_WIN;
+    SPRITES_8x8;
 
     SCX_REG = 0;
     SCY_REG = 0;
@@ -271,23 +356,35 @@ GameState update_settings_state(uint8_t at_credits) BANKED {
     setup_menu_font();
     set_bkg_data((uint8_t)(FONT_PUSAB_START + 39), 4, extra_font_tiles);
 
+    // the cursor: the font's > as a sprite
+    set_sprite_data(0, 1, extra_font_tiles + 16);
+    set_sprite_tile(0, 0);
+    set_sprite_prop(0, 0);
+
     if (_cpu == CGB_TYPE) {
         palette_color_t pals[32];   // fade_set_bkg_palette is banked: a RAM copy
         for (uint8_t i = 0; i < 32; i++) pals[i] = settings_bg_palettes[i];
+        // red letters: the text's palette, its white and its grey corners red
+        pals[PAL_RED * 4u] = pals[PAL_BOARD * 4u];
+        pals[PAL_RED * 4u + 1u] = pals[PAL_BOARD * 4u + 1u];
+        pals[PAL_RED * 4u + 2u] = RGB8(170, 20, 20);
+        pals[PAL_RED * 4u + 3u] = RGB8(255, 50, 50);
         fade_set_bkg_palette(0, 8, pals);
+        pals[2] = RGB8(0, 0, 0);    // the cursor: white, black outline
+        pals[3] = RGB8(255, 255, 255);
+        fade_set_sprite_palette(0, 1, pals);
         set_bkg_attributes(0, 0, SETTINGS_BG_WIDTH, SETTINGS_BG_HEIGHT, settings_bg_attributes);
     }
 
-    fade_set_dmg_palettes(0xE4, 0xE4, 0xE4);
+    fade_set_dmg_palettes(0xE4, 0xC4, 0xE4);   // (the cursor: black, white outline)
 
-    // back from the credits: on CREDITS (the last row)
-    uint8_t current_sel = at_credits ? (uint8_t)(NUM_SETTINGS - 1u) : 0;
-    uint8_t scroll_offset = (current_sel >= VISIBLE_ROWS) ? (uint8_t)(current_sel - VISIBLE_ROWS + 1u) : 0;
-    action_feedback_timer = 0;
-
+    uint8_t current_sel = 0;
+    uint8_t scroll_offset = 0;
+    ui_load();
     render_all_settings(current_sel, scroll_offset);
 
     SHOW_BKG;
+    SHOW_SPRITES;
     DISPLAY_ON;
     fade_from_black(2);
 
@@ -296,36 +393,14 @@ GameState update_settings_state(uint8_t at_credits) BANKED {
     while (1) {
         wait_vbl_done();
 
-        if (action_feedback_timer > 0) {
-            action_feedback_timer--;
-            if (action_feedback_timer == 0) {
-                render_all_settings(current_sel, scroll_offset);
-            }
-        }
-
         uint8_t joy = joypad();
         uint8_t pressed = joy & ~prev_joy;
         prev_joy = joy;
 
         // Navigation Up / Down
-        if (pressed & J_UP) {
-            if (current_sel > 0) {
-                current_sel--;
-            } else {
-                current_sel = NUM_SETTINGS - 1;
-            }
-            if (current_sel < scroll_offset) {
-                scroll_offset = current_sel;
-            } else if (current_sel >= scroll_offset + VISIBLE_ROWS) {
-                scroll_offset = (uint8_t)(current_sel - VISIBLE_ROWS + 1);
-            }
-            render_all_settings(current_sel, scroll_offset);
-        } else if (pressed & J_DOWN) {
-            if (current_sel < NUM_SETTINGS - 1) {
-                current_sel++;
-            } else {
-                current_sel = 0;
-            }
+        if (pressed & (J_UP | J_DOWN)) {
+            if (pressed & J_UP) current_sel = current_sel ? (uint8_t)(current_sel - 1u) : (uint8_t)(NUM_SETTINGS - 1u);
+            else current_sel = (current_sel < NUM_SETTINGS - 1u) ? (uint8_t)(current_sel + 1u) : 0u;
             if (current_sel < scroll_offset) {
                 scroll_offset = current_sel;
             } else if (current_sel >= scroll_offset + VISIBLE_ROWS) {
@@ -337,67 +412,41 @@ GameState update_settings_state(uint8_t at_credits) BANKED {
         // Toggle / Action on Left / Right / A
         if (pressed & (J_LEFT | J_RIGHT | J_A)) {
             const SettingItem *item = &settings_list[SET_ITEM(current_sel)];
-            if (item->type == SETTING_TYPE_TOGGLE && item->val_ptr) {
-                // Parallax requires SHOW BG: ignore input when BG is off
-                if (item->val_ptr == &setting_parallax_enabled && !setting_show_bg_enabled) {
-                    // Keep forced OFF, just re-render to confirm
-                    setting_parallax_enabled = 0;
-                    render_setting_row(current_sel - scroll_offset, current_sel, 1);
-                } else {
-                    *item->val_ptr ^= 1;
-                    if (item->on_change) {
-                        item->on_change(*item->val_ptr);
+            if (item->type == SETTING_TYPE_ACTION) {
+                if (pressed & J_A) {
+                    if (wipe_box()) {
+                        leave_settings();
+                        disable_interrupts();
+                        NR52_REG = 0;
+                        reset();   // boots again, without a save
                     }
-                    // SHOW BG off forces parallax off: refresh list so both rows update
-                    if (item->val_ptr == &setting_show_bg_enabled) {
-                        render_all_settings(current_sel, scroll_offset);
-                    } else {
-                        render_setting_row(current_sel - scroll_offset, current_sel, 1);
-                    }
+                    render_all_settings(current_sel, scroll_offset);
+                    prev_joy = joypad();
                 }
-            } else if (item->type == SETTING_TYPE_CHOICE && item->val_ptr) {
-                if (pressed & J_LEFT) {
-                    if (*item->val_ptr > item->min_val) (*item->val_ptr)--;
-                    else *item->val_ptr = item->max_val;
-                } else {
-                    if (*item->val_ptr < item->max_val) (*item->val_ptr)++;
-                    else *item->val_ptr = item->min_val;
-                }
-                if (item->on_change) {
-                    item->on_change(*item->val_ptr);
-                }
-                render_setting_row(current_sel - scroll_offset, current_sel, 1);
-            } else if (item->type == SETTING_TYPE_CREDITS && (pressed & J_A)) {
-                fade_capture_current();
-                fade_to_black(2);
-                HIDE_SPRITES;
-                for (uint8_t s = 0; s < 40; s++) hide_sprite(s);
-                SCX_REG = 0;
-                SCY_REG = 0;
-                return STATE_CREDITS_SETTINGS;
-            } else if (item->type == SETTING_TYPE_ACTION && (pressed & J_A)) {
-                if (item->on_action) {
-                    item->on_action();
-                    render_setting_row(current_sel - scroll_offset, current_sel, 1);
-                }
+                continue;
             }
+            if (item->type == SETTING_TYPE_TOGGLE) {
+                *item->val_ptr ^= 1;
+            } else if (pressed & J_LEFT) {
+                if (*item->val_ptr > item->min_val) (*item->val_ptr)--;
+                else *item->val_ptr = item->max_val;
+            } else {
+                if (*item->val_ptr < item->max_val) (*item->val_ptr)++;
+                else *item->val_ptr = item->min_val;
+            }
+            item->on_change(*item->val_ptr);
+            render_setting_row((uint8_t)(current_sel - scroll_offset), current_sel);
         }
 
         // Exit on B or START
         if (pressed & (J_B | J_START)) {
-            fade_capture_current();
-            fade_to_black(2);
+            leave_settings();
             if (setting_music_enabled && !music_ready) {
                 music_play_menu();
                 music_ready = 1;
             } else if (!setting_music_enabled) {
                 stop_music_safe();
             }
-
-            HIDE_SPRITES;
-            for (uint8_t s = 0; s < 40; s++) hide_sprite(s);
-            SCX_REG = 0;
-            SCY_REG = 0;
             return STATE_MENU;
         }
     }
@@ -420,7 +469,8 @@ void help_box_load(uint8_t first, palette_color_t *pals) BANKED {
 
 // How to play (state_menu.c): row r (0..7) of page p of its text band into tiles (20) and, for
 // CGB, attrs (20 palettes). Row 0: HOW TO PLAY, rows 1..6 the page's text, row 7 the page number.
-// Centred; in the text *green*, #yellow#, $blue$ (GD's highlighted words).
+// Centred; in the text *green*, #yellow#, $blue$ (GD's highlighted words), a / b the jump and
+// the checkpoint button (FLIP A/B swaps them).
 #define HP_PAGES 8
 #define HP_PAL_TEXT  5
 #define HP_PAL_GREEN 6
@@ -430,17 +480,19 @@ void help_box_load(uint8_t first, palette_color_t *pals) BANKED {
 #define HP_LT    (101u + 11u)   // state_menu.c HB_LT, HB_ARROW (help_box_load)
 #define HP_GT    (101u + 12u)
 static const char * const hp_text[HP_PAGES][6] = {
-    { "", "*PRESS A* OR *UP*", "TO JUMP", "", "*HOLD* TO KEEP", "JUMPING" },
+    { "", "*PRESS a* OR *UP*", "TO JUMP", "", "*HOLD* TO KEEP", "JUMPING" },
     { "", "*HOLD* TO FLY UP", "", "*RELEASE* TO", "FLY DOWN", "" },
     { "", "*PRESS* TO SWITCH", "GRAVITY", "", "", "" },
     { "", "*PRESS* TO JUMP", "IN THE AIR", "", "", "" },
     { "#JUMP ORBS# WORK", "WHEN YOU TOUCH THEM", "", "*PRESS* WHILE", "TOUCHING AN ORB", "TO USE IT" },
     { "", "#JUMP PADS# LAUNCH", "YOU AS SOON AS", "YOU TOUCH THEM", "", "" },
     { "*START* PAUSES", "", "PICK $PRACTICE MODE$", "IN THE PAUSE MENU", "TO PLAY WITH", "*CHECKPOINTS*" },
-    { "*B* PLACES A", "CHECKPOINT", "*DOWN* REMOVES", "THE LAST ONE", "AUTO CHECKPOINTS", "ARE IN SETTINGS" },
+    { "*b* PLACES A", "CHECKPOINT", "*DOWN* REMOVES", "THE LAST ONE", "AUTO CHECKPOINTS", "ARE IN SETTINGS" },
 };
 
 static uint8_t hp_char(char c) {
+    if (c == 'a') c = setting_flip_ab ? 'B' : 'A';
+    else if (c == 'b') c = setting_flip_ab ? 'A' : 'B';
     if (c >= '0' && c <= '9') return (uint8_t)(FONT_PUSAB_START + 3 + (c - '0'));
     if (c >= 'A' && c <= 'Z') return (uint8_t)(FONT_PUSAB_START + 13 + (c - 'A'));
     if (c == '/') return (uint8_t)(FONT_PUSAB_START + 2);

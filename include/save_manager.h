@@ -27,8 +27,11 @@ void init_save_system(void) BANKED;
 // Percent / coins of save slot `slot` (any slot)
 uint8_t saved_level_progress(uint8_t slot, uint8_t is_practice) BANKED;
 uint8_t saved_level_coins(uint8_t slot) BANKED;
-// SETTINGS -> wipe: every slot's progress and coins
+// SETTINGS -> WIPE SAVE: every slot's progress and coins / the settings, icon and colours back to
+// the defaults / the whole save (takes effect at the next boot: reset() after it)
 void clear_all_level_saves(void) BANKED;
+void clear_settings(void) BANKED;
+void clear_whole_save(void) BANKED;
 void save_game_data(void) BANKED;
 void record_level_progress(uint8_t level_idx, uint8_t pct, uint8_t is_practice) BANKED;
 void record_level_coins(uint8_t level_idx, uint8_t coins) BANKED;
