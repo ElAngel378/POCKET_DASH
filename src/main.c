@@ -83,11 +83,13 @@ static void step_music(void) {
     }
   }
   uint8_t prev_ie = IE_REG;
-  // In a level (bg_vbl_on) a tick runs whole (see above). Elsewhere the scanline (STAT) handler,
-  // when it is on, may nest, with VBlank: the DMG menus change SCX at a scanline, and a music
-  // tick in the way made that land up to 7 lines late (the sky's top rows jumped).
-  uint8_t nest = (!bg_vbl_on && (prev_ie & LCD_IFLAG)) ? (uint8_t)(VBL_IFLAG | LCD_IFLAG) : 0;
+  // The scanline (STAT) handler, when it is on, may come in the middle of a tick: the DMG menus
+  // change SCX at a scanline, and a tick in the way makes that land up to 33 lines late (the sky's
+  // top rows, then the title's side buttons jumped). No level uses it: there a tick runs whole (see
+  // above). VBlank may nest too where its handler runs no music (bg_vbl_on: music_vbl_run).
+  uint8_t nest = prev_ie & LCD_IFLAG;
   if (nest) {
+    if (!bg_vbl_on) nest |= VBL_IFLAG;
     IE_REG = nest;
     enable_interrupts();
   }
