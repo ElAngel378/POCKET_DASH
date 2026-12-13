@@ -73,9 +73,9 @@ static const uint8_t bg_modes[4][2] = { { 0, 0 }, { 1, 0 }, { 0, STRIPES_A }, { 
 
 static void ui_load(void) {
     ui_show_bg = !setting_show_bg_enabled ? SHOW_BG_OFF : setting_parallax_enabled ? SHOW_BG_ON : SHOW_BG_STA;
-    ui_bg_mode = 0;
-    for (uint8_t i = 1; i < 4u; i++)
-        if (setting_bg_shades == bg_modes[i][0] && setting_bg_stripes == bg_modes[i][1]) ui_bg_mode = i;
+    // (bg_modes the other way. Not a search through it: SDCC 4.5 compared setting_bg_stripes with
+    // itself there, and every mode without shades showed as D)
+    ui_bg_mode = setting_bg_shades ? 1u : (setting_bg_stripes == STRIPES_A) ? 2u : (setting_bg_stripes == STRIPES_B) ? 3u : 0u;
 }
 
 static void stop_music_safe(void) {
