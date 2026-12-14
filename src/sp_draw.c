@@ -996,8 +996,6 @@ void process_sprite_logic(
         if (obj == OBJ_LEVEL_END) {
             if (end_anim_state == END_ANIM_INACTIVE && px >= (obj_x - 180u)) {
                 end_trigger_requested = 1;
-                end_trigger_obj_x = obj_x;
-                end_trigger_obj_y = cache->py[i];
                 cache->activated[i] = 1;
             }
             continue;

@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "end_wall.h"
 #include "gameplay.h"
 #include "player.h"
 #include "assets.h"
@@ -61,47 +62,17 @@ static void apply_custom_player_palette(void) {
 
 // Level end animation timings
 #define LEVEL_END_SHAKE_FRAMES 108  // Screen shake duration (1.8s at 60fps)
-#define LEVEL_END_PULL_FRAMES   72  // Magnetic pull towards end trigger (~1.2s)
-#define LEVEL_END_OVERSHOOT_PX  14  // Y overshoot amplitude in pixels
-
-// Precomputed reverse-easing (quadratic ease-in: 256 * (t/72)^2)
-static const uint16_t level_end_ease_in[73] = {
-      0,   0,   0,   0,   1,   1,   2,   2,   3,   4,
-      5,   6,   7,   8,  10,  11,  13,  14,  16,  18,
-     20,  22,  24,  26,  28,  31,  33,  36,  39,  42,
-     44,  47,  51,  54,  57,  60,  64,  68,  71,  75,
-     79,  83,  87,  91,  96, 100, 104, 109, 114, 119,
-    123, 128, 134, 139, 144, 149, 155, 160, 166, 172,
-    178, 184, 190, 196, 202, 209, 215, 222, 228, 235,
-    242, 249, 256
-};
-
-// Precomputed Y overshoot arc (parabola: 255 * 4 * (t/72) * (1 - t/72))
-static const uint8_t level_end_arc[73] = {
-      0,  14,  28,  41,  54,  66,  78,  90, 101, 112,
-    122, 132, 142, 151, 160, 168, 176, 184, 191, 198,
-    205, 211, 216, 222, 227, 231, 235, 239, 242, 245,
-    248, 250, 252, 253, 254, 255, 255, 255, 254, 253,
-    252, 250, 248, 245, 242, 239, 235, 231, 227, 222,
-    216, 211, 205, 198, 191, 184, 176, 168, 160, 151,
-    142, 132, 122, 112, 101,  90,  78,  66,  54,  41,
-     28,  14,   0
-};
 
 // End-animation state — non-static so sp_draw.c can reference them via gameplay.h externs
 uint8_t  end_anim_state;
 uint8_t  end_anim_frame;
 uint8_t  end_shake_timer;
 uint8_t  end_trigger_requested;
-uint16_t end_trigger_obj_x;
-uint16_t end_trigger_obj_y;
 
 static uint16_t locked_scroll_px;
 static uint16_t locked_cam_py;
-static int16_t end_start_x;
-static int16_t end_start_y;
-static int16_t end_target_x;
-static int16_t end_target_y;
+static uint8_t end_cov;        // END_PULL_*: how much of the player the wall covers in this frame
+static uint8_t end_next_cut;   // the next frame, if it needs the player's image cut at the wall, else 0
 static uint8_t last_bg_phase = 0xFF;
 static uint8_t bg_drift_px = 0;
 
@@ -357,6 +328,7 @@ static uint8_t cube_mirror;  // bit 0 gravity_flipped, bit 1 view_rev: the ship 
                              // the cube and the ball spin the other way with one of them (cube_turn)
 static uint8_t cube_img_mir; // cube_mirror the frame shown was chosen in
 static uint8_t cube_req_mir; // ... and the one being copied
+static uint8_t cube_req_cut; // the level end's frame the one being copied is cut for (end_wall.c), 0: whole
 static uint8_t ship_tilt;    // ship image shown (eased towards the flight direction)
 static uint8_t ufo_tilt;     // ... and the UFO's
 
@@ -461,21 +433,37 @@ static void ufo_tilt_update(void) {
     else if (ufo_tilt > target) ufo_tilt--;
 }
 
+// Is frame want drawn flipped across (as the drawing in play_level does)?
+static uint8_t player_frame_flipx(uint8_t want) {
+    if (want >= PL_MINI_CUBE) return (want >= PL_MINI_CUBE + MINI_CUBE_FRAMES);
+    if (want >= PL_MINI) {
+        if (player.mode == MODE_BALL) return (cube_turn(ball_step()) >= 3u * MINI_BALL_FRAMES);
+        if (player.mode == MODE_UFO && ufo_tilt > UFO_FRAME_LEVEL) return !view_rev;
+        return view_rev;
+    }
+    if (PL_TILTED(want)) return view_rev;
+    return ((want >= PL_BALL ? (uint8_t)(want - PL_BALL) : want) >= CUBE_ICON_FRAMES);
+}
+
 // Asks for frame want (copied into the other buffer if it is not the one shown) and returns the
 // frame id shown this frame, in the buffer at sprite tile cube_front * 4
 static uint8_t player_frame_show(uint8_t want) {
-    if (cube_req != 0xFF && !bg_cube_pending) {
+    uint8_t cut = (end_anim_state == END_ANIM_PULL) ? end_next_cut : 0;
+    // (an image cut at the end wall only with the frame it is cut for)
+    if (cube_req != 0xFF && !bg_cube_pending && (!cube_req_cut || cube_req_cut == end_anim_frame)) {
         cube_front ^= 1;
         cube_shown = cube_req;
         cube_img_mir = cube_req_mir;
         cube_req = 0xFF;
     }
-    uint8_t same = (PL_KEY(want) == PL_KEY(cube_shown));
+    uint8_t same = (!cut && (end_anim_state != END_ANIM_PULL || end_cov != END_PULL_CUT) && PL_KEY(want) == PL_KEY(cube_shown));
     if (same) cube_img_mir = cube_mirror;
     else if (cube_req == 0xFF) {
         bg_cube_src = player_frame_src(want);
         bg_cube_bank = player_frame_bank(want);
         bg_cube_dst = (uint8_t *)(0x8000u + ((uint16_t)(cube_front ^ 1u) << 6));
+        if (cut) bg_cube_src = end_pull_image(bg_cube_src, bg_cube_bank, cut, player_frame_flipx(want));
+        cube_req_cut = cut;
         cube_req = want;
         cube_req_mir = cube_mirror;
         bg_cube_pending = (want >= PL_MINI_CUBE) ? 2u : 4u;   // tiles (DMG: copied a few per VBlank)
@@ -1033,18 +1021,10 @@ static void start_end_anim(void) {
         ? (uint16_t)(-(int16_t)cam_px - MIRROR_PLAYER_SCREEN_X)
         : ((cam_px > PLAYER_SCREEN_X) ? (cam_px - PLAYER_SCREEN_X) : 0);
     locked_cam_py = cam_py;
-    end_start_x = view_rev ? MIRROR_PLAYER_SCREEN_X : ((cam_px < PLAYER_SCREEN_X) ? (uint8_t)cam_px : PLAYER_SCREEN_X);
-    end_start_y = (int16_t)PLAYER_WORLD_Y() + player_draw_dy - (int16_t)cam_py;
-
-    if (!view_rev) {
-        end_target_x = 168; // Exit off the right edge of the screen before disappearing
-    } else {
-        end_target_x = (int16_t)-16; // Exit off the left edge of the screen in mirror mode
-    }
-    int16_t ty = (int16_t)end_trigger_obj_y - (int16_t)locked_cam_py;
-    if (ty < 32) ty = 40;
-    if (ty > 112) ty = 80;
-    end_target_y = ty;
+    end_x0 = view_rev ? MIRROR_PLAYER_SCREEN_X : ((cam_px < PLAYER_SCREEN_X) ? (uint8_t)cam_px : PLAYER_SCREEN_X);
+    int16_t y = (int16_t)PLAYER_WORLD_Y() + player_draw_dy - (int16_t)cam_py;
+    end_y0 = (y < 0) ? 0 : (y > 143) ? 143u : (uint8_t)y;
+    end_cov = END_PULL_CLEAR;
     end_trigger_requested = 0;
 }
 
@@ -1718,7 +1698,6 @@ void play_level(uint8_t idx) BANKED {
         // Where the camera stops, the level ends: every level, with a Level end object or not
         if (cam_px >= max_scroll_px && end_anim_state == END_ANIM_INACTIVE && !player.dead && !end_trigger_requested) {
             end_trigger_requested = 1;
-            end_trigger_obj_y = PLAYER_WORLD_Y();
         }
         if (end_trigger_requested && end_anim_state == END_ANIM_INACTIVE) start_end_anim();
 
@@ -1799,29 +1778,30 @@ void play_level(uint8_t idx) BANKED {
             else if (final_py > 144) final_py = 144;
         } else if (end_anim_state == END_ANIM_PULL) {
             scroll_px = locked_scroll_px;
-            end_anim_frame++;
-            if (end_anim_frame > LEVEL_END_PULL_FRAMES) end_anim_frame = LEVEL_END_PULL_FRAMES;
-
-            int16_t dx = end_target_x - end_start_x;
-            int16_t dy = end_target_y - end_start_y;
-            uint16_t factor = level_end_ease_in[end_anim_frame];
-            uint8_t arc = level_end_arc[end_anim_frame];
-
-            int16_t cur_x = end_start_x + (int16_t)(((int32_t)dx * factor) >> 8);
-            int16_t cur_y = end_start_y + (int16_t)(((int32_t)dy * factor) >> 8) - (int16_t)(((int16_t)LEVEL_END_OVERSHOOT_PX * arc) >> 8);
-            if (cur_y < 8) cur_y = 8;
-            sprite_x_final = (uint8_t)cur_x;
-            final_py = cur_y;
-            // the spin goes on as in the level (player.c): counted up in mirror mode too, cube_turn
-            // turns it round (counted down, its half steps went the other way: 3 on, 1 back)
-            player.anim_timer += 10;
-            if (player.anim_timer >= 21) {
-                player.anim_timer -= 21;
-                player.anim_frame++;
-                if (player.anim_frame >= 24) player.anim_frame = 0;
+            // At the wall the player's image is cut for one place: the pull goes on once the image cut
+            // for the next frame is in VRAM (asked for a frame ahead, player_frame_show)
+            uint8_t f = (uint8_t)(end_anim_frame + 1u);
+            uint8_t cov = end_pull_at(f);
+            if (cov != END_PULL_CUT || (cube_req != 0xFF && !bg_cube_pending && cube_req_cut == f)) {
+                end_anim_frame = f;
+                end_cov = cov;
+                // the spin goes on as in the level (player.c): counted up in mirror mode too, cube_turn
+                // turns it round (counted down, its half steps went the other way: 3 on, 1 back). Not for
+                // a mini image at the wall: it is drawn flipped by the step, the cut one is a frame older
+                if (!player.mini || cov != END_PULL_CUT) player.anim_timer += 10;
+                if (player.anim_timer >= 21) {
+                    player.anim_timer -= 21;
+                    player.anim_frame++;
+                    if (player.anim_frame >= 24) player.anim_frame = 0;
+                }
             }
+            f = (uint8_t)(end_anim_frame + 1u);
+            end_next_cut = (end_pull_at(f) == END_PULL_CUT) ? f : 0;
+            end_pull_at(end_anim_frame);
+            sprite_x_final = end_x;
+            final_py = end_y;
 
-            if (end_anim_frame >= LEVEL_END_PULL_FRAMES) {
+            if (end_anim_frame >= END_PULL_FRAMES) {
                 end_anim_state = END_ANIM_SHAKE;
                 end_shake_timer = LEVEL_END_SHAKE_FRAMES;
                 // the shake moves the view down up to 2 px: ground below the ground rows too
@@ -1833,6 +1813,7 @@ void play_level(uint8_t idx) BANKED {
             scroll_px = locked_scroll_px;
             sprite_x_final = 0;
             final_py = 0;
+            end_cov = END_PULL_GONE;
         }
 
         PROF_MARK(5);   // player sprite
@@ -1879,7 +1860,8 @@ void play_level(uint8_t idx) BANKED {
             }
         }
 
-        if (end_anim_state != END_ANIM_SHAKE && player.mini) {
+        uint8_t pl_shown = (end_anim_state == END_ANIM_INACTIVE || end_cov != END_PULL_GONE);
+        if (pl_shown && player.mini) {
             // Mini size: one 8x16 sprite, image in its top half, drawn at box top - 1
             // like Famidash (x .. x+7, y+3 .. y+10). Cube, ship, ball, UFO: their turned images
             // (mini_cube_frames.png, mini_frames.png) streamed like the big player's into the
@@ -1954,7 +1936,7 @@ void play_level(uint8_t idx) BANKED {
             shadow_OAM[oam_index].tile = tile;
             shadow_OAM[oam_index].prop = prop;
             oam_index++;
-        } else if (end_anim_state != END_ANIM_SHAKE) {
+        } else if (pl_shown) {
             if (player.mode == MODE_SHIP || player.mode == MODE_UFO) {
                 // the ship, or Famidash's UFO (1 px above the cube's place, like Famidash's UFO_0):
                 // tilted images, upside down when the gravity is flipped, mirrored in mirror mode

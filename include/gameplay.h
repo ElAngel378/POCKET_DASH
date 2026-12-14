@@ -19,8 +19,6 @@ extern volatile uint8_t cgb_music_tick;
 
 extern uint8_t  end_anim_state;
 extern uint8_t  end_trigger_requested;
-extern uint16_t end_trigger_obj_x;
-extern uint16_t end_trigger_obj_y;
 
 // Ship / ball with no ceiling in sight: the camera y centres the last mode portal taken (its
 // top y in world px, set by sp_draw.c), like GD.
