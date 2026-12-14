@@ -563,7 +563,9 @@ GameState update_new_menu_select_state(void) BANKED {
     add_VBL(level_select_vbl_isr);
     add_LCD(level_select_stat_isr);
     STAT_REG |= STATF_LYC;
-    LYC_REG = 30;   // one line early: level_select_stat_isr waits for line 31
+    // LYC 30 (one line early: level_select_stat_isr waits for line 31), and the scroll it uses: left
+    // in the middle of a slide, it still held that one, for a frame
+    level_select_vbl_isr();
     set_interrupts(VBL_IFLAG | LCD_IFLAG | TIM_IFLAG);
     enable_interrupts();
 
