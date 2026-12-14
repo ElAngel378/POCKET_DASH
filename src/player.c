@@ -17,13 +17,6 @@
 
 uint8_t level_max_fall_7;   // player.h
 
-static const uint8_t mod6_table[24] = {
-    0, 1, 2, 3, 4, 5,
-    0, 1, 2, 3, 4, 5,
-    0, 1, 2, 3, 4, 5,
-    0, 1, 2, 3, 4, 5
-};
-
 uint8_t player_draw_dy;   // player.h
 static uint8_t draw_was_flipped;
 
@@ -54,6 +47,11 @@ static void player_draw_dy_step(void) {
     draw_was_flipped = flipped;
 }
 
+// the cube's rotation (cube_turn_update)
+#define CUBE_TURN_NONE 0xFF
+static uint16_t cube_angle, cube_angle_shown;
+static uint8_t cube_turn_step = CUBE_TURN_NONE;     // the step set last (_NONE: another mode's turn)
+
 void player_init(Player* p, uint16_t start_x, int16_t start_y) BANKED {
     p->world_x = start_x;
     p->world_y.w = (uint16_t)start_y << 8;
@@ -62,6 +60,7 @@ void player_init(Player* p, uint16_t start_x, int16_t start_y) BANKED {
     p->dead = 0;
     p->anim_timer = 0;
     p->anim_frame = 0;
+    cube_turn_step = CUBE_TURN_NONE;
     p->gravity_flipped = 0;
     p->mode = MODE_CUBE;
     p->reversed = 0;
@@ -569,6 +568,36 @@ static uint8_t saw_corner(const uint8_t *col_ptr, int16_t y, uint8_t xin, uint8_
 #define COL_AT(off, y) col_at((int16_t)(y), (off))
 #define SPIKE(off, y) spike_at(GET_COL_FAST(off), (int16_t)(y), (uint8_t)(wx + (off)) & 15u)
 
+// The cube's rotation is GDA's (src/player.c cube_gamemode, draw_player lerp_angle), 0x10000 a turn:
+// 7 degrees a frame in the air; when it lands the angle snaps to the nearest side, also when it
+// jumps on at once. GDA does both a frame later: here the picture is a frame late already (copied
+// to VRAM), and the cube must be tilted in its first frame off the ground. The picture follows the
+// angle: half of what is left each frame, the last bit at once, so a landing eases out. Shown in
+// half steps (7.5 degrees, 48 a turn).
+#define CUBE_TURN_AIR 0x500u
+#define CUBE_TURN_LAST 0x600        // GDA: a move under 0x300 goes all the way
+
+static void cube_turn_update(uint8_t landed) {
+    uint8_t s = (uint8_t)((player.anim_frame << 1) + (player.anim_timer >= 11u ? 1u : 0u));
+    if (cube_turn_step == CUBE_TURN_NONE) {
+        cube_angle = cube_angle_shown = 0;          // out of another mode: upright, like GDA
+    } else if (s != cube_turn_step) {
+        cube_angle = cube_angle_shown = s * 0x555u; // set from outside: a checkpoint, the spin turned round
+    }
+    if (landed) cube_angle = (cube_angle + 0x1FFFu) & 0xC000u;
+    if (!player.on_ground) cube_angle += CUBE_TURN_AIR;     // (landed: it jumps)
+
+    int16_t d = (int16_t)(cube_angle - cube_angle_shown);
+    if (d < CUBE_TURN_LAST && d > -CUBE_TURN_LAST) cube_angle_shown = cube_angle;
+    else cube_angle_shown += (uint16_t)(d >> 1);
+
+    s = (uint8_t)(((uint16_t)(uint8_t)(cube_angle_shown >> 8) * 3u + 8u) >> 4);
+    if (s >= 48u) s = 0;
+    cube_turn_step = s;
+    player.anim_frame = (uint8_t)(s >> 1);
+    player.anim_timer = (s & 1u) ? 11u : 0;
+}
+
 uint8_t player_update(
         Player* p_arg,
         uint8_t joy,
@@ -583,7 +612,6 @@ uint8_t player_update(
     if (p->level_complete) return 0;
 
     uint8_t mini = p->mini;
-    uint8_t was_on_ground = p->on_ground;
 
     // Acceleration & gravity
     if (p->mode == MODE_SHIP) {
@@ -831,13 +859,7 @@ uint8_t player_update(
     }
 
 
-    // Falling off a ledge / block: start rotation at frame 1 if resting flat (frame 0)
-    if (was_on_ground && !p->on_ground && p->mode == MODE_CUBE) {
-        if (p->anim_frame == 0 || mod6_table[p->anim_frame] == 0) {
-            p->anim_frame = (uint8_t)((p->anim_frame + 1u) % 24u);
-            p->anim_timer = 0;
-        }
-    }
+    uint8_t cube_landed = p->on_ground;     // (before a jump: cube_turn_update)
 
     // Ground jump handling
     if (p->on_ground) {
@@ -866,23 +888,11 @@ uint8_t player_update(
     }
     p->ufo_orbed = 0;
 
-    // Animation Update
-    if (p->on_ground && p->mode != MODE_BALL) {
-        // Landed mid-spin: settle onto the NEAREST square side, in half steps (7.5 deg, 12 a
-        // quarter turn; the half step is anim_timer >= 11, as drawn in the air), 2 a frame.
-        // Past 45 deg -> finish the spin forwards; before it -> roll backwards instead.
-        uint8_t s = (uint8_t)((p->anim_frame << 1) + (p->anim_timer >= 11u ? 1u : 0u));
-        uint8_t q = (uint8_t)((mod6_table[p->anim_frame] << 1) + (s & 1u));
-        if (q != 0) {
-            if (q >= 6) s += (q == 11) ? 1 : 2;
-            else s -= (q == 1) ? 1 : 2;
-            if (s >= 48) s -= 48;
-            p->anim_frame = (uint8_t)(s >> 1);
-            p->anim_timer = (s & 1u) ? 11 : 0;
-        } else {
-            p->anim_timer = 0;
-        }
+    // Animation Update (ship, UFO: images of their own, gameplay.c)
+    if (p->mode == MODE_CUBE) {
+        cube_turn_update(cube_landed);
     } else {
+        cube_turn_step = CUBE_TURN_NONE;
         p->anim_timer += 10;
         if (p->anim_timer >= 21) {
             p->anim_timer -= 21;
