@@ -49,7 +49,7 @@ static void player_draw_dy_step(void) {
 
 // the cube's rotation (cube_turn_update)
 #define CUBE_TURN_NONE 0xFF
-static uint16_t cube_angle, cube_angle_shown;
+static uint8_t cube_angle, cube_angle_shown;
 static uint8_t cube_turn_step = CUBE_TURN_NONE;     // the step set last (_NONE: another mode's turn)
 
 void player_init(Player* p, uint16_t start_x, int16_t start_y) BANKED {
@@ -568,33 +568,51 @@ static uint8_t saw_corner(const uint8_t *col_ptr, int16_t y, uint8_t xin, uint8_
 #define COL_AT(off, y) col_at((int16_t)(y), (off))
 #define SPIKE(off, y) spike_at(GET_COL_FAST(off), (int16_t)(y), (uint8_t)(wx + (off)) & 15u)
 
-// The cube's rotation is GDA's (src/player.c cube_gamemode, draw_player lerp_angle), 0x10000 a turn:
-// 7 degrees a frame in the air; when it lands the angle snaps to the nearest side, also when it
-// jumps on at once. GDA does both a frame later: here the picture is a frame late already (copied
-// to VRAM), and the cube must be tilted in its first frame off the ground. The picture follows the
-// angle: half of what is left each frame, the last bit at once, so a landing eases out. Shown in
-// half steps (7.5 degrees, 48 a turn).
-#define CUBE_TURN_AIR 0x500u
-#define CUBE_TURN_LAST 0x600        // GDA: a move under 0x300 goes all the way
+// The cube's rotation is GDA's (src/player.c cube_gamemode), 256 a turn: 7 degrees a frame in the
+// air; when it lands the angle snaps to the nearest side, also when it jumps on at once. GDA does
+// both a frame later: here the picture is a frame late already (copied to VRAM), and the cube must
+// be tilted in its first frame off the ground. The picture follows the angle 15 degrees a frame (not
+// GDA's half of what is left: the user found that slow), and on the ground always shows the last
+// one before the side. Shown in half steps (7.5 degrees, 48 a turn).
+#define CUBE_TURN_AIR 5u
+#define CUBE_TURN_MAX 11u
+#define CUBE_TURN_ONE 5u     // a half step
 
 static void cube_turn_update(uint8_t landed) {
-    uint8_t s = (uint8_t)((player.anim_frame << 1) + (player.anim_timer >= 11u ? 1u : 0u));
-    if (cube_turn_step == CUBE_TURN_NONE) {
-        cube_angle = cube_angle_shown = 0;          // out of another mode: upright, like GDA
-    } else if (s != cube_turn_step) {
-        cube_angle = cube_angle_shown = s * 0x555u; // set from outside: a checkpoint, the spin turned round
+    uint8_t s = (uint8_t)(player.anim_frame << 1);
+    if ((uint8_t)player.anim_timer >= 11u) s++;
+    if (s != cube_turn_step) {
+        // out of another mode: upright, like GDA; else set from outside: a checkpoint, the spin turned round
+        cube_angle = cube_angle_shown = (cube_turn_step == CUBE_TURN_NONE) ? 0 : (uint8_t)(((uint16_t)s << 4) / 3u);
     }
-    if (landed) cube_angle = (cube_angle + 0x1FFFu) & 0xC000u;
+    if (landed) {
+        cube_angle = (uint8_t)(cube_angle + 0x1Fu) & 0xC0u;
+        if (player.on_ground && cube_angle == cube_angle_shown && s == cube_turn_step) return;  // at rest
+    }
     if (!player.on_ground) cube_angle += CUBE_TURN_AIR;     // (landed: it jumps)
 
-    int16_t d = (int16_t)(cube_angle - cube_angle_shown);
-    if (d < CUBE_TURN_LAST && d > -CUBE_TURN_LAST) cube_angle_shown = cube_angle;
-    else cube_angle_shown += (uint16_t)(d >> 1);
+    uint8_t a = cube_angle_shown;
+    uint8_t d = (uint8_t)(cube_angle - a + CUBE_TURN_MAX);     // what is left, from -_MAX
+    if (d > CUBE_TURN_MAX * 2u) {
+        if ((uint8_t)(d - CUBE_TURN_MAX) & 0x80u) a -= CUBE_TURN_MAX;
+        else a += CUBE_TURN_MAX;
+    } else {
+        a = cube_angle;
+        if (player.on_ground) {
+            if (d > CUBE_TURN_MAX + CUBE_TURN_ONE + 1u) a -= CUBE_TURN_ONE;
+            else if (d < CUBE_TURN_MAX - CUBE_TURN_ONE - 1u) a += CUBE_TURN_ONE;
+        }
+    }
+    cube_angle_shown = a;
 
-    s = (uint8_t)(((uint16_t)(uint8_t)(cube_angle_shown >> 8) * 3u + 8u) >> 4);
+    // (a * 3 + 8) / 16 in 8 bits
+    s = a & 0x0Fu;
+    s = (uint8_t)(s + s + s + 8u) >> 4;
+    a >>= 4;
+    s += (uint8_t)(a + a + a);
     if (s >= 48u) s = 0;
     cube_turn_step = s;
-    player.anim_frame = (uint8_t)(s >> 1);
+    player.anim_frame = s >> 1;
     player.anim_timer = (s & 1u) ? 11u : 0;
 }
 
