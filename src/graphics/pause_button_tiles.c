@@ -5,7 +5,7 @@
 #include <gb/cgb.h>
 #include "pause_buttons.h"
 #include "death_effect.h"
-#include "ship1.h"
+#include "end_wall.h"
 #include "../sprites/sprite_blob_offsets.h"
 
 extern const unsigned char FontPusab[];
@@ -145,8 +145,8 @@ void init_pause_tiles(void) BANKED {
     }
 }
 
-void restore_ship_tiles(void) BANKED {
-    set_sprite_data(SHIP_TILE_BASE, SHIP_TILE_COUNT, sprite_tiles + (SPRITE_BLOB_SHIP * 16u));
+void restore_end_wall_tiles(void) BANKED {
+    set_sprite_data(END_WALL_TILE_BASE, END_WALL_TILE_COUNT, sprite_tiles + (SPRITE_BLOB_END_WALL * 16u));
 }
 
 void load_checkpoint_tiles(void) BANKED {

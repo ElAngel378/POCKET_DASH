@@ -59,10 +59,10 @@ static uint8_t att_sx0;      // OAM x of the first character at att_x0
 
 void attempt_text_load_tiles(void) BANKED {
     static const uint8_t blank[16] = {0};
-    // DMG: the glyphs overwrite the ship frames (tiles 36..63), so only while the text is on
-    // (attempt_text_hide / attempt_text_draw put the ship back when it is off)
+    // DMG: the glyphs overwrite the end wall's tiles (36..63), so only while the text is on
+    // (attempt_text_hide / attempt_text_draw put them back when it is off)
     if (_cpu != CGB_TYPE && !att_on) return;
-    // CGB: VRAM bank 1 (free there), so the ship frames in bank 0 stay intact
+    // CGB: VRAM bank 1 (free there), so the end wall's in bank 0 stay intact
     if (_cpu == CGB_TYPE) VBK_REG = 1;
     for (uint8_t k = 0; k < ATT_GLYPHS; k++) {
         uint8_t t = (uint8_t)(ATT_TILE_BASE + (k << 1));
@@ -95,7 +95,7 @@ void attempt_text_start(uint8_t show, uint16_t scroll_x, uint16_t cam_y) BANKED 
 }
 
 void attempt_text_hide(void) BANKED {
-    if (att_on && _cpu != CGB_TYPE) restore_ship_tiles();
+    if (att_on && _cpu != CGB_TYPE) restore_end_wall_tiles();
     att_on = 0;
 }
 

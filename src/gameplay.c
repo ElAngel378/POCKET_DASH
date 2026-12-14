@@ -462,7 +462,7 @@ static uint8_t player_frame_show(uint8_t want) {
         bg_cube_src = player_frame_src(want);
         bg_cube_bank = player_frame_bank(want);
         bg_cube_dst = (uint8_t *)(0x8000u + ((uint16_t)(cube_front ^ 1u) << 6));
-        if (cut) bg_cube_src = end_pull_image(bg_cube_src, bg_cube_bank, cut, player_frame_flipx(want));
+        if (cut) bg_cube_src = end_pull_image(bg_cube_src, bg_cube_bank, player_frame_flipx(want));
         cube_req_cut = cut;
         cube_req = want;
         cube_req_mir = cube_mirror;
@@ -973,7 +973,7 @@ static uint8_t pause_menu(uint8_t idx) {
 
     // The pause tiles borrowed these (exit and restart reload all sprite tiles)
     restore_death_tiles();
-    restore_ship_tiles();
+    restore_end_wall_tiles();
     if (practice_mode) load_checkpoint_tiles();
     attempt_text_load_tiles();
 
@@ -1025,6 +1025,9 @@ static void start_end_anim(void) {
     int16_t y = (int16_t)PLAYER_WORLD_Y() + player_draw_dy - (int16_t)cam_py;
     end_y0 = (y < 0) ? 0 : (y > 143) ? 143u : (uint8_t)y;
     end_cov = END_PULL_CLEAR;
+    y = (int16_t)(max_scroll_px - cam_px);
+    end_wall_off = (y > 32) ? 32u : (uint8_t)y;
+    end_pull_next(1);
     end_trigger_requested = 0;
 }
 
@@ -1781,10 +1784,14 @@ void play_level(uint8_t idx) BANKED {
             // At the wall the player's image is cut for one place: the pull goes on once the image cut
             // for the next frame is in VRAM (asked for a frame ahead, player_frame_show)
             uint8_t f = (uint8_t)(end_anim_frame + 1u);
-            uint8_t cov = end_pull_at(f);
+            uint8_t cov = end_ncov;
             if (cov != END_PULL_CUT || (cube_req != 0xFF && !bg_cube_pending && cube_req_cut == f)) {
                 end_anim_frame = f;
                 end_cov = cov;
+                end_x = end_nx;
+                end_y = end_ny;
+                end_pull_next((uint8_t)(f + 1u));
+                end_next_cut = (end_ncov == END_PULL_CUT) ? (uint8_t)(f + 1u) : 0;
                 // the spin goes on as in the level (player.c): counted up in mirror mode too, cube_turn
                 // turns it round (counted down, its half steps went the other way: 3 on, 1 back). Not for
                 // a mini image at the wall: it is drawn flipped by the step, the cut one is a frame older
@@ -1795,9 +1802,6 @@ void play_level(uint8_t idx) BANKED {
                     if (player.anim_frame >= 24) player.anim_frame = 0;
                 }
             }
-            f = (uint8_t)(end_anim_frame + 1u);
-            end_next_cut = (end_pull_at(f) == END_PULL_CUT) ? f : 0;
-            end_pull_at(end_anim_frame);
             sprite_x_final = end_x;
             final_py = end_y;
 
@@ -1998,6 +2002,13 @@ void play_level(uint8_t idx) BANKED {
         // DMG: the text's glyphs are in the ship's tiles (a ship portal while it is shown)
         if (_cpu != CGB_TYPE && player.mode == MODE_SHIP) attempt_text_hide();
         oam_index = attempt_text_draw(oam_index, scroll_px, cam_py);
+        if (cam_px + END_PARTICLES_AHEAD >= max_scroll_px) {
+            uint16_t ground = (level_map_h << 4) - cam_py;
+            oam_index = end_particles_draw(oam_index, (uint8_t)(max_scroll_px - cam_px),
+                                           (uint8_t)((ground > 144u ? 144u : (uint8_t)ground) - cur_shake_y), (uint8_t)cur_shake_x);
+        } else {
+            end_particle_t = 0;
+        }
         // hide what the last frame showed past this frame's sprites, and remember only this
         // frame's (keeping the highest ever cleared up to 40 sprites every frame)
         if (oam_index < previous_oam_index) oam_clear_rest(oam_index);

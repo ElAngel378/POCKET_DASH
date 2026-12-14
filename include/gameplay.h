@@ -18,6 +18,8 @@ extern volatile uint8_t cgb_music_tick;
 #define END_ANIM_SHAKE    2
 
 extern uint8_t  end_anim_state;
+extern uint8_t  end_anim_frame;
+extern uint8_t  end_shake_timer;
 extern uint8_t  end_trigger_requested;
 
 // Ship / ball with no ceiling in sight: the camera y centres the last mode portal taken (its

@@ -32,7 +32,7 @@
 void init_pause_tiles(void) BANKED;
 void load_checkpoint_tiles(void) BANKED;
 void restore_death_tiles(void) BANKED;
-void restore_ship_tiles(void) BANKED;
+void restore_end_wall_tiles(void) BANKED;
 void draw_pause_menu_sprites(uint8_t selected_btn) BANKED;
 void apply_pause_box_attributes(uint8_t apply) BANKED;
 void help_load_tiles(uint8_t dst, uint8_t what) BANKED;   // How to play's object tiles
