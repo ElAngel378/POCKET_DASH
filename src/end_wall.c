@@ -199,6 +199,8 @@ static uint8_t *particles_put(uint8_t *o, const uint8_t *p) __naked {
     4$:
         inc     hl
     5$:
+        xor     a, a                ; its y may be in the slot: if no other one takes the slot, it
+        ld      (de), a             ; would show the old sprite there
         inc     hl
         inc     hl
         jr      2$
