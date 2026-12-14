@@ -108,11 +108,11 @@ def cgb_art(m, sheet):
     return sheet
 
 
-_dmg_restyled = {}      # (metatile, variant) -> {quarter: the object there} of GO.DMG_SOLID / DMG_DOTTED
+_dmg_restyled = {}      # (metatile, variant) -> {quarter: the object there} of GO.DMG_SOLID / DMG_FLAT
 
 
 def dmg_restyle(m, variant, q, px):
-    """A Famidash metatile's DMG quarter: its pit spikes solid, its decoration dotted (gd_objects.py)"""
+    """A Famidash metatile's DMG quarter: its pit spikes solid, its decoration light grey (gd_objects.py)"""
     if not _dmg_restyled:
         import level_objects as LO
         for k, parts in GO.FAMIDASH.items():
@@ -120,7 +120,7 @@ def dmg_restyle(m, variant, q, px):
     key = _dmg_restyled.get((m, variant), _dmg_restyled.get((m, None), {})).get(q)
     if key in GO.DMG_SOLID:
         return tuple(3 if v == 2 else v for v in px)
-    return GO.dmg_dots(px) if key in GO.DMG_DOTTED else px
+    return GO.dmg_flat(px) if key in GO.DMG_FLAT else px
 
 
 def quarters(art, name, m, cgb, big_saw, sets=None):
