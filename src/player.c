@@ -17,6 +17,13 @@
 
 uint8_t level_max_fall_7;   // player.h
 
+static const uint8_t mod6_table[24] = {
+    0, 1, 2, 3, 4, 5,
+    0, 1, 2, 3, 4, 5,
+    0, 1, 2, 3, 4, 5,
+    0, 1, 2, 3, 4, 5
+};
+
 uint8_t player_draw_dy;   // player.h
 static uint8_t draw_was_flipped;
 
@@ -47,7 +54,7 @@ static void player_draw_dy_step(void) {
     draw_was_flipped = flipped;
 }
 
-// the cube's rotation (cube_turn_update)
+// the cube's rotation on CGB (cube_turn_update)
 #define CUBE_TURN_NONE 0xFF
 static uint8_t cube_angle, cube_angle_shown;
 static uint8_t cube_turn_step = CUBE_TURN_NONE;     // the step set last (_NONE: another mode's turn)
@@ -568,6 +575,7 @@ static uint8_t saw_corner(const uint8_t *col_ptr, int16_t y, uint8_t xin, uint8_
 #define COL_AT(off, y) col_at((int16_t)(y), (off))
 #define SPIKE(off, y) spike_at(GET_COL_FAST(off), (int16_t)(y), (uint8_t)(wx + (off)) & 15u)
 
+// CGB only (DMG has no time to spare: it keeps the cheaper turn in player_update).
 // The cube's rotation is GDA's (src/player.c cube_gamemode), 256 a turn: 7 degrees a frame in the
 // air; when it lands the angle snaps to the nearest side, also when it jumps on at once. GDA does
 // both a frame later: here the picture is a frame late already (copied to VRAM), and the cube must
@@ -630,6 +638,7 @@ uint8_t player_update(
     if (p->level_complete) return 0;
 
     uint8_t mini = p->mini;
+    uint8_t was_on_ground = p->on_ground;
 
     // Acceleration & gravity
     if (p->mode == MODE_SHIP) {
@@ -877,7 +886,13 @@ uint8_t player_update(
     }
 
 
-    uint8_t cube_landed = p->on_ground;     // (before a jump: cube_turn_update)
+    // DMG: falling off a ledge / block: start rotation at frame 1 if resting flat (frame 0)
+    if (was_on_ground && !p->on_ground && p->mode == MODE_CUBE && _cpu != CGB_TYPE) {
+        if (p->anim_frame == 0 || mod6_table[p->anim_frame] == 0) {
+            p->anim_frame = (uint8_t)((p->anim_frame + 1u) % 24u);
+            p->anim_timer = 0;
+        }
+    }
 
     // Ground jump handling
     if (p->on_ground) {
@@ -886,6 +901,7 @@ uint8_t player_update(
                 int16_t jf = mini ? MINI_JUMP_FORCE : JUMP_FORCE;
                 p->vel_y.w = (p->gravity_flipped) ? -jf : jf;
                 p->on_ground = 0;
+                was_on_ground = 2;      // jumped from the ground (cube_turn_update)
             } else if (p->mode == MODE_BALL && !p->ball_switched) {
                 p->gravity_flipped = !p->gravity_flipped;
                 int16_t sv = mini ? MINI_BALL_SWITCH_VEL : BALL_SWITCH_VEL;
@@ -907,17 +923,36 @@ uint8_t player_update(
     p->ufo_orbed = 0;
 
     // Animation Update (ship, UFO: images of their own, gameplay.c)
-    if (p->mode == MODE_CUBE) {
-        cube_turn_update(cube_landed);
-    } else {
-        cube_turn_step = CUBE_TURN_NONE;
-        p->anim_timer += 10;
-        if (p->anim_timer >= 21) {
-            p->anim_timer -= 21;
-            p->anim_frame++;
-            if (p->anim_frame >= 24) p->anim_frame = 0;
+    if (_cpu == CGB_TYPE) {
+        if (p->mode == MODE_CUBE) {
+            cube_turn_update(p->on_ground | (was_on_ground & 2u));
+            goto turned;
         }
+        cube_turn_step = CUBE_TURN_NONE;
+    } else if (p->on_ground && p->mode != MODE_BALL) {
+        // DMG, landed mid-spin: settle onto the NEAREST square side, in half steps (7.5 deg, 12 a
+        // quarter turn; the half step is anim_timer >= 11, as drawn in the air), 2 a frame.
+        // Past 45 deg -> finish the spin forwards; before it -> roll backwards instead.
+        uint8_t s = (uint8_t)((p->anim_frame << 1) + (p->anim_timer >= 11u ? 1u : 0u));
+        uint8_t q = (uint8_t)((mod6_table[p->anim_frame] << 1) + (s & 1u));
+        if (q != 0) {
+            if (q >= 6) s += (q == 11) ? 1 : 2;
+            else s -= (q == 1) ? 1 : 2;
+            if (s >= 48) s -= 48;
+            p->anim_frame = (uint8_t)(s >> 1);
+            p->anim_timer = (s & 1u) ? 11 : 0;
+        } else {
+            p->anim_timer = 0;
+        }
+        goto turned;
     }
+    p->anim_timer += 10;
+    if (p->anim_timer >= 21) {
+        p->anim_timer -= 21;
+        p->anim_frame++;
+        if (p->anim_frame >= 24) p->anim_frame = 0;
+    }
+turned:
 
     // Bottom bounds check (falling below playable map)
     if (p->world_y.b.h >= (uint8_t)((map_h << 4) - 8)) {
