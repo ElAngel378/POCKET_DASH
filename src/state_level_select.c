@@ -31,9 +31,11 @@ extern const uint8_t extra_font_tiles[4 * 16];   // state_settings.c (this bank)
 #define NAME_COLS   13
 #define CURSOR_TILE (SETTINGS_BG_TILE_COUNT + 1u)   // and the next one below it
 #define PAL_ROW     2
-#define PAL_SEL     4       // the selected row (CGB; the chains use 5 here)
-// The darker rows: the font and the cursor again with colour 1 (the dark brown, DMG light grey)
-// as their background, made from the loaded ones. Tiles 0x80.. (free on this screen)
+#define PAL_SEL     4       // the selected row (CGB; the chains use 5 here), its colours by its shade
+#define PAL_DARK    6       // the darker rows (CGB): the font's shadow darker than them
+// The darker rows on DMG: the font and the cursor again with colour 1 (light grey) as their
+// background, made from the loaded ones (the shadow is lost in it: a dark grey one blurs the
+// letters there). Tiles 0x80.. (free on this screen); the gap tiles are CGB's too
 #define DARK_FONT   0x80u                 // font tiles 0..42
 #define DARK_CURSOR (DARK_FONT + 43u)     // and 44
 #define GAP_LD      (DARK_FONT + 45u)     // a row between two: the light one above, the dark below
@@ -170,7 +172,7 @@ static void draw_row(uint8_t r, uint8_t idx, uint8_t sel, uint8_t faces) {
     } else if (faces) {
         for (uint8_t k = 0; k < 4; k++) hide_sprite((uint8_t)(spr + k));
     }
-    if (IS_DARK(idx)) {
+    if (IS_DARK(idx) && _cpu != CGB_TYPE) {
         for (uint8_t i = 0; i < 2u * COLS; i++) {
             uint8_t t = line1[i];             // (line2 follows line1)
             if (t >= FONT_PUSAB_START) t = (uint8_t)(t - FONT_PUSAB_START + DARK_FONT);
@@ -182,8 +184,18 @@ static void draw_row(uint8_t r, uint8_t idx, uint8_t sel, uint8_t faces) {
     set_bkg_tiles(COL0, y, COLS, 1, line1);
     set_bkg_tiles(COL0, (uint8_t)(y + 1u), COLS, 1, line2);
     if (_cpu == CGB_TYPE) {
+        if (sel) {
+            palette_color_t *pals = pal_buf;
+            // (colours 2, 3: the letters' grey corner pixels, like palette 2, and white)
+            pals[0] = RGB8(214, 126, 24);
+            pals[1] = RGB8(168, 94, 14);
+            if (IS_DARK(idx)) { pals[0] = RGB8(168, 94, 14); pals[1] = RGB8(105, 52, 4); }
+            pals[2] = RGB8(173, 173, 173);
+            pals[3] = RGB8(255, 255, 255);
+            fade_set_bkg_palette(PAL_SEL, 1, pals);
+        }
         VBK_REG = 1;
-        fill_bkg_rect(COL0, y, COLS, 2, sel ? PAL_SEL : PAL_ROW);
+        fill_bkg_rect(COL0, y, COLS, 2, sel ? PAL_SEL : IS_DARK(idx) ? PAL_DARK : PAL_ROW);
         VBK_REG = 0;
     }
 }
@@ -255,13 +267,13 @@ GameState update_level_select_state(void) BANKED {
     if (_cpu == CGB_TYPE) {
         palette_color_t *pals = pal_buf;   // fade_set_bkg_palette is banked: a RAM copy
         memcpy(pals, settings_bg_palettes, 32 * sizeof(palette_color_t));
-        // 2: colour 1 (the letters' shadow) is the darker rows' brown too; 4: the selected row
-        // (colour 2: the letters' grey corner pixels, like palette 2)
+        // 2: colour 1 (the letters' shadow) is the darker rows' brown too (the gap tiles); 4, the
+        // selected row: draw_row
         pals[8 + 1] = RGB8(119, 61, 0);
-        pals[16 + 0] = RGB8(214, 126, 24);
-        pals[16 + 1] = RGB8(168, 94, 14);
-        pals[16 + 2] = RGB8(173, 173, 173);
-        pals[16 + 3] = RGB8(255, 255, 255);
+        pals[PAL_DARK * 4u] = RGB8(119, 61, 0);
+        pals[PAL_DARK * 4u + 1u] = RGB8(64, 30, 0);
+        pals[PAL_DARK * 4u + 2u] = RGB8(173, 173, 173);
+        pals[PAL_DARK * 4u + 3u] = RGB8(255, 255, 255);
         fade_set_bkg_palette(0, 8, pals);
         VBK_REG = 1;
         fill_bkg_rect(0, 0, 32, 32, 0);
