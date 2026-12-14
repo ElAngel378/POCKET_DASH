@@ -535,3 +535,23 @@ FAMIDASH_ALT = {(m, None): _one("fd_big_saw_" + p)
 
 # Objects with no picture: only a hitbox
 INVISIBLE = {"fd_invis_small_block", "fd_invis_block"}
+
+
+# DMG: hazards stand out, decorations step back. The decorations that are solid shapes are light grey
+# with a dot of the outline colour every other pixel both ways: the dots are what shows on the black
+# theme (only colour 3 is white there; a dark grey would be lost on a real screen). Thin ones (chains,
+# lines) stay solid. The pit spikes are Famidash's dark grey: invisible on the black theme, so solid.
+DMG_DOTTED = {_k for _k in DRAWN if _k not in DRAWN_KIND and _k not in GDA_KEYS and _k not in OBJECT_COLOUR
+              and not _k.startswith("gda_squares_")} - {"gd106", "gd107", "gd110", "gd190", "pd_dark_fill_air"}
+DMG_DOTTED.add("fd_xstep_diamond")
+DMG_SOLID = {"gd9", "gd61"}
+
+
+def dmg_dot(v, x, y):
+    """A decoration's DMG colour at pixel x, y (of the cell as placed: the dots line up everywhere)"""
+    return 1 if v == 3 and (x | y) & 1 else v
+
+
+def dmg_dots(px):
+    """dmg_dot over an 8 x 8 tile's 64 pixels"""
+    return tuple(dmg_dot(v, i % 8, i // 8) for i, v in enumerate(px))

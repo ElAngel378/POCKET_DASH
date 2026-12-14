@@ -174,6 +174,11 @@ class Composer:
         return px if any(px) else None
 
     def quarter(self, cgb, key, tf, oq, frame=0):
+        """raw_quarter, with the DMG's dotted decorations (dotted as placed: turning moves dots)"""
+        px = self.raw_quarter(cgb, key, tf, oq, frame)
+        return GO.dmg_dots(px) if px and px != GROUND and not cgb and key in GO.DMG_DOTTED else px
+
+    def raw_quarter(self, cgb, key, tf, oq, frame=0):
         """pixels (64) of object quarter oq placed with tf (spinning objects: in that frame; DMG only
         has frame 0), None if it is empty"""
         if key in self.spin:

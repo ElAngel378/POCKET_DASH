@@ -19,6 +19,8 @@ from pathlib import Path
 
 from PIL import Image
 
+import gd_objects as GO
+
 ROOT = Path(__file__).resolve().parent.parent
 PNG = ROOT / "levels" / "chr_data" / "game_art" / "sprite_tiles.png"
 # sprites.tsx tile -> engine id (tools/tmx2sprites.py portals_map), the decorations only
@@ -30,11 +32,17 @@ SHEET_TILE = {**{i: i for i in SHEET_IDS if i not in (4, 20, 21)}, 38: 4, 82: 20
 S_FLIPX, S_FLIPY = 0x20, 0x40
 
 
-def shade(v, x, y):
-    """Sprite colour -> DMG background colour. Black stays black (3). The player's colour is dark
+# engine ids of the decorations that are solid shapes: the ground spikes and clouds, diamonds, heart.
+# The others are thin (lamps, chains, rings, notes) or say something (arrow, ?, !, X)
+DOTTED = {46, 47, 48, 49, 50, 51, 66, 67, 68, 69, 70}
+
+
+def shade(v, x, y, obj=None):
+    """Sprite colour -> DMG background colour. The solid shapes are dotted (GO.dmg_dot). Black stays black (3). The player's colour is dark
     grey (2) with a black dot every other pixel both ways: on the black theme (BGP 0x3F: only 3 is
     white) the shape still shows, dimmer than the blocks' outlines"""
-    return 2 if v == 2 and (x | y) & 1 else 3
+    c = 2 if v == 2 and (x | y) & 1 else 3
+    return GO.dmg_dot(c, x, y) if obj in DOTTED else c
 
 _cache = {}
 
@@ -147,7 +155,7 @@ def pixels(root, name):
             for x, y, t, fx, fy in _cache["table"][obj]:
                 for (px, py), v in _pair(t).items():
                     lx, ly = x + (7 - px if fx else px), y + (15 - py if fy else py)
-                    out[(ox + lx, oy + ly)] = shade(v, lx, ly)
+                    out[(ox + lx, oy + ly)] = shade(v, (ox + lx) & 7, (oy + ly) & 7, obj) if obj in DOTTED else shade(v, lx, ly)
             found.append((1, tile, ox, oy, out))
     often = {}
     for kind, tile, ox, oy, _ in found:

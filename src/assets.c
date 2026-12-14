@@ -383,7 +383,7 @@ const Level level_subzero = {
 };
 
 const Level level_ultiatedestruction = {
-  "UTLIMATE DESTCTN",
+  "ULTIMATE DESTCTN",
   chr_gb_tiles,
   chr_gb_tiles_rev,
   ultiatedestruction_map,

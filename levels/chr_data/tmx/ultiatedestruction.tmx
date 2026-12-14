@@ -13,7 +13,7 @@
   <property name="Order" type="int" value="4"/>
   <property name="Save slot" type="int" value="11"/>
   <property name="Song" propertytype="Song" value="Ultimate"/>
-  <property name="Title" value="UTLIMATE DESTCTN"/>
+  <property name="Title" value="ULTIMATE DESTCTN"/>
  </properties>
  <tileset firstgid="1" source="../objects/gd_objects.tsx"/>
  <tileset firstgid="6103" source="../objects/sprites.tsx"/>

@@ -18,6 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import build_bg_tiles as BG
+import gd_objects as GO
 
 RING = 16              # map columns in the VRAM ring (mt_renderer.c)
 TRANSPARENT = 12       # sheet tile: empty (CGB: the parallax)
@@ -107,6 +108,21 @@ def cgb_art(m, sheet):
     return sheet
 
 
+_dmg_restyled = {}      # (metatile, variant) -> {quarter: the object there} of GO.DMG_SOLID / DMG_DOTTED
+
+
+def dmg_restyle(m, variant, q, px):
+    """A Famidash metatile's DMG quarter: its pit spikes solid, its decoration dotted (gd_objects.py)"""
+    if not _dmg_restyled:
+        import level_objects as LO
+        for k, parts in GO.FAMIDASH.items():
+            _dmg_restyled[k] = {cq[0] + 2 * cq[1]: parts[i][0] for cq, (i, _) in LO.parts_quarters(parts).items()}
+    key = _dmg_restyled.get((m, variant), _dmg_restyled.get((m, None), {})).get(q)
+    if key in GO.DMG_SOLID:
+        return tuple(3 if v == 2 else v for v in px)
+    return GO.dmg_dots(px) if key in GO.DMG_DOTTED else px
+
+
 def quarters(art, name, m, cgb, big_saw, sets=None):
     """The 4 quarters of metatile m in this level: None (not streamed: transparent, saw, ground
     look) or the tile's pixels. sets: the Famidash variant art (blocks, spikes)"""
@@ -145,6 +161,8 @@ def quarters(art, name, m, cgb, big_saw, sets=None):
             # DMG fake spikes (CGB: palette 5): hollow, a checkered outline of colours 3 and 2: dark on the
             # normal theme, on a black background white and black dots, weaker than the real spikes' white
             px = tuple((2 if (i % 8 + i // 8) & 1 else 3) if v == 3 else 0 for i, v in enumerate(px))
+        if not cgb:
+            px = dmg_restyle(m, "NS" if m == BG.SAW_CENTER_MT else blocks, q, px)
         out.append(px)
     return cgb_art(m, out) if cgb else out
 
