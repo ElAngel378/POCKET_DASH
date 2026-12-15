@@ -108,7 +108,9 @@ class Composer:
         self.LO = LO
         self.t = Tables()
         self.bs = BS.Art()
-        self.art = {0: {}, 1: {}}      # cgb -> (key, tf) -> {object quarter: pixels | None | GROUND}
+        self.art = {0: {}, 1: {}, 2: {}}      # (2: the CGB's with the SGB's saws)
+        self.sgb_saws = BG.sgb_saws([[t[y * 8:y * 8 + 8] for y in range(8)] for t in self.bs.sec["SAWS_0"]])
+        # cgb -> (key, tf) -> {object quarter: pixels | None | GROUND}
         self.opal = {}
         self.kind = {}
         self.mixed = {}
@@ -121,7 +123,7 @@ class Composer:
         for (m, v), parts in entries:
             self.exact_col.setdefault(frozenset(parts), self.t.col[m])
             big = (m in BG.BIG_SAW_PARTS or m == BG.SAW_CENTER_MT) and v != "NS"
-            for cgb in (1, 0):
+            for cgb in (2, 1, 0):
                 qs = self.cell_quarters(m, v, cgb, big)
                 for cq, (i, oq) in LO.parts_quarters(parts).items():
                     key, _, _, tf = parts[i]
@@ -132,7 +134,7 @@ class Composer:
             if len(parts) == 1:
                 self.kind.setdefault(parts[0][0], self.kind_of_code(self.t.col[m]))
         for key, qs in LO.drawn_art().items():
-            for cgb in (1, 0):
+            for cgb in (2, 1, 0):
                 self.art[cgb][(key, "")] = dict(qs)
                 if not cgb and key in GO.DMG_SWAP:
                     self.art[0][(key, "")] = {q: tuple({2: 3, 3: 2}.get(v, v) for v in p) for q, p in qs.items()}
@@ -173,6 +175,8 @@ class Composer:
         """An old saw's tile in its first frame: a cell with a saw and something else is an ordinary
         tile that stands still, only the saw's free cells use the shared spinning tiles"""
         px = self.bs.sec["SAWS_0"][tile]
+        if cgb == 2:
+            px = tuple(v for r in self.sgb_saws[tile] for v in r)
         if not cgb:
             rows = BG.dmg_saw_outline([list(px[y * 8:y * 8 + 8]) for y in range(8)])
             px = tuple(v for r in rows for v in r)
@@ -578,7 +582,7 @@ class Composer:
                 oq = ((cqx * 8 - dx) // 8, (cqy * 8 - dy) // 8)
                 if oq not in self.LO.mask(key, flags_of(tf)) or key in GO.INVISIBLE or hide and key in GO.GROUND_DECO:
                     continue
-                px = self.quarter(1, key, tf, oq)
+                px = self.quarter(2, key, tf, oq)
                 if px == GROUND or self.opal[key] not in COLOURS:
                     acc = list(plain or acc)
                     continue
@@ -590,7 +594,7 @@ class Composer:
                 roles = COLOURS[self.opal[key]]
                 for i, v in enumerate(px):
                     if opaque or v:
-                        r = roles[v]
+                        r = "white" if v == BG.SAW_EDGE else roles[v]
                         acc[i] = (SGB_ROLE.get(r, 0) if r != "deep sky" else 2 * ((i + i // 8) & 1)) if v else 0
             out.append(acc)
         return out

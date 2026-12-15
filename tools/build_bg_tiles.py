@@ -169,6 +169,38 @@ def dmg_saw_outline(rows):
     return out
 
 
+# the whole saws, in metatiles: [(metatiles, metatiles a row)]
+SAW_SHAPES = [((125,), 1), ((8, 9, 10, 11), 2), ((116, 117, 118, 119, 120, 121, 122, 123, 124), 3)]
+SAW_EDGE = 4
+
+
+def sgb_saws(tiles):
+    """One frame's saw tiles (rows of colours) for the SGB: the art as on CGB, with the pixels next to
+    the sky around the saw marked SAW_EDGE (white: there are no bricks behind to set a black saw off).
+    Found on the whole saw, so it is closed across the tiles; the hole in its middle gets none"""
+    out = [[list(r) for r in t] for t in tiles]
+    for mts, w in SAW_SHAPES:
+        at = {}                         # pixel -> (tile, x, y)
+        for i, m in enumerate(mts):
+            for q, t in enumerate(SAW_METATILES[m]):
+                if t is not None:
+                    at.update({(i % w * 16 + q % 2 * 8 + x, i // w * 16 + q // 2 * 8 + y): (t, x, y)
+                               for y in range(8) for x in range(8)})
+        n = 16 * w
+        solid = {p for p, (t, x, y) in at.items() if tiles[t][y][x]}
+        sky, todo = {(-1, -1)}, [(-1, -1)]
+        while todo:
+            x, y = todo.pop()
+            for p in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if p in solid:
+                    t, px, py = at[p]
+                    out[t][py][px] = SAW_EDGE
+                elif p not in sky and -1 <= p[0] <= n and -1 <= p[1] <= n:
+                    sky.add(p)
+                    todo.append(p)
+    return out
+
+
 def gb_bytes(rows):
     out = bytearray()
     for row in rows:
@@ -230,8 +262,16 @@ def main():
         k += count
     assert k < 256
     (out_dir / "bg_extra_tiles.bin").write_bytes(extra)
-    # the SGB's: without the light grey (colour 1: its bright colour, src/sgb_level.c)
-    (out_dir / "sgb_saw_tiles.bin").write_bytes(bytes(v if i & 1 else v & extra[i + 1] for i, v in enumerate(extra)))
+    # the SGB's saws in the same places (src/sgb_level.c): white edge, black, no ring (colour 1: its
+    # bright colour)
+    sgb = bytearray(extra)
+    for f in range(SAW_FRAMES):
+        a = first["SAWS_%d" % f] * 32
+        for t in sgb_saws(cgb_saws[f]):
+            t = [[{SAW_EDGE: 3, 1: 0}.get(v, v) for v in r] for r in t]
+            sgb[a:a + 32] = gb_bytes(t) + gb_bytes(mirrored(t))
+            a += 32
+    (out_dir / "sgb_saw_tiles.bin").write_bytes(sgb)
     # saw animation frames for the CGB VBlank handler: contiguous 16 byte tiles, 3 frames
     # (the art as drawn: bg_extra_tiles has the DMG version, see dmg_saw_outline)
     # then the same 3 frames striped (STRIPES setting: colour 0 on odd pixel columns becomes colour 1,
