@@ -22,11 +22,13 @@ void sgb_set_palette(uint16_t c0, uint16_t c1, uint16_t c2, uint16_t c3) BANKED;
 // playing), or at once with sgb_flush(). No-ops unless sgb_present.
 void sgb_set_sky(uint8_t color_id) BANKED;
 void sgb_flush(void) BANKED;
+// A colour trigger: the same over its fade time (FAMIDASH_FADE_*, famidash_bg.h), in sgb_frame()
+void sgb_fade_sky(uint8_t color_id, uint8_t time) BANKED;
 // The menus' colours again (a level was left)
 void sgb_leave_level(void) BANKED;
 void sgb_update(void) BANKED;
 
-extern uint8_t sgb_pending;   // a palette waits to be sent
+extern uint8_t sgb_pending;   // a palette waits to be sent (1) or fades (2)
 extern uint8_t sgb_sky_id;    // the sky colour id the level has now (practice checkpoints keep it)
 extern uint8_t sgb_in_level;
 extern uint8_t sgb_gap;

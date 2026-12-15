@@ -67,13 +67,49 @@ void sgb_set_palette(uint16_t c0, uint16_t c1, uint16_t c2, uint16_t c3) BANKED 
 
 // The level's colours, CGB's palette 0 on the DMG theme bg_pals[1] (0x39: tile colour 3 -> shade 0,
 // 0 -> 1, 1 -> 2, 2 -> 3): white (block outlines), sky, darker sky, black
-static void send_sky(void) {
-  palette_color_t sky[2];
-  famidash_sky_colors(sgb_sky_id, sky);
+static void send_sky(const palette_color_t *sky) {
   sgb_set_palette(RGB(31, 31, 31), sky[0], sky[1], RGB(0, 0, 0));
-  sgb_pending = 0;
   // every channel below a third: sky, darker sky and black look alike, only white stands out
   sgb_dark_sky = ((sky[0] & 31u) < 10u && ((sky[0] >> 5) & 31u) < 10u && ((sky[0] >> 10) & 31u) < 10u);
+}
+
+// A colour trigger's fade, over its time like CGB's and plain DMG's. A packet costs ~0.2 frames, so it
+// goes in few steps, about 15 frames each. sgb_pending: 1 the colours go out at once, 2 fading.
+// The variables are in CGB's fade colours, which nothing uses on DMG: WRAM is full.
+typedef struct {
+  palette_color_t shown[2], from[2], to[2], next[2];   // sky, darker sky
+  uint8_t step, shift;                        // steps done, of 1 << shift
+  uint8_t gap, wait;                          // frames a step, frames to the next one
+  uint8_t late;                               // frames the next step waited for time to send it
+} SgbFade;
+#define FD (*(SgbFade *)famidash_bg_target)
+// A step goes out in a frame with the time for it left (the packet takes ~30 lines: in a full frame it
+// would drop one), or after this many frames
+#define SEND_LY   108u
+#define SEND_LATE 12u
+static const uint8_t fade_shift[FAMIDASH_FADE_10S + 1] = { 1, 0, 1, 2, 3, 4, 5 };
+static const uint8_t fade_gap[FAMIDASH_FADE_10S + 1] = { 9, 1, 15, 15, 15, 15, 19 };
+
+// 5 bit channel at bit b of the two colours, FD.step of 1 << FD.shift steps from a to c
+static uint16_t mix_channel(palette_color_t a, palette_color_t c, uint8_t b) {
+  uint8_t x = (uint8_t)(a >> b) & 31u, y = (uint8_t)(c >> b) & 31u;
+  uint16_t v = (uint16_t)x * (uint8_t)((1u << FD.shift) - FD.step) + (uint16_t)y * FD.step;
+  return (uint16_t)(v >> FD.shift) << b;
+}
+
+void sgb_fade_sky(uint8_t color_id, uint8_t time) BANKED {
+  if (!sgb_present || color_id == sgb_sky_id) return;   // (there, or on its way)
+  sgb_sky_id = color_id;
+  if (sgb_pending == 1u) return;                        // nothing shown yet: no fade
+  if (time > FAMIDASH_FADE_10S) time = FAMIDASH_FADE_DEFAULT;
+  FD.from[0] = FD.shown[0];
+  FD.from[1] = FD.shown[1];
+  famidash_sky_colors(color_id, FD.to);
+  FD.step = 1;
+  FD.late = 0;
+  FD.shift = fade_shift[time];
+  FD.gap = FD.wait = fade_gap[time];
+  sgb_pending = 2;
 }
 
 void sgb_set_sky(uint8_t color_id) BANKED {
@@ -84,14 +120,45 @@ void sgb_set_sky(uint8_t color_id) BANKED {
 }
 
 void sgb_flush(void) BANKED {
-  if (!sgb_present || !sgb_pending) return;
+  if (!sgb_present || sgb_pending != 1u) return;
   wait_gap();
-  send_sky();
+  famidash_sky_colors(sgb_sky_id, FD.shown);
+  send_sky(FD.shown);
+  sgb_pending = 0;
 }
 
 void sgb_update(void) BANKED {
-  if (sgb_gap) { sgb_gap--; return; }
-  if (sgb_pending) send_sky();
+  if (sgb_gap) sgb_gap--;
+  if (sgb_pending == 1u) {
+    if (!sgb_gap) sgb_flush();
+    return;
+  }
+  if (!sgb_pending) return;
+  // the last frames before a step: a channel each of its colours (wait 6..1)
+  if (FD.wait) {
+    uint8_t n = --FD.wait, i = 0;
+    if (FD.shift == 0u) {
+      FD.next[0] = FD.to[0];
+      FD.next[1] = FD.to[1];
+    } else if (n < 6u) {
+      if (n >= 3u) { n -= 3u; i = 1; }
+      if (n == 2u) FD.next[i] = 0;
+      FD.next[i] |= mix_channel(FD.from[i], FD.to[i], n == 2u ? 10u : n ? 5u : 0u);
+    }
+    if (FD.wait) return;
+  }
+  if (sgb_gap) return;
+  if (FD.next[0] != FD.shown[0] || FD.next[1] != FD.shown[1]) {
+    if (LY_REG >= SEND_LY && ++FD.late < SEND_LATE) return;
+    FD.shown[0] = FD.next[0];
+    FD.shown[1] = FD.next[1];
+    send_sky(FD.shown);
+  }
+  // (the frames it was late come off the next step's)
+  FD.wait = (FD.gap > FD.late + 6u) ? FD.gap - FD.late : 6u;
+  FD.late = 0;
+  if (FD.step >> FD.shift) sgb_pending = 0;   // that was the last one
+  else FD.step++;
 }
 
 void sgb_leave_level(void) BANKED {
