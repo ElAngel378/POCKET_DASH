@@ -10,9 +10,10 @@ enum {
     SGB_M_TITLE,      // arg: the rainbow's colour index (0..127)
     SGB_M_BOX,        // the title with its help box open; arg: the same
     SGB_M_LEVELS,     // arg: the level
+    SGB_M_SLIDE,      // the level select while the level's box slides in
     SGB_M_SETTINGS,
     SGB_M_WIPE,       // the settings with the wipe box open
-    SGB_M_EXTRA,
+    SGB_M_EXTRA,      // arg: the faces' colours (sgb_faces)
     SGB_M_ICON,
     SGB_M_MUSIC,      // arg: the active section
     SGB_M_INTRO,
@@ -33,9 +34,11 @@ uint8_t sgb_menu_fade_out(void) BANKED;
 // n BG tiles from first on, for the SGB's shades
 #define SGB_T_3TO2  0u     // the pixels of colour 3 turned into 2, and so on
 #define SGB_T_2TO3  1u
-#define SGB_T_1TO3  2u
-#define SGB_T_ONLY3 3u     // only those of colour 3 stay (letters without their shadow)
-#define SGB_T_TOP   4u     // the title's ground, its top: a light line, the strip below as the ground
+#define SGB_T_ONLY3 2u     // only those of colour 3 stay (letters without their shadow)
 void sgb_fix_tiles(uint8_t first, uint8_t n, uint8_t how) BANKED;
+
+// The extra levels' faces: n (4 at most) difficulties on the screen share the 2 colours that suit them
+// best. Returns the menu's arg, each face's colour number (1 or 2) in body
+uint8_t sgb_faces(const uint8_t *diff, uint8_t n, uint8_t *body) BANKED;
 
 #endif

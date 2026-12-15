@@ -11,6 +11,8 @@
 #include "sfx_data.h"
 #include "fade.h"
 #include "sgb_menu.h"
+#include "sgb.h"
+#include "sgb_art.h"
 #include "save_manager.h"
 #include "settings_bg.h"
 #include "scratch.h"
@@ -160,9 +162,9 @@ static void draw_row(uint8_t r, uint8_t idx, uint8_t sel, uint8_t faces) {
                 set_sprite_data(spr, 4, difficulty_face_cgb_tiles[diff]);
                 fade_set_sprite_palette((uint8_t)(r << 1), 2, pals);
             } else {
-                set_sprite_data(spr, 4, difficulty_face_dmg_tiles[diff]);
+                if (!sgb_present) set_sprite_data(spr, 4, difficulty_face_dmg_tiles[diff]);
             }
-            uint8_t px = (uint8_t)((COL0 + 1u) * 8u + 8u - 2u), py = (uint8_t)(y * 8u + 16u);
+            uint8_t px = (uint8_t)((COL0 + 1u) * 8u + 8u - (sgb_present ? 0u : 2u)), py = (uint8_t)(y * 8u + 16u);
             for (uint8_t k = 0; k < 4; k++) {
                 uint8_t s = (uint8_t)(spr + k);
                 set_sprite_tile(s, s);
@@ -173,7 +175,17 @@ static void draw_row(uint8_t r, uint8_t idx, uint8_t sel, uint8_t faces) {
     } else if (faces) {
         for (uint8_t k = 0; k < 4; k++) hide_sprite((uint8_t)(spr + k));
     }
-    if (IS_DARK(idx) && _cpu != CGB_TYPE) {
+    if (sgb_present) {
+        for (uint8_t i = 0; i < 2u * COLS; i++) {
+            uint8_t t = line1[i];             // (line2 follows line1)
+            if (i == 1u || i == 2u || i == COLS + 1u || i == COLS + 2u) t = SGB_EX_FACE;
+            else if (t >= FONT_PUSAB_START) t = sel ? (uint8_t)(t - FONT_PUSAB_START + SGB_EX_SEL) : t;
+            else if (t >= CURSOR_TILE) t = (uint8_t)(t - CURSOR_TILE + SGB_EX_CURSOR);
+            else t = sel ? SGB_EX_ROWSEL : SGB_EX_ROW;
+            line1[i] = t;
+        }
+        if (r + 1u < LIST_ROWS) fill_bkg_rect(COL0, (uint8_t)(y + 2u), COLS, 1, sel ? SGB_EX_GAPSEL : SGB_EX_GAP);
+    } else if (IS_DARK(idx) && _cpu != CGB_TYPE) {
         for (uint8_t i = 0; i < 2u * COLS; i++) {
             uint8_t t = line1[i];             // (line2 follows line1)
             if (t >= FONT_PUSAB_START) t = (uint8_t)(t - FONT_PUSAB_START + DARK_FONT);
@@ -210,6 +222,8 @@ static void draw_counter(void) {
     n += put_number(buf + 1 + n, (uint8_t)(MAX_LEVELS - NUM_MAIN_LEVELS));
     // 3 to 5 letters, in columns 7..13 (the first and last stay blank)
     uint8_t *from = (n >= 5u) ? buf + 1 : buf;
+    if (sgb_present)
+        for (uint8_t i = 0; i < 7u; i++) if (from[i]) from[i] = (uint8_t)(from[i] - (FONT_PUSAB_START + 1u) + SGB_EX_NUM);
     set_bkg_tiles(7, 17, 7, 1, from);
     if (_cpu == CGB_TYPE) {
         for (uint8_t i = 0; i < 7u; i++) from[i] = from[i] ? 3u : 0u;
@@ -219,12 +233,24 @@ static void draw_counter(void) {
     }
 }
 
+// SGB: the faces on the screen, in the two colours that suit them
+static void sgb_list_faces(uint8_t top) {
+    uint8_t diff[LIST_ROWS], body[LIST_ROWS], n = 0;
+    for (; n < LIST_ROWS && (uint8_t)(top + n) < MAX_LEVELS; n++) {
+        diff[n] = level_difficulty[(uint8_t)(top + n)];
+        if (diff[n] >= NUM_DIFFICULTY_FACES) diff[n] = 8;
+    }
+    sgb_menu(SGB_M_EXTRA, sgb_faces(diff, n, body));
+    for (uint8_t i = 0; i < n; i++) sgb_face((uint8_t)(i << 2), diff[i], body[i], 0);
+}
+
 static void draw_list(uint8_t top, uint8_t faces) {
+    if (sgb_present) sgb_list_faces(top);
     for (uint8_t r = 0; r < LIST_ROWS; r++) {
         uint8_t idx = (uint8_t)(top + r);
         draw_row(r, idx, idx == selected, faces);
         // the row under it: half its shade, half the next one's
-        if (r + 1u < LIST_ROWS)
+        if (r + 1u < LIST_ROWS && !sgb_present)
             fill_bkg_rect(COL0, (uint8_t)(ROW_Y(r) + 2u), COLS, 1, IS_DARK(idx) ? GAP_DL : GAP_LD);
     }
     draw_counter();
@@ -282,7 +308,7 @@ GameState update_level_select_state(void) BANKED {
         set_bkg_attributes(0, 0, 20, 18, list_attr);
     }
     fade_set_dmg_palettes(0xE4, 0xE0, 0xE4);
-    sgb_menu(SGB_M_EXTRA, 0);
+    if (sgb_present) sgb_extra_load();   // its own tiles and map
 
     if (selected < NUM_MAIN_LEVELS || selected >= MAX_LEVELS) selected = NUM_MAIN_LEVELS;
     uint8_t top = NUM_MAIN_LEVELS;
@@ -297,6 +323,7 @@ GameState update_level_select_state(void) BANKED {
     uint8_t prev_joy = joypad();
     uint8_t held = 0;            // frames UP or DOWN has been held (it repeats)
     while (1) {
+        sgb_frame();
         wait_vbl_done();
         uint8_t joy = joypad();
         uint8_t pressed = joy & ~prev_joy;

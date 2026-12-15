@@ -10,6 +10,7 @@ extern uint8_t selected;   // main.c: the level of the level selects
 #include "rainbow.h"
 #include "sgb.h"
 #include "sgb_menu.h"
+#include "sgb_art.h"
 #include "logo.h"
 #include "bg_parallax.h"
 #include "settings.h"
@@ -152,7 +153,7 @@ static void update_menu_sprites(uint8_t sel) {
     static const uint8_t gb_sel[3] = { SEL_MUSIC, SEL_SETTINGS, SEL_HELP };
     uint8_t gy[3];
     for (uint8_t b = 0; b < 3; b++)
-        gy[b] = (sel == SEL_POPUP) ? 0u : (sel == gb_sel[b]) ? 138u : 140u;   // screen y 122 / 124
+        gy[b] = (sel == SEL_POPUP) ? 0u : sgb_present ? 144u : (sel == gb_sel[b]) ? 138u : 140u;   // screen y 122 / 124
 #define GB_X(b) ((uint8_t)(48u + ((b) << 5)))   // OAM x
 
     uint8_t slot;
@@ -170,7 +171,7 @@ static void update_menu_sprites(uint8_t sel) {
     } else {
         // Play button sprites (OAM 4..11) - centered at Screen X = 64..96 (OAM X = 72)
         uint8_t bx = 72;
-        uint8_t by = 68;   // Screen Y = 52 (the big buttons do not move when selected)
+        uint8_t by = sgb_present ? 160 : 68;   // Screen Y = 52 (the big buttons do not move when selected; SGB: BG tiles)
         for (uint8_t c = 0; c < 4; c++) {
             set_sprite_tile(4 + 2 * c, 4 * c);     move_sprite(4 + 2 * c, bx + 8 * c, by);      set_sprite_prop(4 + 2 * c, 0);
             set_sprite_tile(5 + 2 * c, 4 * c + 2); move_sprite(5 + 2 * c, bx + 8 * c, by + 16); set_sprite_prop(5 + 2 * c, 0);
@@ -186,7 +187,7 @@ static void update_menu_sprites(uint8_t sel) {
 
     // Select arrow cursor (tile 26) on top of the selected button, pointing down. Last in OAM:
     // on a line with too many sprites, the one dropped is the cursor, where it has no pixels.
-    uint8_t prop_c = (_cpu == CGB_TYPE) ? 4 : sgb_present ? S_PALETTE : 0;
+    uint8_t prop_c = (_cpu == CGB_TYPE) ? 4 : 0;
     uint8_t cx, cy = TB_CURSOR_Y + 16;
     switch (sel) {
         case SEL_PLAY:     cx = TB_PLAY_CURSOR_X + 8; break;
@@ -1224,9 +1225,9 @@ static void mc_update(void) {
             mc_art_load(src);
             mc_q_cut = mc_art_cut_out(mc_q_x, mc_q_y, flip, n);
         }
-    } else if (mc_q_y > (uint8_t)(TB_DMG_MASK_Y0 - 16) && mc_q_y < (uint8_t)(TB_DMG_MASK_Y0 + TB_DMG_MASK_ROWS)
-               && mc_over_buttons(mc_q_x, mc_mini ? 8u : 16u)) {
-        if (menu_icon_cut(mc_q_x, mc_q_y, flip, n, mc_cut_m)) {
+    } else if (sgb_present || (mc_q_y > (uint8_t)(TB_DMG_MASK_Y0 - 16) && mc_q_y < (uint8_t)(TB_DMG_MASK_Y0 + TB_DMG_MASK_ROWS)
+               && mc_over_buttons(mc_q_x, mc_mini ? 8u : 16u))) {
+        if (menu_icon_cut(mc_q_x, mc_q_y, flip, n, mc_cut_m)) {   // (SGB: it calls sgb_icon_cut)
             mc_art_load_cut(src);
             mc_q_cut = 1;
         }
@@ -1453,9 +1454,6 @@ GameState update_menu_state(void) BANKED {
     hb_load_gfx();
     hb_build();
     if (sgb_present) {
-        // the ground's colour 1 is the buttons' lime in the squares they are on
-        sgb_fix_tiles(GROUND_TILE_BASE, GROUND_ROWS * GROUND_TILES_PER_ROW, SGB_T_1TO3);
-        sgb_fix_tiles(GROUND_TILE_BASE, GROUND_TILES_PER_ROW, SGB_T_TOP);
         sgb_fix_tiles(HB_LT, 16, SGB_T_ONLY3);
     }
 
@@ -1489,9 +1487,11 @@ GameState update_menu_state(void) BANKED {
         sky_upload(sky_phase);
     }
 
-    uint8_t dmg_sky_irq = (_cpu != CGB_TYPE && setting_show_bg_enabled);
+    uint8_t dmg_sky_irq = (_cpu != CGB_TYPE && !sgb_present && setting_show_bg_enabled);
     if (_cpu == CGB_TYPE) {
         tb_cgb_cores();
+    } else if (sgb_present) {
+        sgb_title_load(sky_scx, setting_show_bg_enabled);
     } else {
         tb_dmg_show(sky_scx);
     }
@@ -1536,6 +1536,7 @@ GameState update_menu_state(void) BANKED {
         }
         bg_wait_vbl();
         if (popup) WY_REG = hb_wy;
+        if (sgb_present && setting_parallax_enabled) sky_scx = sgb_title_sky(sky_scx, (uint8_t)(frame_counter >> 1));
         if (!popup) mc_update();   // (the box covers the ground: the icon waits, hidden)
         draw_ground(ground_x);
         if (dmg_scroll) {

@@ -23,12 +23,13 @@ BANKREF(sgb_menu)
 // Per menu: BGP, OBP0, OBP1, the palettes (4, then 4 at half brightness), the map of the squares
 typedef struct { uint8_t bgp, obp0, obp1; uint16_t pal; uint8_t atf; } menu_look_t;
 static const menu_look_t looks[] = {
-    { 0xE4, 0xE4, 0xD2, 0, SA_TITLE },
-    { 0xE4, 0xE4, 0xD2, 0, SA_BOX },
-    { 0x2D, 0xE0, 0x1C, 0, SA_LEVELS },
+    { 0xE4, 0x1C, 0x38, 0, SA_TITLE },
+    { 0xE4, 0x1C, 0x38, 0, SA_BOX },
+    { 0xE4, 0x2C, 0x1C, 0, SA_LEVELS },
+    { 0xE4, 0x2C, 0x1C, 0, SA_SLIDE },
     { 0x39, 0x30, 0xE4, SP_SETTINGS, SA_SETTINGS },
     { 0x39, 0x30, 0xE4, SP_SETTINGS, SA_WIPE },
-    { 0x39, 0x9C, 0xE4, SP_EXTRA, SA_EXTRA },
+    { 0xE4, 0x24, 0xE4, SP_EXTRA, SA_EXTRA },
     { 0xE4, 0xC0, 0xC4, SP_ICON, SA_ICON },
     { 0x39, 0x40, 0xE4, SP_MUSIC, SA_MUSIC0 },
     { 0x39, 0xE4, 0xE4, SP_INTRO, SA_INTRO },
@@ -54,25 +55,30 @@ static void send_look(uint8_t dim) {
         arg &= 127u;
         if (dim || id == SGB_M_BOX) {
             k = (uint16_t)(SP_TITLE_H + (uint8_t)((arg >> 2) * 3u));
-            p[1] = SP_LOGO + 1u;
+            p[2] = SP_BTN + 1u;
         } else {
             k = (uint16_t)(SP_TITLE + (uint8_t)((arg >> 1) * 3u));
-            p[1] = SP_LOGO;
+            p[2] = SP_BTN;
         }
         p[0] = k;
-        p[2] = k + 1u;
+        p[1] = k + 1u;
         p[3] = (id == SGB_M_BOX) ? SP_BOX : k + 2u;
     } else {
-        uint16_t k = looks[id].pal;
-        if (id == SGB_M_LEVELS) {
+        uint16_t k = looks[id].pal, last = 0;
+        if (id == SGB_M_LEVELS || id == SGB_M_SLIDE) {
             while (arg >= SGB_LEVEL_COLOURS) arg -= SGB_LEVEL_COLOURS;
-            k = (uint16_t)((dim ? SP_LEVELS_H : SP_LEVELS) + (uint8_t)(arg << 2));
+            k = dim ? (uint16_t)(SP_LEVELS_H + (uint8_t)(arg << 2)) : (uint16_t)(SP_LEVELS + (uint8_t)(arg * 5u));
+        } else if (id == SGB_M_EXTRA) {
+            last = (uint16_t)(SP_PAIRS + arg);
+            if (dim) { k += 3u; last += SGB_PAIRS; }
         } else {
             if (id == SGB_M_CREDITS && arg) k = SP_CREDITS_T;
             if (id == SGB_M_CREDITS || id == SGB_M_MUSIC) atf += arg;
             if (dim) k += 4u;
         }
         for (uint8_t i = 0; i < 4u; i++) p[i] = k + i;
+        if (last) p[3] = last;
+        if (id == SGB_M_SLIDE) p[1] = k + 4u;
     }
     send_set(p, atf);
 }
@@ -152,6 +158,24 @@ uint8_t sgb_menu_fade_out(void) BANKED {
     return 1;
 }
 
+uint8_t sgb_faces(const uint8_t *diff, uint8_t n, uint8_t *body) BANKED {
+    uint8_t best = 0xFF, pick = 0;
+    for (uint8_t p = 0; p < SGB_PAIRS; p++) {
+        uint8_t off = 0;
+        for (uint8_t i = 0; i < n; i++) {
+            const uint8_t *f = class_far[face_class[diff[i]]];
+            uint8_t a = f[face_pairs[p][0]], b = f[face_pairs[p][1]];
+            off += (a < b) ? a : b;
+        }
+        if (off < best) { best = off; pick = p; }
+    }
+    for (uint8_t i = 0; i < n; i++) {
+        const uint8_t *f = class_far[face_class[diff[i]]];
+        body[i] = (f[face_pairs[pick][0]] <= f[face_pairs[pick][1]]) ? 1u : 2u;
+    }
+    return pick;
+}
+
 void sgb_fix_tiles(uint8_t first, uint8_t n, uint8_t how) BANKED {
     uint8_t t[16];
     for (; n; n--, first++) {
@@ -160,9 +184,7 @@ void sgb_fix_tiles(uint8_t first, uint8_t n, uint8_t how) BANKED {
             uint8_t lo = t[i], hi = t[i + 1u];
             if (how == SGB_T_3TO2) lo &= (uint8_t)~hi;
             else if (how == SGB_T_2TO3) lo |= hi;
-            else if (how == SGB_T_1TO3) hi |= lo;
-            else if (how == SGB_T_ONLY3) lo = hi = lo & hi;
-            else if (i < 8u) { lo = 0; hi = (i < 4u) ? 0u : 0xFFu; }   // SGB_T_TOP
+            else lo = hi = lo & hi;   // SGB_T_ONLY3
             t[i] = lo;
             t[i + 1u] = hi;
         }

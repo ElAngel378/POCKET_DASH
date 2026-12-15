@@ -8,6 +8,7 @@
 #include "fade.h"
 #include "sgb.h"
 #include "sgb_menu.h"
+#include "sgb_art.h"
 #include "menu_select_bg.h"
 #include "save_manager.h"
 #include "scratch.h"
@@ -364,10 +365,6 @@ static void render_progress_bar(uint8_t pct, uint8_t vram_start_tile) {
                 // Glyph body is colour 2 (white on GBC). On DMG colour 2 is dark grey,
                 // which is unreadable on the grey fill, so use colour 0 (white) there.
                 t_dst[2 * r + 1] = (_cpu == CGB_TYPE) ? glyph_mask : (uint8_t)(gb0 ^ gb1);
-                if (sgb_present) {   // SGB: body colour 3 (white), outline 2 (the palette's dark shade)
-                    t_dst[2 * r]     = (uint8_t)((gb0 & gb1) | ((uint8_t)(~glyph_mask) & (uint8_t)(~empty_mask)));
-                    t_dst[2 * r + 1] = glyph_mask;
-                }
             }
         } else {
             for (uint8_t r = 1; r <= 6; r++) {
@@ -378,6 +375,16 @@ static void render_progress_bar(uint8_t pct, uint8_t vram_start_tile) {
 
         t_dst[14] = 0xff;
         t_dst[15] = 0xff;
+        if (sgb_present) {   // SGB: black, the letters 2, the fill 3 (the practice bar's: 1)
+            uint8_t fill = (uint8_t)~empty_mask, full = (vram_start_tile == 0x50) ? 0xFFu : 0u;
+            t_dst[0] = t_dst[1] = t_dst[14] = t_dst[15] = 0;
+            for (uint8_t r = 2; r < 14u; r += 2u) {
+                uint8_t a = glyph_src ? glyph_src[r] : 0u, c = glyph_src ? glyph_src[r + 1u] : 0u;
+                uint8_t f = fill & (uint8_t)~(a | c);
+                t_dst[r] = f;
+                t_dst[r + 1u] = (a & c) | (f & full);
+            }
+        }
     }
 
     set_bkg_data(vram_start_tile, 12, tiles_buffer);
@@ -404,6 +411,10 @@ static void update_level_progress_bars(uint8_t level_idx) {
     set_sprite_tile(9, (norm_p >= 100) ? 7 : 6);
     set_sprite_tile(10, (prac_p > 0) ? 5 : 4);
     set_sprite_tile(11, (prac_p >= 100) ? 7 : 6);
+    if (sgb_present) {   // (filled in the practice bar's colour)
+        if (prac_p) set_sprite_tile(10, 12);
+        if (prac_p >= 100) set_sprite_tile(11, 13);
+    }
 }
 
 // Famidash secret coins of the selected level (row 8 of the level box):
@@ -442,6 +453,8 @@ static void draw_selected_level(void) {
             palette_color_t face_pals[8];
             for (uint8_t i = 0; i < 8; i++) face_pals[i] = difficulty_face_pals[diff][i];
             fade_set_sprite_palette(3, 2, face_pals);
+        } else if (sgb_present) {
+            sgb_face(FACE_SPR_TILE, diff, 1, 1);
         } else {
             set_sprite_data(FACE_SPR_TILE, 4, difficulty_face_dmg_tiles[diff]);
         }
@@ -545,10 +558,7 @@ GameState update_new_menu_select_state(void) BANKED {
     fade_set_dmg_palettes(0xE4, 0xE0, 0xC4);
 
     sgb_menu(SGB_M_LEVELS, selected);
-    if (sgb_present) {   // the info button's i white, not blue
-        sgb_fix_tiles(0x0c, 2, SGB_T_2TO3);
-        sgb_fix_tiles(0x10, 2, SGB_T_2TO3);
-    }
+    if (sgb_present) sgb_levels_load();   // its own tiles and map
 
     last_rendered_norm = 0xFF;
     last_rendered_prac = 0xFF;
@@ -559,10 +569,23 @@ GameState update_new_menu_select_state(void) BANKED {
     }
     set_bkg_tile_xy(3, 12, 0);
     set_bkg_tile_xy(16, 12, 0);
-    set_bkg_tile_xy(3, 14, 0);
-    set_bkg_tile_xy(16, 14, 0);
+    set_bkg_tile_xy(3, 14, sgb_present ? SGB_LV_BAR2 : 0);
+    set_bkg_tile_xy(16, 14, sgb_present ? SGB_LV_BAR2 : 0);
 
     setup_arrow_sprites();
+    if (sgb_present) {
+        uint8_t b[16];
+        for (uint8_t t = 0; t < 6u; t++) {
+            // the arrows: white is colour 2. The practice bar's filled caps (12, 13): the fill 2
+            const uint8_t *s = (t < 4u) ? arrow_sprite_tiles + ((uint16_t)t << 4) : cap_sprite_tiles + ((t == 4u) ? 16u : 48u);
+            for (uint8_t i = 0; i < 16u; i += 2u) { b[i] = s[i + 1u]; b[i + 1u] = s[i]; }
+            set_sprite_data((t < 4u) ? t : (uint8_t)(t + 8u), 1, b);
+            if (t >= 4u || (t & 1u)) continue;
+            s = cap_sprite_tiles + ((uint16_t)t << 4);     // the empty ones all black
+            for (uint8_t i = 0; i < 16u; i += 2u) b[i] = b[i + 1u] = s[i + 1u];
+            set_sprite_data((uint8_t)(t + 4u), 1, b);
+        }
+    }
     draw_selected_level();
 
     SHOW_BKG;
@@ -694,7 +717,6 @@ GameState update_new_menu_select_state(void) BANKED {
             anim_frame++;
             if (anim_frame == SPRING_SWAP_FRAME) {
                 draw_selected_level();
-                sgb_menu(SGB_M_LEVELS, selected);
                 if (_cpu == CGB_TYPE) {
                     apply_cgb_palettes(current_bg_color, selected);
                 }
@@ -707,6 +729,9 @@ GameState update_new_menu_select_state(void) BANKED {
                 level_banner_scx = (anim_dir > 0) ? scx_table_right[anim_frame] : scx_table_left[anim_frame];
             }
             update_cap_sprite_positions(level_banner_scx);
+            // SGB: the colours stay in their squares: the box is the background's colour while it moves
+            if (anim_frame == 1u) sgb_menu(SGB_M_SLIDE, selected);
+            else if (!animating) sgb_menu(SGB_M_LEVELS, selected);
         }
         sgb_frame();
 

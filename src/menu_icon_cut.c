@@ -9,6 +9,8 @@
 #include <string.h>
 #include "title_buttons.h"
 #include "menu_icon_cut.h"
+#include "sgb.h"
+#include "sgb_art.h"
 
 #define MASK_END (TB_DMG_MASK_Y0 + TB_DMG_MASK_ROWS)
 #define PLANE (TB_DMG_MASK_ROWS * 21u)
@@ -140,6 +142,7 @@ static uint8_t cut_rows(void) __naked {
 }
 
 uint8_t menu_icon_cut(int16_t sx, uint8_t sy, uint8_t flags, uint8_t n, uint8_t *out) BANKED {
+    if (sgb_present) return sgb_icon_cut(sx, sy, flags, n, out);   // (its buttons are other squares)
     memset(out, 0, 32);
     uint8_t h = (n == 4u) ? 16u : 8u;            // rows of a column
     uint8_t r0 = 0, r1 = h;                      // the ones with button pixels

@@ -8,9 +8,13 @@ where the GBC menu has white text on a dark background (the BGP values in src/sg
 can look like the GBC ones. The palettes (512 at most) and the maps of the squares (45 at most) are
 sent to the SGB once, at boot; a menu then picks 4 palettes and a map with one packet.
 
-Run it again after changing the title's rainbow (src/graphics/rainbow.c) or the level select's colours
-(src/state_new_menu_select.c).
+Run by make after changes in the title's rainbow (src/graphics/rainbow.c), the level select's colours
+(src/state_new_menu_select.c) or the levels' difficulties (src/assets.c).
+
+The title, the level select and the extra levels have their own graphics, with black as the shared
+colour: tools/sgb_art.py (its maps of the squares and the faces' colours: tools/sgb_art/maps.json).
 """
+import json
 import re
 from pathlib import Path
 
@@ -61,32 +65,46 @@ def both(name, *group):                               # a menu's 4 palettes, the
 add("BLACK", [K] * 4)
 
 
+art = json.loads((ROOT / "tools/sgb_art/maps.json").read_text())
+faces = [tuple(c) for c in art["faces"]]              # by difficulty
+
+
 def title(sky):
-    """sky (and the buttons' gaps), the ground buttons, the ground"""
-    return ([sky, shade(sky, 8), shade(sky, 11), K],
-            [sky, (140, 247, 24), shade(sky, 6), K],
-            [sky, shade(sky, 12), shade(sky, 6), shade(sky, 3)])
+    """the sky, the logo, play's corners and the ground (the buttons': BTN)"""
+    return ([K, sky, shade(sky, 11), W],
+            [K, (189, 255, 66), (57, 173, 41), sky],
+            [K, (0, 247, 255), (255, 247, 0), shade(sky, 6)])
 
 
-logo = [K, LIME, GREEN, K]                            # (its colour 0: palette 0's)
-add("LOGO", logo, half(logo))
+btn = [K, (140, 247, 24), (24, 140, 16), (255, 247, 0)]
+add("BTN", btn, half(btn))
 add("TITLE", *[p for i in range(64) for p in title(rainbow[i * 2])])
 add("TITLE_H", *[half(p) for i in range(32) for p in title(rainbow[i * 4])])
 add("BOX", [K, LIME, GREEN, W])                       # the title's help box, on the half bright title
 
 lv = []
-for c in levels:
-    lv.append([[W, c, (181, 214, 255), K],                                        # background, letters
-               [W, c, (181, 214, 255), tuple((v >> 3) * 7 // 31 << 3 for v in c)],  # the level's box
-               [W, c, (67, 156, 24), (130, 232, 40)],                             # green: bar, arrow, frame
-               [W, c, (10, 80, 120), (0, 190, 253)]])                             # blue: practice bar, info
+diff = [int(v) for v in re.findall(r"^  (\d+)u, // level_", (ROOT / "src/assets.c").read_text().split("level_difficulty[] = {")[1].split("};")[0], re.M)]
+for n, c in enumerate(levels):
+    face = faces[diff[n]]
+    lv.append([[K, c, W, (84, 216, 0)],                                           # background, letters, normal bar
+               [K, tuple((v >> 3) * 7 // 31 << 3 for v in c), W, face],           # the level's box
+               [K, (189, 242, 71), (67, 156, 24), c],                             # green: arrow, frame
+               [K, (5, 210, 253), W, c],                                          # blue: practice bar, info
+               [K, c, W, face]])                                                  # the box while it slides
 add("LEVELS", *[p for g in lv for p in g])
-add("LEVELS_H", *[half(p) for g in lv for p in g])
+add("LEVELS_H", *[half(p) for g in lv for p in g[:4]])
 
 SKYBLUE, FRAME, CORNER = [W, (33, 107, 239), W, K], [W, K, (214, 247, 156), (90, 222, 49)], \
     [W, (33, 107, 239), (57, 247, 231), (255, 107, 189)]
 both("SETTINGS", SKYBLUE, FRAME, [W, (153, 78, 0), K, (173, 173, 173)], CORNER)
-both("EXTRA", SKYBLUE, FRAME, [W, (153, 78, 0), (100, 48, 0), (250, 205, 60)], CORNER)
+EX = [K, (33, 107, 239), W, (255, 107, 189)], [K, W, (214, 247, 156), (90, 222, 49)], [K, (156, 74, 0), (214, 123, 24), W]
+add("EXTRA", *EX, *[half(p) for p in EX])
+# the faces of the extra levels on the screen share 2 colours: a palette for each pair of classes
+CLASS = [0, 1, 2, 0, 3, 4, 5, 5, 0, 4]                # by difficulty: yellow, blue, green, orange, purple, red
+TONES = [(255, 206, 57), (60, 205, 255), (90, 222, 49), (245, 140, 40), (215, 100, 225), (235, 70, 60)]
+PAIRS = [(i, j) for i in range(6) for j in range(i + 1, 6)]
+pair = [[K, TONES[i], TONES[j], (156, 74, 0)] for i, j in PAIRS]
+add("PAIRS", *pair, *[half(p) for p in pair])
 both("ICON", [W, (140, 140, 140), (90, 90, 90), K], [W, (140, 140, 140), (123, 255, 0), K],
      [W, (140, 140, 140), (41, 41, 41), K], [W, (140, 140, 140), (110, 220, 40), K])
 CYAN, AMBER, SLATE, MINT = [W, DARK, (0, 130, 180), (60, 210, 255)], [W, DARK, (210, 140, 20), (255, 225, 40)], \
@@ -123,17 +141,23 @@ def on(p, rects):
     return [(p,) + r for r in rects]
 
 
-BUTTONS = [(0, 0, 19, 1), (3, 7, 5, 9), (8, 7, 11, 9), (9, 6, 10, 10), (14, 7, 16, 9)]
 credits = re.search(r"cr_pages\[CR_PAGES\]\[CR_ROWS\] = \{(.*?)\n\};", (ROOT / "src/state_menu.c").read_text(), re.S).group(1)
 pages = [re.findall(r'"([^"]*)"', l) for l in credits.strip().splitlines()]
 maps = {"NONE": atf()}
-maps["TITLE"] = atf(*on(1, BUTTONS), (3, 0, 15, 19, 17), *on(2, [(5, 15, 6, 17), (9, 15, 10, 17), (13, 15, 14, 17)]))
-maps["BOX"] = atf(*on(1, BUTTONS), (3, 0, 12, 19, 17))
-maps["LEVELS"] = atf((1, 3, 4, 16, 9), (2, 3, 12, 16, 12), (3, 3, 14, 16, 14), *on(2, [(5, 0, 14, 0), (1, 1, 3, 2)] + CORNERS),
-                     (3, 17, 1, 18, 2))
+
+
+def cells(rows):
+    return atf(*[(p, x, y, x, y) for y, row in enumerate(rows) for x, p in enumerate(row)])
+
+
+maps["TITLE"] = cells(art["maps"]["TITLE"])
+# the help box in palette 3: play's cyan corners in the buttons' green for that time
+maps["BOX"] = cells([[3] * 20 if y >= 12 else [2 if p == 3 else p for p in row] for y, row in enumerate(art["maps"]["TITLE"])])
+maps["LEVELS"] = cells(art["maps"]["LEVELS"])
+maps["SLIDE"] = cells(art["maps"]["SLIDE"])
 maps["SETTINGS"] = atf((1, 1, 3, 18, 15), (2, 2, 4, 17, 14), (2, 6, 3, 13, 3), (3, 0, 0, 2, 2), *on(3, CORNERS_T))
 maps["WIPE"] = atf((1, 1, 3, 18, 6), (2, 2, 4, 17, 6), (2, 6, 3, 13, 3), (3, 0, 0, 2, 2), (1, 0, 7, 19, 17), (2, 1, 8, 18, 16))
-maps["EXTRA"] = atf((1, 1, 3, 18, 15), (2, 2, 4, 17, 14), (2, 4, 3, 15, 3), (3, 0, 0, 2, 2), *on(3, CORNERS_T), (2, 7, 17, 11, 17))
+maps["EXTRA"] = cells(art["maps"]["EXTRA"])
 maps["ICON"] = atf((3, 0, 1, 3, 2), *on(3, CORNERS), (1, 8, 1, 11, 4), (2, 2, 5, 17, 13), (2, 3, 14, 16, 17))
 maps["MUSIC0"] = atf((3, 0, 0, 19, 1), (1, 0, 3, 19, 7), (2, 0, 9, 19, 11))
 maps["MUSIC1"] = atf((3, 0, 0, 19, 1), (2, 0, 3, 19, 7), (1, 0, 9, 19, 11))
@@ -153,6 +177,12 @@ o = ["// tools/sgb_menus.py: the menus' Super Game Boy palettes and maps of the 
      "#define SGB_PALS %du" % len(pals), "#define SGB_ATFS %du" % len(maps), "#define SGB_LEVEL_COLOURS %du" % len(levels)]
 o += ["#define SP_%s %du" % i for i in names.items()]
 o += ["#define SA_%s %du" % (n, i) for i, n in enumerate(maps)]
+o.append("#define SGB_PAIRS %du" % len(PAIRS))
+o.append("static const uint8_t face_class[%d] = { %s };" % (len(CLASS), ", ".join(map(str, CLASS))))
+o.append("static const uint8_t face_pairs[SGB_PAIRS][2] = { %s };" % ", ".join("{ %d, %d }" % p for p in PAIRS))
+o.append("// how far two classes are from each other")
+far = [[min(60, sum(abs(x - y) for x, y in zip(a, b)) // 12) for b in TONES] for a in TONES]
+o.append("static const uint8_t class_far[%d][%d] = { %s };" % (len(TONES), len(TONES), ", ".join("{ %s }" % ", ".join(map(str, r)) for r in far)))
 o.append("static const uint16_t sgb_pals[SGB_PALS * 4u] = {")
 o += ["    " + " ".join("0x%04X," % c15(c) for c in p) for p in pals]
 o.append("};\nstatic const uint8_t sgb_atfs[SGB_ATFS * 90u] = {")
