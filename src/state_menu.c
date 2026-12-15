@@ -171,10 +171,11 @@ static void update_menu_sprites(uint8_t sel) {
     } else {
         // Play button sprites (OAM 4..11) - centered at Screen X = 64..96 (OAM X = 72)
         uint8_t bx = 72;
-        uint8_t by = sgb_present ? 160 : 68;   // Screen Y = 52 (the big buttons do not move when selected; SGB: BG tiles)
+        uint8_t by = 68, by2 = 84;   // Screen Y = 52 (the big buttons do not move when selected)
+        if (sgb_present) { by = 56; by2 = 96; }   // (SGB: BG tiles, the sprites are its outline above and below)
         for (uint8_t c = 0; c < 4; c++) {
             set_sprite_tile(4 + 2 * c, 4 * c);     move_sprite(4 + 2 * c, bx + 8 * c, by);      set_sprite_prop(4 + 2 * c, 0);
-            set_sprite_tile(5 + 2 * c, 4 * c + 2); move_sprite(5 + 2 * c, bx + 8 * c, by + 16); set_sprite_prop(5 + 2 * c, 0);
+            set_sprite_tile(5 + 2 * c, 4 * c + 2); move_sprite(5 + 2 * c, bx + 8 * c, by2);      set_sprite_prop(5 + 2 * c, 0);
         }
         // ground buttons: OAM 0..3 (music, settings), 12..13 (?)
         for (uint8_t b = 0; b < 3; b++) {

@@ -61,40 +61,45 @@ LIME, GRN, YEL, CYA = (140, 247, 24), (24, 140, 16), (255, 247, 0), (0, 247, 255
 TITLE = [[K, SKY, BLK, W], [K, L1, L2, SKY], [K, LIME, GRN, YEL], [K, CYA, GND, YEL]]
 a = Image.open(ART / "title.png").convert("RGB")
 t = a.copy()
-SQUARES = [(24, 48), (64, 96), (112, 136)]             # icon, play, wrench: x; y 56..79
-for x in range(160):
-    for y in range(40, 96):
-        c = a.getpixel((x, y))
-        if 56 <= y < 80 and any(l <= x < r for l, r in SQUARES):
-            if c in (SKY, BLK, EDGE):
-                c = K
-            if (y < 62 or y >= 74) and (64 <= x < 72 or 88 <= x < 96):   # play's cyan corners fill their squares
-                c = K if x in (64, 95) or y in (56, 79) else CYA
-        elif 72 <= x < 88 and (c in (BLK, EDGE) or 48 <= y < 53):   # (and the cursor's tip)
-            c = SKY                                    # play's ends: one flat sky colour around them
-        t.putpixel((x, y), c)
-# play's black lines like the side buttons': two pixels around its cyan corners, one at its arms' ends
-# (the upright arm a pixel wider on both sides, to the squares that have its greens; the others start at row 64, the cyan squares have no green)
-for y in (*range(53, 64), *range(72, 83)):
-    for x, d in ((73, 1), (86, -1)):
-        edge = t.getpixel((x + 2 * d, y)) == K and t.getpixel((x + 4 * d, y)) == K    # the arm's end
-        t.putpixel((x, y), K)
-        if not edge:
-            t.putpixel((x + d, y), t.getpixel((x + 2 * d, y)))
-for y in (*range(56, 64), *range(72, 80)):
-    for x in (*range(64, 73), *range(87, 96)):
-        t.putpixel((x, y), CYA if (66 <= x < 72 or 88 <= x < 94) and (58 <= y < 62 or 74 <= y < 78) else K)
-for y in range(64, 72):
-    for x, d in ((65, 1), (94, -1)):
-        t.putpixel((x, y), t.getpixel((x + d, y)))
+
+
+def button(x0, w):
+    """A big button at x0, w wide, y 56..79: GBC's, with every black line one pixel and inside its squares (cyan
+    corners, two greens), then the icon of title.png on it"""
+    def box(l, t_, r, b, c):
+        t.paste(c, (x0 + l, 56 + t_, x0 + r + 1, 56 + b + 1))
+    top = w > 24                                       # (play: the outline above and below is sprites)
+    box(0, 0, w - 1, 23, K)
+    for x in (1, w - 7):
+        for y in (1, 17):
+            box(x, y, x + 5, y + 5, CYA)
+    box(1, 8, w - 2, 11, LIME)
+    box(1, 12, w - 2, 15, GRN)
+    box(8, 0 if top else 1, w - 9, 5, LIME)
+    box(8, 6, w - 9, 23 if top else 22, GRN)
+
+
+def yellow(x0):
+    return {(x, y) for x in range(x0, x0 + 24) for y in range(56, 80) if a.getpixel((x, y)) == YEL}
+
+
+button(24, 24)
+t.paste(K, (29, 61, 43, 75))                           # the face: all black inside its outline
+button(112, 24)
+for x, y in yellow(112):
+    t.paste(K, (max(x - 1, 112), max(y - 1, 56), min(x + 2, 136), min(y + 2, 80)))
+for x, y in yellow(24) | yellow(112):
+    t.putpixel((x, y), YEL)
+button(64, 32)
+for y in range(17):                                    # play's triangle, 17 high
+    n = min(y, 16 - y)
+    for x in range(n + 2):
+        t.putpixel((76 + x, 60 + y), K if x == 0 or x >= n or y in (0, 16) else LIME if x == n - 1 and x > 1 else YEL)
 atf = [[0] * 20 for _ in range(18)]
 buttons = {}
-for cy in range(6, 11):
-    for cx in range(20):
-        if cy in (6, 10) and cx in (9, 10):
-            buttons[cx, cy] = cell(t, TITLE, cx, cy, 1)
-        elif 7 <= cy <= 9 and (3 <= cx <= 5 or 8 <= cx <= 11 or 14 <= cx <= 16):
-            buttons[cx, cy] = cell(t, TITLE, cx, cy)
+for cy in (7, 8, 9):
+    for cx in (3, 4, 5, 8, 9, 10, 11, 14, 15, 16):
+        buttons[cx, cy] = cell(t, TITLE, cx, cy)
 for (cx, cy), (p, _) in buttons.items():
     atf[cy][cx] = p
 logo = []
@@ -152,6 +157,10 @@ for k in range(3):
         lefts.append([v for r in w for v in r[:8]])
         rights.append([v for r in w for v in r[8:]])
     ground += [uniform] + lefts + rights[1:]
+
+# play's outline above and below its squares, x 71..88, y 55 and 80: sprites over the sky. Sprite tiles
+# 0..15: four 8 x 16 columns from x 64 on, y 40..55 and 80..95
+ends = [b for m in (0x01, 0xFF, 0xFF, 0x80) for b in [0] * 30 + [m, m] * 2 + [0] * 30]
 
 # the running icon is cut where the buttons' squares are: [end rows, middle rows][x & 7][column + 1]
 solid = [[(c, 6) in buttons for c in range(20)], [(c, 7) in buttons for c in range(20)]]
@@ -280,6 +289,6 @@ note = "The SGB's graphics of %s (*_tiles: first BG tile, count, the tiles ..., 
 header("sgb_title_art.h", note % "the title",
        {"title_tiles": runs(bt), "title_logo": [b for t_ in logo for b in tile(t_)],
         "title_ground": [b for t_ in ground for b in tile(t_)], "title_plain": plain, "title_baked": baked,
-        "title_cut": cut, "title_sky_tiles": sky_tiles + [0]})
+        "title_cut": cut, "title_ends": ends, "title_sky_tiles": sky_tiles + [0]})
 header("sgb_lists_art.h", note % "the level select and the extra levels",
        {"levels_tiles": runs(lt), "levels_map": lmap, "extra_tiles": runs(et), "extra_map": emap, "faces": faces})

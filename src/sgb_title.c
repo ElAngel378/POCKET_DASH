@@ -124,6 +124,7 @@ void sgb_title_load(uint8_t scx, uint8_t blocks) BANKED {
         for (uint8_t i = 0; i < 16u; i += 2u) { t[i] = 0xFF; t[i + 1u] = 0; }
         for (const uint8_t *s = title_sky_tiles; *s; s++) set_bkg_data(*s, 1, t);
     }
+    set_sprite_data(0, 16, title_ends);               // play's outline above and below its squares
     put_map(scx);
 }
 
