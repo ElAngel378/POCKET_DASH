@@ -78,10 +78,10 @@ extern const uint8_t bs_test2_dmg_recs[];
 #define BS_SPIN_BASE 28
 #define BS_SPIN_FRAMES 3
 // per level: its spinning tiles (CGB): first tile in the space, number
-static const uint16_t bs_spin_first[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10240, 12470, 0, 0, 0, 0, 0, 0, 0, 0, 0, 25984, 0 };
+static const uint16_t bs_spin_first[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10240, 12472, 0, 0, 0, 0, 0, 0, 0, 0, 0, 26008, 0 };
 static const uint8_t bs_spin_count[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 25, 51, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0 };
 // per level: its STRIPES masks (CGB): first tile in the space (8 bytes a pool tile)
-static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { 150, 798, 1344, 2048, 2826, 3517, 4103, 5120, 6680, 8492, 10390, 12776, 16064, 19456, 22154, 22580, 23165, 23608, 24031, 24607, 25275, 26008, 26638 };
+static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { 150, 798, 1344, 2048, 2826, 3517, 4103, 5120, 6680, 8492, 10390, 12778, 16062, 19456, 22174, 22604, 23189, 23632, 24055, 24631, 25299, 26032, 26662 };
 // per level: the CGB data, then the DMG data (DMG: the tiles, then the same tiles mirrored)
 static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
     0, 225,
@@ -91,22 +91,22 @@ static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
     2657, 2911,
     3407, 3572,
     3966, 4172,
-    4630, 5293,
+    4634, 5293,
     6193, 6924,
     8118, 8679,
-    9759, 10557,
-    11641, 13191,
-    15441, 16376,
-    18152, 19898,
-    22096, 22183,
-    22415, 22663,
-    23107, 23194,
-    23560, 23632,
-    23870, 24112,
-    24526, 24648,
-    25212, 25307,
-    25741, 26130,
-    26616, 26649,
+    9763, 10557,
+    11643, 13193,
+    15439, 16374,
+    18228, 19896,
+    22116, 22203,
+    22439, 22687,
+    23131, 23218,
+    23584, 23656,
+    23894, 24136,
+    24550, 24672,
+    25236, 25331,
+    25765, 26154,
+    26640, 26673,
 };
 // per level: the CGB, then the DMG saved stream states (tools/bg_stream.py snapshot_bytes)
 typedef struct { uint16_t k, col; const uint8_t *rp, *sp; uint8_t rbank, sbank; } BsSkip;

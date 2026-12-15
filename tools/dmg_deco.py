@@ -29,7 +29,16 @@ ENGINE_ID = {**{i: i for i in list(range(42, 64)) + list(range(67, 71))}, 73: 73
 SHEET = ROOT / "levels" / "chr_data" / "game_art" / "dmg_bg_objects.png"
 SHEET_IDS = [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20, 21, 24, 25, 37, 51, 121, 126]
 SHEET_TILE = {**{i: i for i in SHEET_IDS if i not in (4, 20, 21)}, 38: 4, 82: 20, 83: 21, 253: 13, 254: 14}
+# the portals (cube .. UFO, gravity, mini, growth, mirror): after the orbs and pads where a level is
+# too full for all of them (what is in front of what is Tiled's order: Painted.z)
+PORTALS = {0, 1, 2, 3, 8, 9, 16, 17, 18, 19, 24, 25, 121, 126}
 S_FLIPX, S_FLIPY = 0x20, 0x40
+
+
+class Painted(dict):
+    """An object's pixels {(x, y): DMG colour}. z: its place in Tiled's drawing order (higher: in
+    front), deco: a decoration (the others matter to the player: tools/compose.py)"""
+    z, deco = 0, False
 
 
 # engine ids of the decorations that are solid shapes: the ground spikes and clouds, diamonds, heart.
@@ -124,8 +133,8 @@ def _sheet():
 
 
 def pixels(root, name):
-    """[{(x, y): DMG colour}]: the level's objects, then its decorations (the ones placed the same
-    way most often first: they share their cells' looks), in map pixels (y from the top of the TMX)"""
+    """[{(x, y): DMG colour}]: the level's orbs and pads, its portals, then its decorations (each:
+    the ones placed the same way most often first, they share their cells' looks), in map pixels (y from the top of the TMX)"""
     if "table" not in _cache:
         _cache["table"] = _table()
         hdr = (ROOT / "include" / "famidash_sprites.h").read_text()
@@ -138,17 +147,20 @@ def pixels(root, name):
     for group in root.findall("objectgroup"):
         if group.get("name") != "SP":
             continue
+        by_y = group.get("draworder", "topdown") == "topdown"      # Tiled's default, else the list's order
         for o in group.findall("object"):
             if o.get("gid") is None:
                 continue
             tile = (int(o.get("gid")) & 0x1FFFFFFF) - first
             ox = int(float(o.get("x")))
             oy = int(float(o.get("y"))) - int(float(o.get("height", 16)))
-            out = {}
+            out = Painted()
+            out.z = (float(o.get("y")) if by_y else 0, len(found))
+            out.deco = tile not in SHEET_TILE
             if tile in SHEET_TILE:
                 for (dx, dy), v in _sheet()[SHEET_TILE[tile]].items():
                     out[(ox + dx, oy + dy)] = v
-                found.append((0, tile, ox, oy, out))
+                found.append((1 if SHEET_TILE[tile] in PORTALS else 0, tile, ox, oy, out))
                 continue
             obj = ENGINE_ID.get(tile)
             if obj is None or obj not in _cache["table"]:
@@ -157,7 +169,7 @@ def pixels(root, name):
                 for (px, py), v in _pair(t).items():
                     lx, ly = x + (7 - px if fx else px), y + (15 - py if fy else py)
                     out[(ox + lx, oy + ly)] = shade(v, lx, ly, obj)
-            found.append((1, tile, ox, oy, out))
+            found.append((2, tile, ox, oy, out))
     often = {}
     for kind, tile, ox, oy, _ in found:
         k = (tile, ox % 16, oy % 16)

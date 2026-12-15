@@ -45,6 +45,7 @@ COL_BREAKABLE, BRICK = 0x16, "gd143"       # on the grid; off it, a plain solid 
 SPECIAL_CODES = set(range(0x0A, 0x10))   # orbs, pads
 # fills: no collision, but opaque like the blocks they fill
 DMG_SLOT_MARGIN = 20      # wide levels: DMG streaming slots kept free (fading looks, Famidash tile variants)
+DMG_OBJECT_MARGIN = 2     # ... for the portals, orbs and pads (the fading looks are counted then)
 SHARE_GAP = BS.RING + 1    # columns between two looks of one id: the first has left the VRAM ring
 FADED_PAL = 7       # the faded look of fading cells on CGB (famidash_bg.c): their tiles, nearer the sky
 FILLS = {"gd5", "gd120", "fd_x_none", "fd_black_none", "fd_bg5", "fd_bg6"}
@@ -495,8 +496,8 @@ class Composer:
         """novel: [(cx, cy, parts bottom to top)] -> fills grid, returns (metatiles {id: (cgb quarters,
         dmg quarters, collision, CGB palette, spinning objects in it)}, warnings). The level's collision and palette tables
         hold them (tools/build_bg_tiles.py), so any id the level does not use will do.
-        over: [{(x, y): colour}], objects painted over the DMG look of the cells they cover (the DMG's
-        objects and decorations, tools/dmg_deco.py), the most important first. A cell with paint is
+        over: [tools/dmg_deco.py Painted], the DMG's objects and decorations, painted over the DMG look
+        of the cells they cover, the most important first (those get the room there is). A cell with paint is
         a metatile of its own (on CGB it looks and collides as before), so an object is painted
         whole while the level has metatile ids left for it, or not at all."""
         from collections import Counter
@@ -507,6 +508,7 @@ class Composer:
         reserved = RESERVED if used & SAW_IDS else RESERVED - SAW_IDS
         free = [m for m in range(256) if m not in used and m not in reserved]
         todo = []       # the cells with fading objects (never painted)
+        flat = set()    # cells with nothing but the DMG's flat grey decoration
         plain = {}      # cell -> its look without paint: (key, spin, is a metatile of the level's own)
         for cx, cy, parts in novel:
             col, w = self.collision(parts, lookup)
@@ -528,6 +530,8 @@ class Composer:
                 plain[(cx, cy)] = None
             else:
                 plain[(cx, cy)] = (k, spin, True)
+                if parts and not col and all(p[0] in GO.DMG_FLAT for p in parts):
+                    flat.add((cx, cy))
         # cells with fading objects: ids in one block, each with its faded look n ids further, so
         # the game finds them without a table (bg_stream.c fade_*)
         fading = list(dict.fromkeys(t[2] for t in todo))
@@ -621,7 +625,16 @@ class Composer:
                          if m in BG.SAW_METATILES and m not in own_count and (m != BG.SAW_CENTER_MT or big_saw)
                          for q in range(4) if BG.SAW_METATILES[m][q] is not None}
             tile_room = len([t for t in list(range(BG.DMG_BG_SLOTS)) + BG.DMG_OBJECT_SLOTS
-                             if t not in BG.DMG_RESERVED_TILES]) - len(saw_tiles) - DMG_SLOT_MARGIN
+                             if t not in BG.DMG_RESERVED_TILES]) - len(saw_tiles)
+            fade_t = {}     # column -> the DMG tiles of its fading cells, both looks
+            for cx, _, k, hidden, _ in todo:
+                fade_t.setdefault(cx, set()).update(px for px in (*k[1], *hidden[1]) if px)
+
+            def ring_tiles(a, cols, col_t, deco):
+                """how many different DMG tiles columns a .. a + 15 show, cols: instead of col_t's"""
+                at = range(max(0, a), min(w, a + BS.RING))
+                return len(set().union(*(cols.get(x, col_t[x]) for x in at),
+                                       *(() if deco else (fade_t.get(x, ()) for x in at))))
             col_t = [Counter() for _ in range(w)]
             for y in range(h):
                 for x in range(w):
@@ -629,11 +642,15 @@ class Composer:
                     for px in (p[0][1] if p else ()):
                         if px:
                             col_t[x][px] += 1
+        else:
+            col_t = []
         dmg_full = 0
         for share in ((True,) if wide else (False, True)):
             own_count, painted = start
             paint, dropped = {}, 0
-            for px in over or []:
+
+            def place(px, deco, own_count, painted, col_t):
+                """px painted: (cells' paint, own_count, painted, col_t) after it; None: no ids left, False: no tiles"""
                 by_cell = {}
                 for (x, y), v in px.items():
                     if 0 <= x < w * 16 and 0 <= y < h * 16:
@@ -645,17 +662,17 @@ class Composer:
                     if p is None:
                         continue
                     k, _, mine = p
-                    merged = {**paint.get(c, {}), **o}
-                    kd = (k[0], self.painted(k[1], merged), k[2], k[3])
+                    # (pixel -> (the object's place in Tiled's drawing order, colour): the front one shows)
+                    merged = dict(paint.get(c, {}))
+                    for at, v in o.items():
+                        if at not in merged or merged[at][0] < px.z:
+                            merged[at] = (px.z, v)
+                    kd = (k[0], self.painted(k[1], {at: v for at, (_, v) in merged.items()}), k[2], k[3])
                     new[c] = merged
                     if wide:
                         d = delta.setdefault(c[0], Counter())
-                        for px in (painted2[c][1] if c in painted2 else k[1]):
-                            if px:
-                                d[px] -= 1
-                        for px in kd[1]:
-                            if px:
-                                d[px] += 1
+                        d.subtract(q for q in (painted2[c][1] if c in painted2 else k[1]) if q)
+                        d.update(q for q in kd[1] if q)
                     if c in painted2:
                         del painted2[c]
                     elif mine:
@@ -667,21 +684,78 @@ class Composer:
                     elif mine:
                         own2[k] += 1
                 if len(own2) + sum(len(t) for t in tracks(painted2).values()) > len(free):
-                    dropped += 1
-                    continue
+                    return None
                 if wide and delta:
                     after = {x: col_t[x] + Counter() for x in delta}
                     for x, d in delta.items():
                         after[x].update(d)
                         after[x] += Counter()     # (drops the tiles no longer there)
                     lo, hi = min(delta), max(delta)
-                    if any(len(set().union(*(after.get(x, col_t[x]) for x in range(max(0, a), min(w, a + BS.RING)))))
-                           > tile_room for a in range(lo - BS.RING + 1, hi + 1)):
+                    # (a full place takes what needs no tile more there)
+                    room = tile_room - (DMG_SLOT_MARGIN if deco else DMG_OBJECT_MARGIN)
+                    if any(ring_tiles(a, after, col_t, deco) > max(room, 0 if deco else ring_tiles(a, {}, col_t, deco))
+                           for a in range(lo - BS.RING + 1, hi + 1)):
+                        return False
+                    col_t = [after.get(x, t) for x, t in enumerate(col_t)]
+                return new, own2, painted2, col_t
+
+            def make_room(px):
+                """An orb, pad or portal that does not fit: without the flat grey decorations nearest to
+                it, as few as it takes. Their cells are empty on the DMG then; returns place()'s result"""
+                xs, ys = [x // 16 for x, _ in px], [y // 16 for _, y in px]
+                mid = ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)
+                left = {c for c in flat if min(xs) - BS.RING < c[0] < max(xs) + BS.RING and c not in paint}
+                groups = []         # the decorations: touching cells
+                while left:
+                    g, new = set(), [min(left)]
+                    while new:
+                        c = new.pop()
+                        if c in left:
+                            left.discard(c)
+                            g.add(c)
+                            new += [(c[0] + i, c[1] + j) for i in (-1, 0, 1) for j in (-1, 0, 1)]
+                    groups.append(sorted(g))
+                groups.sort(key=lambda g: min((c[0] - mid[0]) ** 2 + (c[1] - mid[1]) ** 2 for c in g))
+
+                def without(gone):
+                    painted2, col2 = dict(painted), list(col_t)
+                    keep = {c: plain[c] for g in gone for c in g}
+                    for c, (k, spin, mine) in keep.items():
+                        col2[c[0]] = col2[c[0]] - Counter(q for q in k[1] if q)
+                        plain[c] = ((k[0], (None,) * 4, k[2], k[3]), spin, mine)
+                        painted2[c] = plain[c][0]
+                    got = place(px, False, own_count, painted2, col2)
+                    if not got:
+                        plain.update(keep)
+                    return got, keep
+                for n in range(1, len(groups) + 1):
+                    got, keep = without(groups[:n])
+                    if got:
+                        gone = groups[:n]
+                        for g in groups[:n - 1]:        # those it did not need stay
+                            plain.update(keep)
+                            fewer = [o for o in gone if o is not g]
+                            got2, _ = without(fewer)
+                            if got2:
+                                gone, got = fewer, got2
+                            else:
+                                got, _ = without(gone)
+                        flat.difference_update(c for g in gone for c in g)
+                        return got
+                return False
+
+            for px in over or []:
+                deco = px.deco
+                got = place(px, deco, own_count, painted, col_t)
+                if got is False and not deco:
+                    got = make_room(px)
+                if not got:
+                    if got is None:
+                        dropped += 1
+                    else:
                         dmg_full += 1
-                        continue
-                    for x in delta:
-                        col_t[x] = after[x]
-                own_count, painted = own2, painted2
+                    continue
+                new, own_count, painted, col_t = got
                 paint.update(new)
             if not dropped:
                 break
