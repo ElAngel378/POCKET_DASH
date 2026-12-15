@@ -89,7 +89,7 @@ void saw_anim_request(void) BANKED {
     if (saw_pos >= SAW_ANIM_TILES) {
         if (saw_timer < (cgb ? SAW_PERIOD_CGB : SAW_PERIOD_DMG)) return;
         saw_timer = 0;
-        saw_frame = (uint8_t)((saw_frame + 1) % SAW_ANIM_FRAMES);
+        if (++saw_frame >= SAW_ANIM_FRAMES) saw_frame = 0;   // (%: a 16-bit division, ~5 lines)
         saw_pos = 0;
     }
     if (cgb) {
@@ -829,6 +829,33 @@ static void build_mt_rows(uint16_t map_col, const uint8_t *ids, uint8_t *out, ui
 
 uint8_t rt_ids[16];
 
+// Any fading cell in col_buf?
+static uint8_t col_buf_fades(void) __naked {
+    __asm
+        ld      a, (_fade_first)
+        ld      c, a
+        ld      a, (_fade_n)
+        ld      b, a
+        ld      hl, #_col_buf
+        ld      e, #4
+    1$:
+        .rept 4
+        ld      a, (hl+)
+        sub     a, c
+        cp      a, b
+        jr      C, 2$
+        .endm
+        dec     e
+        jr      NZ, 1$
+        xor     a, a
+        ret
+    2$:
+        ld      a, #1
+        ret
+    __endasm;
+}
+static const uint8_t ring_bit[8] = { 1, 2, 4, 8, 16, 32, 64, 128 };
+
 // fade_hide for column map_col, read into col_buf: a banked call only when the column has a
 // fading cell or there are broken bricks (most columns: its ring slot's bits cleared here)
 static void col_fade_hide(uint16_t map_col) {
@@ -838,23 +865,27 @@ static void col_fade_hide(uint16_t map_col) {
     }
     uint8_t fn = fade_n;
     if (!fn) return;
-    uint8_t ff = fade_first, n = BKG_MT_H;
-    const uint8_t *p = col_buf;
-    do {
-        if ((uint8_t)(*p++ - ff) < fn) {
-            fade_hide(map_col, col_buf, BKG_MT_H);
-            return;
-        }
-    } while (--n);
-    uint16_t bit = (uint16_t)1 << ((uint8_t)map_col & 15u);
-    fade_on &= ~bit;
-    fade_unknown &= ~bit;
-    fade_any &= ~bit;
+    if (col_buf_fades()) {
+        fade_hide(map_col, col_buf, BKG_MT_H);
+        return;
+    }
+    // (the byte of the bit: 16-bit shifts and masks were slow)
+    uint8_t s = (uint8_t)map_col & 15u, m = (uint8_t)~ring_bit[s & 7u];
+    s >>= 3;
+    ((uint8_t *)&fade_on)[s] &= m;
+    ((uint8_t *)&fade_unknown)[s] &= m;
+    ((uint8_t *)&fade_any)[s] &= m;
+}
+
+// Column col's stream records: 1 once all are applied
+static uint8_t streamed(uint16_t col) {
+    BG_STREAM_TO(col);
+    return bs_col > col;
 }
 
 void prepare_mt_column(uint16_t map_col, const uint8_t* map, uint8_t map_bank, uint8_t reversed) BANKED {
     if (_cpu == CGB_TYPE) bm_info_update();
-    BG_STREAM_TO(map_col);
+    if (bs_col <= map_col) bg_stream_all(map_col);
     cur_map_col = map_col;
     get_map_column(map_col, map, map_bank, col_buf, mt_band);
     col_fade_hide(map_col);
@@ -862,18 +893,19 @@ void prepare_mt_column(uint16_t map_col, const uint8_t* map, uint8_t map_bank, u
 }
 
 // Sliced version: step 0..3 builds metatile rows 4*step .. 4*step+3
-// (step 0 also fetches the map column). See flush_mt_column_slice().
+// (step 0 also fetches the map column). See flush_mt_column_slice(). Returns 0 if the column's
+// stream records are not all applied yet: step 0 again next frame.
 #ifdef DEBUG_PROFILE
 extern volatile uint8_t gpmark;
 #define PROF_MARK(n) (gpmark = (n))
 #else
 #define PROF_MARK(n)
 #endif
-void prepare_mt_column_slice(uint16_t map_col, const uint8_t* map, uint8_t map_bank, uint8_t reversed, uint8_t step) BANKED {
+uint8_t prepare_mt_column_slice(uint16_t map_col, const uint8_t* map, uint8_t map_bank, uint8_t reversed, uint8_t step) BANKED {
     PROF_MARK(11);
     if (step == 0) {
         if (_cpu == CGB_TYPE) bm_info_update();
-        BG_STREAM_TO(map_col);
+        if (!streamed(map_col)) return 0;
         cur_map_col = map_col;
         get_map_column(map_col, map, map_bank, col_buf, mt_band);
         col_fade_hide(map_col);
@@ -887,6 +919,7 @@ void prepare_mt_column_slice(uint16_t map_col, const uint8_t* map, uint8_t map_b
     enable_interrupts();
 #endif
     PROF_MARK(13);
+    return 1;
 }
 
 // The band moved while a sliced column was being built: re-read its map column for the new
@@ -1441,18 +1474,19 @@ static void mj_write_run_asm(void) __naked {
 // a call (MJ_PARTS: a whole column took up to ~70 lines with palettes per quarter, more than a
 // busy frame has left, so the build hardly moved), then writing it into its ring slot of the BG
 // map at map_hi << 8 (0x98 / 0x9C). CGB, display on.
-void mj_prepare_column(uint16_t map_col, const uint8_t* map, uint8_t map_bank, uint8_t reversed, uint8_t part) BANKED {
+uint8_t mj_prepare_column(uint16_t map_col, const uint8_t* map, uint8_t map_bank, uint8_t reversed, uint8_t part) BANKED {
     if (!part) {
         // its stream records first, like prepare_mt_column: the other map goes a column or two
         // further than the ring, and those columns were built with the tables of before (old
         // tiles and looks at the switch, in a level that streams as it plays)
         bm_info_update();
-        BG_STREAM_TO(map_col);
+        if (!streamed(map_col)) return 0;    // (again next frame)
         get_map_column(map_col, map, map_bank, mj_col, mt_band);
         if (broken_n) broken_fix_ring(map_col, mj_col);
     }
     part <<= 2;
     build_mt_rows(map_col, mj_col, mj_out, reversed, part, (uint8_t)(part + 4u));
+    return 1;
 }
 
 void mj_write_column(uint16_t map_col, uint8_t reversed, uint8_t map_hi) BANKED {

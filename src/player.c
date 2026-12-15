@@ -889,7 +889,7 @@ uint8_t player_update(
     // DMG: falling off a ledge / block: start rotation at frame 1 if resting flat (frame 0)
     if (was_on_ground && !p->on_ground && p->mode == MODE_CUBE && _cpu != CGB_TYPE) {
         if (p->anim_frame == 0 || mod6_table[p->anim_frame] == 0) {
-            p->anim_frame = (uint8_t)((p->anim_frame + 1u) % 24u);
+            p->anim_frame = (p->anim_frame >= 23u) ? 0 : (uint8_t)(p->anim_frame + 1u);
             p->anim_timer = 0;
         }
     }

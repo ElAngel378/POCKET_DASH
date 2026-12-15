@@ -13,7 +13,7 @@ const uint8_t *bsu_src;
 uint8_t bsu_out[BSU_MAX * 3];
 
 // Applies bsu_n records (at most BSU_MAX) at bsu_src in bank bsu_bank. A record: slot, tile (16
-// bits; 0xFFFF: none), k, k x (metatile, quarter). The quarters are pointed at the slot in the
+// bits; 0xFFFF: none), k, k x (metatile * 4 + quarter, 16 bits). The quarters are pointed at the slot in the
 // normal and in the mirrored table (there the left and right quarters are swapped), unless
 // bsu_skip (the tables are the level's already). Tile 0xFEFF: k x (metatile, value) for bm_info
 // (the CGB palettes of ids that change look, tools/bg_stream.py). The tiles to load are copied to their slots
@@ -89,25 +89,18 @@ void bs_apply(void) NONBANKED __naked {
         ld      a, (_bsu_slot)
         ld      c, a
     4$:
-        ld      a, (hl+)                ; metatile
+        ld      a, (hl+)
         ld      e, a
-        ld      a, (hl+)                ; quarter
+        ld      a, (hl+)
+        ld      d, a                    ; de = metatile * 4 + quarter
         push    hl
-        ld      l, e
-        ld      h, #0
-        add     hl, hl
-        add     hl, hl
-        or      a, l
-        ld      l, a                    ; hl = metatile * 4 + quarter
-        push    hl
-        ld      de, #_mt_ram
+        ld      hl, #_mt_ram
         add     hl, de
         ld      (hl), c
-        pop     hl
-        ld      a, l
+        ld      a, e
         xor     a, #1
-        ld      l, a
-        ld      de, #(_mt_ram + 1024)
+        ld      e, a
+        ld      hl, #(_mt_ram + 1024)
         add     hl, de
         ld      (hl), c
         pop     hl

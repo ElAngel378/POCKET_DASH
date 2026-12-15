@@ -187,6 +187,7 @@ uint16_t loaded_r;
 // uploaded after it), so no single frame has to pay for a whole column. The
 // column is written >= 6 frames before it can scroll into view.
 #define COL_JOB_STEPS 4
+#define COL_JOB_LY 84u         // the first slice waits from this line on, if it can
 // Row job: the map row that just entered the VRAM band is written over 2 frames,
 // ROW_JOB_PER_FRAME ring positions per frame (as fast as the camera can move vertically).
 #define ROW_JOB_PER_FRAME BG_RJ_SLOTS
@@ -411,8 +412,12 @@ static const uint16_t ship_tilt_vy[] = SHIP_TILT_VY;
 static void ship_tilt_update(void) {
     int16_t vy = player.gravity_flipped ? -player.vel_y.w : player.vel_y.w;   // + toward the rest surface
     uint16_t a = (vy < 0) ? (uint16_t)-vy : (uint16_t)vy;
-    uint8_t k = 0;
-    while (k < (uint8_t)sizeof(ship_tilt_vy) / 2u && a >= ship_tilt_vy[k]) k++;
+    // how many of the 15 speeds a reaches: 4 steps (counting up took up to ~6 lines)
+    uint8_t k = 0, s = 8;
+    do {
+        if (a >= ship_tilt_vy[(uint8_t)(k + s - 1u)]) k += s;
+        s >>= 1;
+    } while (s);
     uint8_t target = (vy > 0) ? (uint8_t)(SHIP_FRAME_LEVEL - k) : (uint8_t)(SHIP_FRAME_LEVEL + k);
     if (ship_tilt + 2u <= target) ship_tilt += 2;
     else if (ship_tilt < target) ship_tilt++;
@@ -1105,7 +1110,7 @@ static void mirror_job(uint16_t px) {
             mj_row_pending = 0xFF;
         } else if (mj_next < end) {
             if (LY_REG >= part_limit) break;
-            mj_prepare_column(mj_next, level_map, level_map_bank, mj_target, mj_part);
+            if (!mj_prepare_column(mj_next, level_map, level_map_bank, mj_target, mj_part)) break;
             if (++mj_part == MJ_PARTS) {
                 mj_part = 0;
                 mj_active = 2;
@@ -1906,7 +1911,8 @@ void play_level(uint8_t idx) BANKED {
                     // 16 images a turn (a step of 22.5 degrees is 3 half steps)
                     mirrored = 0;
                     first = MINI_BALL_FIRST; n = MINI_BALL_FRAMES;
-                    uint8_t k = (uint8_t)(cube_turn(ball_step()) / 3u);
+                    uint8_t k = 0, st = cube_turn(ball_step());
+                    while (st >= 3u) { st -= 3u; k++; }   // (/ 3: ~5 lines)
                     if (k >= MINI_BALL_FRAMES) { k -= MINI_BALL_FRAMES; prop ^= S_FLIPX | S_FLIPY; }
                     want = (uint8_t)(PL_MINI + MINI_BALL_FIRST + k);
                     tile = MINI_PLAYER_TILE_BASE + 8;
@@ -2032,22 +2038,26 @@ void play_level(uint8_t idx) BANKED {
         // last slice was still unacknowledged its acknowledgement skipped the new job's step 0
         // (the map fetch): the new ring column showed the previous column. At 2.8 px a frame a
         // column comes every 5-6 frames, so 1-2 slices put off by late VBlanks were enough.
-        if (col_job_step >= COL_JOB_STEPS && col_job_next()) {
+        if (col_job_step >= COL_JOB_STEPS && col_job_col < loaded_r) {
+            col_job_col++;
             col_job_slot = (uint8_t)(col_job_col & 15);
             if (view_rev) col_job_slot = (uint8_t)(-(int8_t)col_job_slot & 15);
             col_job_step = 0;
         }
-        if (col_job_step < COL_JOB_STEPS && !col_job_issued) {
-            prepare_mt_column_slice(col_job_col, level_map, level_map_bank, view_rev, col_job_step);
+        // The first slice is the heavy one: late in the frame it waits for the next, as long as no
+        // other column waits behind it, 3 frames at most (a column is needed ~11 frames after it is asked for)
+        if (col_job_step < COL_JOB_STEPS && !col_job_issued &&
+            (col_job_step || LY_REG < COL_JOB_LY || loaded_r != col_job_col || !(bg_vbl_frames & 3u)) &&
+            prepare_mt_column_slice(col_job_col, level_map, level_map_bank, view_rev, col_job_step)) {
             request_mt_column_slice(col_job_slot, col_job_step);
             col_job_issued = 1;
         }
-        // With time left (not in a column's first slice, which applies its records): the next
-        // column's stream records now, so its first slice has less to do. Safe while this column
-        // is built: their tiles go to slots of columns that left the ring, the oldest ring
-        // column is ~4 behind the screen, and shared ids change look only 17 columns after
-        // their previous look (bg_stream.py, compose.py SHARE_GAP)
-        if (col_job_step != 0 && LY_REG < 100u) BG_STREAM_TO(col_job_col + 1u);
+        // With time left (not in a column's first slice, which applies its records): the next two
+        // columns' stream records now, so a column full of new tiles has had time for them. Safe
+        // while this column is built: their tiles go to slots of columns that left the ring, the
+        // oldest ring column is ~4 behind the screen (these two take 2 of them), and shared ids
+        // change look only 17 columns after their previous look (bg_stream.py, compose.py SHARE_GAP)
+        if (col_job_step != 0 && LY_REG < 92u) BG_STREAM_TO(col_job_col + 2u);
         }
 
         PROF_MARK(8);   // band, parallax, palettes, row job requests
@@ -2090,7 +2100,7 @@ void play_level(uint8_t idx) BANKED {
                     mj_row_pending = row_job_row;
                 }
                 // a column slice already built is uploaded before the row job, which fixes it
-                if (col_job_step < COL_JOB_STEPS) refetch_mt_column(level_map, level_map_bank);
+                if (col_job_step < COL_JOB_STEPS && (col_job_step || col_job_issued)) refetch_mt_column(level_map, level_map_bank);
             }
         }
 
@@ -2153,7 +2163,7 @@ void play_level(uint8_t idx) BANKED {
         saw_anim_request();
         // only with time left in the frame (the fetch would make a full frame late), unless the
         // queue is filling: a full queue makes the game wait
-        if (bs_q_n && (LY_REG < 110u || bs_q_n >= 8u)) bg_stream_feed();
+        if (bs_q_n && (LY_REG < 108u || bs_q_n >= 8u)) bg_stream_feed();
         // Same for the scroll registers and the DMG palettes
         if (fps_present) {
             if (_cpu != CGB_TYPE) {

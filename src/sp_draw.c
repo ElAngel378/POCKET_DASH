@@ -130,51 +130,88 @@ void sp_cache_reset(SpCache *cache_arg, uint16_t *stream_idx) BANKED {
 // Together with the per-frame object work they could overrun a DMG frame.
 // Retires the cache entries behind the camera (px < cr_keep) and the activated ones that are
 // not drawn (any trigger; on DMG the objects it does not draw), and compacts the rest. The
-// active entries are always the first ones. Hand-written: in C it took up to ~20k dots (30% of
-// a DMG frame) with a full cache. SpCache layout: obj +0, px +16, py +48, active +80, activated +96
-// (entry b of an array at offset off: _active_sp + off + b, the 16-bit ones at 2b).
+// active entries are always the first ones. Finding them is hand-written, and the entries kept
+// move in runs: one at a time (every array's address worked out again for each) it took up to
+// ~20 lines of a frame. SpCache layout: obj +0, px +16, py +48, active +80, activated +96.
 static uint16_t cr_keep;
 static uint8_t cr_dmg;
 static const uint8_t bit_of[8] = { 1, 2, 4, 8, 16, 32, 64, 128 };
-static void cache_retire(void) __naked {
+// How many entries are active
+static uint8_t cr_count(void) __naked {
     __asm
-        ld      bc, #0                  ; b = read index, c = write index
+        ld      hl, #(_active_sp + 80)
+        ld      c, #0
     1$:
-        ld      a, b
-        cp      a, #MAX_ACTIVE_SP_OBJECTS
-        jp      NC, 8$
-        ld      a, b
-        add     a, #<(_active_sp + 80)
-        ld      l, a
-        ld      a, #>(_active_sp + 80)
-        adc     a, #0
-        ld      h, a
-        ld      a, (hl)
+        ld      a, (hl+)
         or      a, a
-        jp      Z, 8$                   ; first inactive entry: done
-        ld      a, b
+        jr      Z, 2$
+        inc     c
+        bit     4, c
+        jr      Z, 1$
+    2$:
+        ld      a, c
+        ret
+    __endasm;
+}
+// The first entry from i on to retire; n: none of them
+static uint8_t cr_scan(uint8_t i, uint8_t n) __naked {
+    (void)i; (void)n;
+    __asm
+        ld      b, a                    ; b = entry
+        ld      c, e                    ; c = n
+        cp      a, c
+        ret     NC
         add     a, #<(_active_sp + 96)
-        ld      l, a
+        ld      e, a
         ld      a, #>(_active_sp + 96)
         adc     a, #0
-        ld      h, a
-        ld      a, (hl)
-        or      a, a
-        jr      Z, 3$                   ; not activated: keep if not behind
+        ld      d, a                    ; de = its activated
         ld      a, b
-        add     a, #<(_active_sp + 0)
+        add     a, a
+        add     a, #<(_active_sp + 16)
         ld      l, a
-        ld      a, #>(_active_sp + 0)
+        ld      a, #>(_active_sp + 16)
+        adc     a, #0
+        ld      h, a                    ; hl = its px
+    1$:
+        ld      a, (de)
+        inc     de
+        or      a, a
+        jr      NZ, 5$
+    2$:
+        scf                             ; cr_keep - 1 - px: no borrow = behind the camera
+        ld      a, (_cr_keep)
+        sbc     a, (hl)
+        inc     hl
+        ld      a, (_cr_keep + 1)
+        sbc     a, (hl)
+        inc     hl
+        jr      NC, 9$
+        inc     b
+        ld      a, b
+        cp      a, c
+        jr      NZ, 1$
+        ret
+    9$:
+        ld      a, b
+        ret
+    5$:
+        ; activated: a trigger goes, on DMG also an object that is not drawn
+        push    hl
+        push    de
+        ld      a, b
+        add     a, #<_active_sp
+        ld      l, a
+        ld      a, #>_active_sp
         adc     a, #0
         ld      h, a
-        ld      a, (hl)
-        cp      a, #128
-        jp      NC, 7$                  ; an activated trigger: retire
+        ld      e, (hl)
+        bit     7, e
+        jr      NZ, 8$
         ld      a, (_cr_dmg)
         or      a, a
-        jr      Z, 3$
-        ld      a, (hl)                 ; DMG: retire if it is not drawn
-        ld      e, a
+        jr      Z, 7$
+        ld      a, e
         srl     a
         srl     a
         srl     a
@@ -193,140 +230,14 @@ static void cache_retire(void) __naked {
         ld      h, a
         ld      a, (hl)
         and     a, d
-        jp      Z, 7$
-    3$:
-        ; behind the camera (px < cr_keep): retire
-        ld      a, b
-        add     a, a
-        add     a, #<(_active_sp + 16)
-        ld      l, a
-        ld      a, #>(_active_sp + 16)
-        adc     a, #0
-        ld      h, a
-        ld      a, (hl+)
-        ld      e, a
-        ld      d, (hl)                 ; de = px
-        ld      a, (_cr_keep)
-        ld      l, a
-        ld      a, e
-        sub     a, l
-        ld      a, (_cr_keep + 1)
-        ld      l, a
-        ld      a, d
-        sbc     a, l
-        jr      C, 7$
-        ; keep: move it to the write index when they differ
-        ld      a, b
-        cp      a, c
-        jr      Z, 6$
-        push    bc
-        ld      a, b
-        add     a, #<(_active_sp + 0)
-        ld      l, a
-        ld      a, #>(_active_sp + 0)
-        adc     a, #0
-        ld      h, a
-        ld      a, (hl)
-        ld      d, a
-        ld      b, c
-        ld      a, b
-        add     a, #<(_active_sp + 0)
-        ld      l, a
-        ld      a, #>(_active_sp + 0)
-        adc     a, #0
-        ld      h, a
-        ld      (hl), d
-        pop     bc
-        push    bc
-        ld      a, b
-        add     a, #<(_active_sp + 96)
-        ld      l, a
-        ld      a, #>(_active_sp + 96)
-        adc     a, #0
-        ld      h, a
-        ld      a, (hl)
-        ld      d, a
-        ld      b, c
-        ld      a, b
-        add     a, #<(_active_sp + 96)
-        ld      l, a
-        ld      a, #>(_active_sp + 96)
-        adc     a, #0
-        ld      h, a
-        ld      (hl), d
-        pop     bc
-        push    bc                      ; px and py (16 bit)
-        ld      a, b
-        add     a, a
-        ld      b, a
-        ld      a, b
-        add     a, #<(_active_sp + 16)
-        ld      l, a
-        ld      a, #>(_active_sp + 16)
-        adc     a, #0
-        ld      h, a
-        ld      a, (hl+)
-        ld      e, a
-        ld      d, (hl)
-        ld      a, c
-        add     a, a
-        ld      b, a
-        ld      a, b
-        add     a, #<(_active_sp + 16)
-        ld      l, a
-        ld      a, #>(_active_sp + 16)
-        adc     a, #0
-        ld      h, a
-        ld      a, e
-        ld      (hl+), a
-        ld      (hl), d
-        pop     bc
-        push    bc
-        ld      a, b
-        add     a, a
-        ld      b, a
-        ld      a, b
-        add     a, #<(_active_sp + 48)
-        ld      l, a
-        ld      a, #>(_active_sp + 48)
-        adc     a, #0
-        ld      h, a
-        ld      a, (hl+)
-        ld      e, a
-        ld      d, (hl)
-        ld      a, c
-        add     a, a
-        ld      b, a
-        ld      a, b
-        add     a, #<(_active_sp + 48)
-        ld      l, a
-        ld      a, #>(_active_sp + 48)
-        adc     a, #0
-        ld      h, a
-        ld      a, e
-        ld      (hl+), a
-        ld      (hl), d
-        pop     bc
-    6$:
-        inc     c
+        jr      Z, 8$
     7$:
-        inc     b
-        jp      1$
+        pop     de
+        pop     hl
+        jr      2$
     8$:
-        ; entries c .. 15: inactive
-        ld      b, c
-    9$:
-        ld      a, b
-        cp      a, #MAX_ACTIVE_SP_OBJECTS
-        ret     NC
-        ld      a, b
-        add     a, #<(_active_sp + 80)
-        ld      l, a
-        ld      a, #>(_active_sp + 80)
-        adc     a, #0
-        ld      h, a
-        ld      (hl), #0
-        inc     b
+        pop     de
+        pop     hl
         jr      9$
     __endasm;
 }
@@ -334,7 +245,23 @@ static void cache_retire(void) __naked {
 void sp_cache_retire(uint16_t cam_px) BANKED {
     cr_keep = (cam_px >= 56u) ? (uint16_t)(cam_px - 56u) : 0;   // px + 56 >= cam_px (draw_sprites: dmgd_rej)
     cr_dmg = (_cpu != CGB_TYPE);
-    cache_retire();
+    uint8_t n = cr_count();
+    uint8_t i = cr_scan(0, n);
+    if (i >= n) return;
+    uint8_t w = i;                  // where the next entry kept goes
+    while (i < n) {
+        uint8_t j = (uint8_t)(i + 1u);
+        i = cr_scan(j, n);
+        uint8_t k = (uint8_t)(i - j);
+        if (!k) continue;
+        // (memcpy copies upwards: fine, they move down)
+        memcpy(&cache->obj[w], &cache->obj[j], k);
+        memcpy(&cache->activated[w], &cache->activated[j], k);
+        memcpy(&cache->px[w], &cache->px[j], (uint8_t)(k << 1));
+        memcpy(&cache->py[w], &cache->py[j], (uint8_t)(k << 1));
+        w += k;
+    }
+    do { cache->active[w] = 0; } while (++w < n);
 }
 
 void sp_cache_fill(const Level *l, uint16_t cam_px, uint16_t *stream_idx) BANKED {

@@ -31,7 +31,6 @@ extern uint8_t fade_n, fade_first;
 extern uint16_t fade_on, fade_any, fade_unknown;
 void fade_hide(uint16_t col, uint8_t *ids, uint8_t n) BANKED;
 void fade_row(uint8_t first, uint8_t n, uint8_t row, uint16_t loaded_r, uint8_t reversed, uint8_t *ids) BANKED;
-uint8_t col_job_next(void) BANKED;
 void fade_reset_view(void) BANKED;
 void fade_update(uint8_t scx) BANKED;
 void fade_cells_copy(uint8_t ly_end);
@@ -50,7 +49,9 @@ extern uint16_t bs_col;      // the next column with records to apply (bg_stream
 // tables_kept: mt_ram was not rebuilt (the same level again)
 void bg_stream_reset(uint8_t level, uint8_t reversed, uint8_t tables_kept) BANKED;
 // Applies the records of the columns up to `col` (display off: uploads them at once)
+// Display on: as many as the tile queue and the frame have room for, bs_col > col once done
 void bg_stream_to(uint16_t col) BANKED;
+void bg_stream_all(uint16_t col) BANKED;   // all of them, waiting if it must
 // Display off, after bg_stream_reset: back to the column the stream had reached (DMG mirror
 // portal: the tiles in the other orientation)
 void bg_stream_resume(void) BANKED;

@@ -54,6 +54,7 @@ static const uint8_t *bs_rp;            // the next record bytes in ROM (bank bs
 uint16_t bs_col = 0xFFFF;               // the next column with records (0xFFFF: none)
 static uint16_t bs_reached;             // the last column asked for (+1; 0: none)
 static uint16_t bs_resume;              // bs_reached before the last reset
+static uint8_t bs_left;                 // column bs_col's records still to apply (0: not begun)
 
 // VRAM address of BG tile slot (BG tiles 0..127 are at 0x9000, 128..255 at 0x8800)
 #define BG_TILE_ADDR(slot) ((uint8_t *)((((slot) < 128u) ? 0x9000u : 0x8000u) + ((uint16_t)(slot) << 4)))
@@ -142,6 +143,7 @@ void bg_stream_reset(uint8_t level, uint8_t reversed, uint8_t tables_kept) BANKE
     bs_up_n = 0;
     bs_up_i = 0;
     bs_q_n = 0;
+    bs_left = 0;
     bs_col = 0xFFFF;
     bs_reached = 0;
     bs_spin_n = 0;
@@ -177,16 +179,50 @@ void bg_stream_reset(uint8_t level, uint8_t reversed, uint8_t tables_kept) BANKE
     if (bs_dmg) bold_set();
 }
 
-static void enqueue(uint8_t s, uint16_t t) {
-    // full (never with the levels so far): let the VBlank handler drain it
-    while (bs_q_n == BS_QUEUE) {
-        bg_stream_feed();
-        while (bs_up_i < bs_up_n) {}
-    }
-    uint8_t i = (uint8_t)((bs_q_head + bs_q_n) & (BS_QUEUE - 1));
-    bs_q_slot[i] = s;
-    bs_q_tile[i] = t;
-    bs_q_n++;
+// bs_apply's tiles (bsu_out, bsu_m of them; the queue has room) to the end of the queue. In C it
+// took as long as the records themselves
+static void enqueue_out(void) __naked {
+    __asm
+        ld      a, (_bsu_m)
+        or      a, a
+        ret     Z
+        ld      b, a
+        ld      hl, #_bs_q_n
+        ld      a, (_bs_q_head)
+        add     a, (hl)
+        ld      c, a                    ; c = the place (& 15)
+        ld      a, (hl)
+        add     a, b
+        ld      (hl), a
+        ld      hl, #_bsu_out
+    1$:
+        ld      a, c
+        and     a, #15
+        add     a, #<_bs_q_slot
+        ld      e, a
+        ld      a, #0
+        adc     a, #>_bs_q_slot
+        ld      d, a
+        ld      a, (hl+)
+        ld      (de), a
+        ld      a, c
+        and     a, #15
+        add     a, a
+        add     a, #<_bs_q_tile
+        ld      e, a
+        ld      a, #0
+        adc     a, #>_bs_q_tile
+        ld      d, a
+        ld      a, (hl+)
+        ld      (de), a
+        inc     de
+        ld      a, (hl+)
+        ld      (de), a
+        inc     c
+        dec     b
+        jr      NZ, 1$
+        ret
+    __endasm;
 }
 
 // Display off, far ahead of the stream (a practice checkpoint, a reload from column 0): the saved
@@ -205,6 +241,7 @@ static void bs_skip(uint16_t col) {
         if (best.k >= bs_col) at = p;
     }
     if (!at) return;
+    bs_left = 0;
     fur_copy_banked(&best, at, sizeof(BsSkip), lb);
     const uint8_t *src = best.sp;
     for (;;) {
@@ -245,22 +282,27 @@ void bg_stream_to(uint16_t col) BANKED {
     if (off && bs_skip_n[(uint8_t)((bs_level << 1) | bs_dmg)]) bs_skip(col);
     while (bs_col <= col) {
         // n, the n records (bs_apply: the metatile quarters; here the tiles), the next column
-        uint8_t n;
-        fur_copy_banked(&n, bs_rp, 1, bs_bank);
-        bs_rp++;
-        while (n) {
-            uint8_t k = (n > BSU_MAX) ? BSU_MAX : n;
-            n -= k;
+        if (!bs_left) {
+            fur_copy_banked(&bs_left, bs_rp, 1, bs_bank);
+            bs_rp++;
+        }
+        while (bs_left) {
+            // (display on: no room for their tiles, the rest next frame. Waiting for the VBlank
+            // handler to make room stopped the game for up to 3 frames)
+            if (!off && bs_q_n > BS_QUEUE - BSU_MAX) return;
+            uint8_t k = (bs_left > BSU_MAX) ? BSU_MAX : bs_left;
+            bs_left -= k;
             bsu_src = bs_rp;
             bsu_n = k;
             bs_apply();
             bs_rp = bsu_src;
-            const uint8_t *o = bsu_out;
-            for (k = bsu_m; k; k--, o += 3) {
-                uint16_t t = o[1] | ((uint16_t)o[2] << 8);
-                if (off) run_add(o[0], t);
-                else enqueue(o[0], t);
+            if (!off) {
+                enqueue_out();
+                if (bs_left && LY_REG >= 96u) return;   // the frame is nearly full
+                continue;
             }
+            const uint8_t *o = bsu_out;
+            for (k = bsu_m; k; k--, o += 3) run_add(o[0], o[1] | ((uint16_t)o[2] << 8));
         }
         fur_copy_banked(&bs_col, bs_rp, 2, bs_bank);
         bs_rp += 2;
@@ -276,6 +318,16 @@ void bg_stream_to(uint16_t col) BANKED {
     }
     run_flush();
     if (off && !bs_dmg) VBK_REG = vbk;
+}
+
+// All the records up to `col` now, with the display on waiting for the tiles if it must
+void bg_stream_all(uint16_t col) BANKED {
+    for (;;) {
+        bg_stream_to(col);
+        if (bs_col > col || bs_level >= BS_LEVEL_COUNT) return;
+        bg_stream_feed();
+        while (bs_up_i < bs_up_n) {}
+    }
 }
 
 // Every BG tile slot but the sprite tiles the DMG still draws from there (the coins: 144..159,
@@ -430,6 +482,71 @@ static void fade_pack(uint16_t rows) {
     bg_fj_n = n;
 }
 
+// DMG: the same list straight from the ids in mj_col, those that fade (tab: the metatile tiles, of
+// the looks wanted). Returns how many. The general way (the rows found in C, built, then packed)
+// took ~20 lines of a frame.
+static uint8_t fade_list_dmg(const uint8_t *tab) __naked {
+    (void)tab;
+    __asm
+        ld      hl, #(_mj_out + 96)     ; (past the list, 80 bytes at most) tab
+        ld      a, e
+        ld      (hl+), a
+        ld      (hl), d
+        ld      hl, #_mj_out
+        push    hl                      ; on the stack: the next entry
+        ld      de, #_mj_col
+        ld      bc, #0                  ; b = row, c = entries
+    1$:
+        ld      a, (_fade_first)
+        ld      l, a
+        ld      a, (de)
+        sub     a, l
+        ld      hl, #_fade_n
+        cp      a, (hl)
+        jr      NC, 2$
+        inc     c
+        push    de
+        ldhl    sp, #2
+        ld      a, (hl+)
+        ld      h, (hl)
+        ld      l, a
+        ld      a, (de)                 ; its id
+        ld      e, l
+        ld      d, h                    ; de = the entry
+        ld      l, a
+        ld      h, #0
+        add     hl, hl
+        add     hl, hl
+        ld      a, (_mj_out + 96)
+        add     a, l
+        ld      l, a
+        ld      a, (_mj_out + 97)
+        adc     a, h
+        ld      h, a                    ; hl = its 4 tiles
+        ld      a, b
+        ld      (de), a
+        inc     de
+        .rept 4
+        ld      a, (hl+)
+        ld      (de), a
+        inc     de
+        .endm
+        ldhl    sp, #2
+        ld      a, e
+        ld      (hl+), a
+        ld      (hl), d
+        pop     de
+    2$:
+        inc     de
+        inc     b
+        bit     4, b
+        jr      Z, 1$
+        pop     hl
+        ld      a, c
+        ret
+    __endasm;
+}
+
 // The next broken brick still on the screen goes to the cell job, its tiles and on CGB its
 // attributes (a brick is gone as soon as it is hit: no column rewrite to wait for). After any row
 // job: a slice taken before the hit would draw it again. Returns 1 if there is a job.
@@ -483,7 +600,8 @@ void fade_update(uint8_t scx) BANKED {
     // (a slot without fading cells just follows)
     fade_on = (fade_on & fade_any) | (want & ~fade_any);
     uint16_t todo = ((want ^ fade_on) | fade_unknown) & fade_any;
-    if (!todo) return;
+    // late in the frame the cells wait for the next (every 4th frame at least goes on)
+    if (!todo || (LY_REG >= 120u && (bg_vbl_frames & 3u))) return;
     uint8_t s = 0;
     for (bit = 1; !(todo & bit); bit <<= 1) s++;
     uint16_t c = loaded_r - (uint8_t)((uint8_t)((uint8_t)loaded_r - s) & 15u);
@@ -494,7 +612,17 @@ void fade_update(uint8_t scx) BANKED {
     uint8_t lo = 0, hi = 0;
     if (c < level_map_w) {
         get_map_column(c, level_map, level_map_bank, mj_col, mt_band);
-        broken_fix_ring(c, mj_col);
+        if (broken_n) broken_fix_ring(c, mj_col);
+        if (bs_dmg) {
+            const uint8_t *tab = mt_ram[reversed ? 1 : 0][0];
+            if (on) tab += (uint16_t)fade_n << 2;
+            uint8_t n = fade_list_dmg(tab);
+            if (!n) { fade_any &= ~bit; return; }
+            bg_fj_x = (uint8_t)(((reversed ? (uint8_t)-(int8_t)s : s) & 15u) << 1);
+            bg_fj_start = 0;
+            bg_fj_n = n;
+            return;
+        }
         for (uint8_t r = 0; r < BKG_MT_H; r++, rb <<= 1) {
             if (!IS_FADE(mj_col[r])) continue;
             if (on) mj_col[r] += fade_n;
@@ -598,17 +726,6 @@ void fade_cells_copy(uint8_t ly_end) __naked {
     __endasm;
 }
 
-// The column job takes the next column? Tiles backing up (heavy frames leave VBlank no time for
-// them): it can wait a little, columns are drawn ~3 ahead of the screen. The queue must not fill:
-// the game would stop until it drains, a freeze.
-uint8_t col_job_next(void) BANKED {
-    if (col_job_col < loaded_r && (bs_q_n < 8u || (uint16_t)(loaded_r - col_job_col) >= 2u)) {
-        col_job_col++;
-        return 1;
-    }
-    return 0;
-}
-
 void bg_stream_spin(void) BANKED {
     if (bs_spin_timer < 255u) bs_spin_timer++;
     if (bs_spin_issued) {
@@ -619,7 +736,7 @@ void bg_stream_spin(void) BANKED {
     if (bs_spin_pos >= bs_spin_n) {
         if (bs_spin_timer < BS_SPIN_PERIOD) return;
         bs_spin_timer = 0;
-        bs_spin_frame = (uint8_t)((bs_spin_frame + 1u) % BS_SPIN_FRAMES);
+        if (++bs_spin_frame >= BS_SPIN_FRAMES) bs_spin_frame = 0;
         bs_spin_pos = 0;
     }
     uint8_t k = (uint8_t)(bs_spin_n - bs_spin_pos);
@@ -638,8 +755,9 @@ void bg_stream_spin(void) BANKED {
 
 void bg_stream_feed(void) BANKED {
     if (bs_up_i < bs_up_n || !bs_q_n) return;
-    // DMG: 2 a frame (the copies here and in VBlank take time from a full frame), CGB: BS_UP_MAX
-    uint8_t k = 0, most = bs_dmg ? 2u : BS_UP_MAX;
+    // DMG: 2 a frame (the copies here and in VBlank take time from a full frame), more when they
+    // back up (a column full of new tiles), CGB: BS_UP_MAX
+    uint8_t k = 0, most = (bs_dmg && bs_q_n < 7u) ? 2u : BS_UP_MAX;
     while (bs_q_n && k < most) {
         uint8_t i = bs_q_head;
         uint16_t t = bs_q_tile[i];

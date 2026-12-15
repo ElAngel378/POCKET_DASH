@@ -566,15 +566,18 @@ uint8_t famidash_colour_band(uint8_t color_id) BANKED {
 // black at once. It uses the CGB fade's variables, idle on DMG: famidash_fade_left the steps to
 // go, fade_n the band it goes to, fade_wait / fade_div 4-frame ticks to the next step / a step,
 // fade_nch the frames of a tick.
-static const uint8_t dmg_fade_ticks[FAMIDASH_FADE_10S + 1] = { 5, 0, 8, 15, 30, 60, 150 };
+static const uint8_t dmg_fade_ticks[3][FAMIDASH_FADE_10S + 1] = {
+    { 5, 0, 8, 15, 30, 60, 150 }, { 2, 0, 4, 7, 15, 30, 75 }, { 1, 0, 2, 5, 10, 20, 50 }   // over 1, 2, 3 bands
+};
 
 void famidash_dmg_band_trigger(uint8_t color_id, uint8_t time, uint8_t *idx) BANKED {
     uint8_t to = colour_band(color_id);
     uint8_t from = *idx;
     uint8_t steps = (to > from) ? (uint8_t)(to - from) : (uint8_t)(from - to);
-    uint8_t tick = (uint8_t)(dmg_fade_ticks[(time <= FAMIDASH_FADE_10S) ? time : 0] / (uint8_t)(steps ? steps : 1u));
     famidash_fade_left = 0;
     if (!steps) return;
+    // ticks / steps (1..3), from the table: the division took ~10 lines, in a frame that has none
+    uint8_t tick = dmg_fade_ticks[steps - 1u][(time <= FAMIDASH_FADE_10S) ? time : 0];
     if (tick < 2u) { *idx = to; return; }   // instant (or too short to show the bands between)
     fade_n = to;
     fade_div = tick;

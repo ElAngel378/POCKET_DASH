@@ -685,10 +685,16 @@ def tile_bytes(px):
     return bytes(out)
 
 
+def quarter_offsets(g):
+    """The (metatile, quarter) list g as bs_apply reads it: each one's offset in the metatile table"""
+    return b"".join((m * 4 + q).to_bytes(2, "little") for m, q in g)
+
+
 def record_bytes(st, starts=None, start_cols=None):
     """Pool size (16 bits), flags (1: every tile has one record, so a reload of the same level can
     skip the metatile table), then the columns with records, in order: column (16 bits), n, n x
-    (slot, pool tile (16 bits; 0xFFFF: no tile to load), k, k x (metatile, quarter)); then 0xFFFF.
+    (slot, pool tile (16 bits; 0xFFFF: no tile to load), k, k x (metatile * 4 + quarter, 16 bits));
+    then 0xFFFF.
     A record with tile 0xFEFF sets palettes (CGB): k x (metatile, bm_info value).
     starts: a list to get where each column's records begin"""
     tiles = [t for rec in st.records for t, _ in rec]
@@ -715,17 +721,16 @@ def record_bytes(st, starts=None, start_cols=None):
         out += bytes([c & 0xFF, c >> 8, n])
         if c == 0:
             for g in groups:
-                out += bytes([TRANSPARENT, 0xFF, 0xFF, len(g)]) + bytes(v for mq in g for v in mq)
+                out += bytes([TRANSPARENT, 0xFF, 0xFF, len(g)]) + quarter_offsets(g)
         for t, s in rec:
             uses = st.uses[t]
             assert len(uses) < 256, "%s: tile %d in %d metatile quarters" % (st.name, t, len(uses))
             # (a VRAM bank 1 slot: the tile's top bit, bs_apply / bg_stream_to)
             out += bytes([s & 0xFF, t & 0xFF, (t >> 8) | (0x80 if st.pbank[t] else 0)
                           | st.stripes.get(t, 0), len(uses)])
-            for m, q in uses:
-                out += bytes([m, q])
+            out += quarter_offsets(uses)
         for sl, g in points.items():
-            out += bytes([sl & 0xFF, 0xFF, 0xFF, len(g)]) + bytes(v for mq in g for v in mq)
+            out += bytes([sl & 0xFF, 0xFF, 0xFF, len(g)]) + quarter_offsets(g)
         if pals:
             out += bytes([0, 0xFF, 0xFE, len(pals)]) + bytes(v for mv in pals for v in mv)
     return bytes(out + bytes([255, 255]))
@@ -777,7 +782,7 @@ def snapshot_bytes(st, every=SKIP_EVERY):
                         if not g:
                             continue
                         b = bytes([sl & 0xFF, 0xFF, 0xFF, len(g)])
-                    recs.append(b + bytes(v for mq in g for v in mq))
+                    recs.append(b + quarter_offsets(g))
             if changing:
                 vals = sorted((m, pal.get(m, st.pal_start[m])) for m in changing)
                 for i in range(0, len(vals), 255):
