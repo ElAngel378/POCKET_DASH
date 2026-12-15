@@ -717,6 +717,7 @@ GameState update_new_menu_select_state(void) BANKED {
             anim_frame++;
             if (anim_frame == SPRING_SWAP_FRAME) {
                 draw_selected_level();
+                sgb_menu(SGB_M_LEVELS, selected);   // (SGB: the colours change with the box off the screen)
                 if (_cpu == CGB_TYPE) {
                     apply_cgb_palettes(current_bg_color, selected);
                 }
@@ -729,9 +730,6 @@ GameState update_new_menu_select_state(void) BANKED {
                 level_banner_scx = (anim_dir > 0) ? scx_table_right[anim_frame] : scx_table_left[anim_frame];
             }
             update_cap_sprite_positions(level_banner_scx);
-            // SGB: the colours stay in their squares: the box is the background's colour while it moves
-            if (anim_frame == 1u) sgb_menu(SGB_M_SLIDE, selected);
-            else if (!animating) sgb_menu(SGB_M_LEVELS, selected);
         }
         sgb_frame();
 

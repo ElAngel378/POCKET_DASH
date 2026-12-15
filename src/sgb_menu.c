@@ -26,7 +26,6 @@ static const menu_look_t looks[] = {
     { 0xE4, 0x1C, 0x38, 0, SA_TITLE },
     { 0xE4, 0x1C, 0x38, 0, SA_BOX },
     { 0xE4, 0x2C, 0x1C, 0, SA_LEVELS },
-    { 0xE4, 0x2C, 0x1C, 0, SA_SLIDE },
     { 0x39, 0x30, 0xE4, SP_SETTINGS, SA_SETTINGS },
     { 0x39, 0x30, 0xE4, SP_SETTINGS, SA_WIPE },
     { 0xE4, 0x24, 0xE4, SP_EXTRA, SA_EXTRA },
@@ -65,9 +64,9 @@ static void send_look(uint8_t dim) {
         p[3] = (id == SGB_M_BOX) ? SP_BOX : k + 2u;
     } else {
         uint16_t k = looks[id].pal, last = 0;
-        if (id == SGB_M_LEVELS || id == SGB_M_SLIDE) {
+        if (id == SGB_M_LEVELS) {
             while (arg >= SGB_LEVEL_COLOURS) arg -= SGB_LEVEL_COLOURS;
-            k = dim ? (uint16_t)(SP_LEVELS_H + (uint8_t)(arg << 2)) : (uint16_t)(SP_LEVELS + (uint8_t)(arg * 5u));
+            k = (dim ? SP_LEVELS_H : SP_LEVELS) + (uint8_t)(arg << 2);
         } else if (id == SGB_M_EXTRA) {
             last = (uint16_t)(SP_PAIRS + arg);
             if (dim) { k += 3u; last += SGB_PAIRS; }
@@ -78,7 +77,6 @@ static void send_look(uint8_t dim) {
         }
         for (uint8_t i = 0; i < 4u; i++) p[i] = k + i;
         if (last) p[3] = last;
-        if (id == SGB_M_SLIDE) p[1] = k + 4u;
     }
     send_set(p, atf);
 }

@@ -31,6 +31,7 @@ Outputs:
     levels/chr_data/game_art/bg_base_tiles.bin          BASE, and the mirrored copy
     levels/chr_data/game_art/bg_base_tiles_flipped.bin  (mirror mode loads the flipped sheet)
     levels/chr_data/game_art/bg_extra_tiles.bin         every other section, per tile: normal + mirrored
+    levels/chr_data/game_art/sgb_saw_tiles.bin          the same for the SGB (src/sgb_level.c)
     levels/chr_data/game_art/saw_anim_tiles.bin         the 3 saw frames, contiguous (CGB streams them)
     src/graphics/bg_level_tables.h             saw metatile tables, per level flags
     src/graphics/bg_level_lists.c              per level load lists (own bank)
@@ -229,6 +230,8 @@ def main():
         k += count
     assert k < 256
     (out_dir / "bg_extra_tiles.bin").write_bytes(extra)
+    # the SGB's: without the light grey (colour 1: its bright colour, src/sgb_level.c)
+    (out_dir / "sgb_saw_tiles.bin").write_bytes(bytes(v if i & 1 else v & extra[i + 1] for i, v in enumerate(extra)))
     # saw animation frames for the CGB VBlank handler: contiguous 16 byte tiles, 3 frames
     # (the art as drawn: bg_extra_tiles has the DMG version, see dmg_saw_outline)
     # then the same 3 frames striped (STRIPES setting: colour 0 on odd pixel columns becomes colour 1,
@@ -296,8 +299,8 @@ def main():
         # the level's own metatiles (tools/compose.py, written by build_levels.py)
         side = ROOT / "levels" / "level_data" / ("%s_novel.json" % name)
         novel = {int(k): v for k, v in json.loads(side.read_text()).items()} if side.exists() else {}
-        side = ROOT / "levels" / "level_data" / ("%s_bold.json" % name)
-        bold = {tuple(map(int, a)): tuple(map(int, b)) for a, b in json.loads(side.read_text())} if side.exists() else {}
+        bold, sgb = ({tuple(map(int, a)): tuple(map(int, b)) for a, b in json.loads(side.read_text())} if side.exists() else {}
+                     for side in (ROOT / "levels" / "level_data" / ("%s_%s.json" % (name, kind)) for kind in ("bold", "sgb")))
         if novel:
             col_tabs[name] = [novel[m]["col"] if m in novel else fd_col[m] for m in range(256)]
             pal_tabs[name] = [novel[m]["pal"] if m in novel else fd_pal[m] for m in range(256)]
@@ -335,7 +338,7 @@ def main():
                       [t for t in range(160) if t not in (12, BLACK_FILL_SLOT)],
                       [t for t in list(range(DMG_BG_SLOTS)) + DMG_OBJECT_SLOTS
                        if t not in DMG_RESERVED_TILES and t not in saw_slot.values()],
-                      novel, ([] if saws else bg_stream.BANK1_SAW_SLOTS) + bg_stream.BANK1_SLOTS, bold))
+                      novel, ([] if saws else bg_stream.BANK1_SAW_SLOTS) + bg_stream.BANK1_SLOTS, bold, sgb))
 
     import bg_stream
     for name, ids in bg_stream.write(pools).items():

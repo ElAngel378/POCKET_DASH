@@ -74,44 +74,46 @@ extern const uint8_t bs_test_dmg_recs[];
 BANKREF_EXTERN(bs_test2)
 extern const uint8_t bs_test2_cgb_recs[];
 extern const uint8_t bs_test2_dmg_recs[];
-#define BS_TILE_BANK 170
+#define BS_TILE_BANK 153
 #define BS_SPIN_BASE 28
 #define BS_SPIN_FRAMES 3
 // per level: its spinning tiles (CGB): first tile in the space, number
-static const uint16_t bs_spin_first[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10916, 13312, 0, 0, 0, 0, 0, 0, 0, 0, 0, 27690, 0 };
+static const uint16_t bs_spin_first[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17120, 20642, 0, 0, 0, 0, 0, 0, 0, 0, 0, 43870, 0 };
 static const uint8_t bs_spin_count[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 25, 51, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0 };
 // per level: its STRIPES masks (CGB): first tile in the space (8 bytes a pool tile)
-static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { 150, 828, 1406, 2079, 2897, 3622, 4248, 5166, 6860, 9216, 11066, 13618, 17022, 20480, 23436, 23914, 24539, 25038, 25503, 26169, 26937, 27714, 28388 };
+static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { 150, 1268, 2198, 3255, 4591, 5812, 6832, 8212, 10806, 14336, 17408, 20948, 26624, 31744, 36920, 37634, 38703, 39568, 40271, 41351, 42683, 43894, 45056 };
 // per level: the CGB data, then the DMG data (DMG: the tiles, then the same tiles mirrored)
 static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
     0, 225,
-    695, 895,
-    1279, 1470,
-    1898, 2170,
-    2728, 2982,
-    3512, 3677,
-    4111, 4317,
-    4821, 5339,
-    6373, 7104,
-    8698, 9403,
-    10583, 11233,
-    12385, 14033,
-    16399, 17334,
-    19308, 20920,
-    23378, 23465,
-    23749, 23997,
-    24481, 24568,
-    24990, 25062,
-    25342, 25584,
-    26088, 26210,
-    26874, 26969,
-    27447, 27836,
-    28366, 28399,
+    1135, 1335,
+    2071, 2262,
+    3074, 3346,
+    4422, 4676,
+    5702, 5867,
+    6695, 6901,
+    7867, 8385,
+    10319, 11050,
+    13838, 14523,
+    16787, 17575,
+    19813, 21363,
+    25975, 26936,
+    30764, 32184,
+    36862, 36949,
+    37469, 37717,
+    38645, 38732,
+    39520, 39592,
+    40110, 40352,
+    41270, 41392,
+    42620, 42715,
+    43627, 44016,
+    45032, 45067,
 };
 // per level: its DMG tiles with thicker spike borders (BOLD SPIKES; the pool's first ones): first tile
 // in the space, number (then the same mirrored)
-static const uint16_t bs_bold_first[BS_LEVEL_COUNT] = { 665, 1247, 1854, 2688, 3478, 4071, 4779, 6239, 8298, 10487, 12319, 16279, 19188, 23140, 23701, 24441, 24934, 25300, 25998, 26774, 27403, 28322, 28467 };
+static const uint16_t bs_bold_first[BS_LEVEL_COUNT] = { 665, 1687, 2646, 3864, 5172, 6261, 7363, 9285, 12244, 15607, 18661, 23609, 28790, 34404, 37185, 38161, 39098, 39830, 40766, 41956, 43149, 44502, 45135 };
 static const uint8_t bs_bold_count[BS_LEVEL_COUNT] = { 15, 16, 22, 20, 17, 20, 21, 67, 200, 48, 33, 60, 60, 119, 24, 20, 28, 21, 45, 50, 22, 22, 6 };
+// per level: its tiles on the SGB, as the DMG's: first tile in the space
+static const uint16_t bs_sgb_first[BS_LEVEL_COUNT] = { 695, 1719, 2690, 3904, 5206, 6301, 7405, 9419, 12644, 15703, 18727, 23729, 28910, 34642, 37233, 38201, 39154, 39872, 40856, 42056, 43193, 44546, 45147 };
 // per level: the CGB, then the DMG saved stream states (tools/bg_stream.py snapshot_bytes)
 typedef struct { uint16_t k, col; const uint8_t *rp, *sp; uint8_t rbank, sbank; } BsSkip;
 extern const BsSkip bs_stereomadness_cgb_skips[];
@@ -228,15 +230,15 @@ static const uint8_t bs_banks[BS_LEVEL_COUNT] = {
     209,   // theoryofeverything
     204,   // electromanadventures
     200,   // clubstep
-    165,   // bestautomaticlvl
-    165,   // leveleasy
-    165,   // subzero
-    165,   // ultiatedestruction
-    165,   // everymadness
-    164,   // demonpark
-    164,   // thelightningroad
-    164,   // test
-    164,   // test2
+    148,   // bestautomaticlvl
+    148,   // leveleasy
+    148,   // subzero
+    148,   // ultiatedestruction
+    148,   // everymadness
+    147,   // demonpark
+    147,   // thelightningroad
+    147,   // test
+    147,   // test2
 };
 
 #endif

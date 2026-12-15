@@ -19,6 +19,7 @@
 #include "settings.h"
 #include "famidash_bg.h"
 #include "death_effect.h"
+#include "sgb.h"
 
 BANKREF(state_level_complete)
 
@@ -101,8 +102,10 @@ static void put(uint8_t x, uint8_t y, uint8_t tile, uint8_t attr) {
 
 // Loads one tile. The text art uses colour 1 for its outline, 2 for the light fill and 3 for the
 // shaded fill (CGB palette); on DMG the colours are renumbered to read dark outline, light fill.
-static void load_tile(uint8_t slot, const uint8_t *src, uint8_t dmg_text) {
-    if (!dmg_text || _cpu == CGB_TYPE) {
+// SGB (0 the sky, 1 bright, 2 black, 3 white): black outline, white fill, bright shaded fill.
+// kind: 0 the box's border, 1 the text, 2 the font (colour 1 its edge: on SGB black)
+static void load_tile(uint8_t slot, const uint8_t *src, uint8_t kind) {
+    if (!kind || _cpu == CGB_TYPE || (kind == 2 && !sgb_present)) {
         set_bkg_data(slot, 1, src);
         return;
     }
@@ -110,8 +113,16 @@ static void load_tile(uint8_t slot, const uint8_t *src, uint8_t dmg_text) {
     for (i = 0; i < 16; i += 2) {
         uint8_t lo = src[i], hi = src[i + 1];
         uint8_t p1 = lo & (uint8_t)~hi, p2 = (uint8_t)~lo & hi, p3 = lo & hi;
-        buf[i] = p2 | p1;        // new colour 1 (old 2) and 3 (old 1)
-        buf[i + 1] = p3 | p1;    // new colour 2 (old 3) and 3 (old 1)
+        if (kind == 2) {
+            buf[i] = p3;             // 3 stays, 1 joins 2
+            buf[i + 1] = hi | p1;
+        } else if (sgb_present) {
+            buf[i] = hi;             // new colour 3 (old 2) and 1 (old 3)
+            buf[i + 1] = p1 | p2;    // new colour 2 (old 1)
+        } else {
+            buf[i] = p2 | p1;        // new colour 1 (old 2) and 3 (old 1)
+            buf[i + 1] = p3 | p1;    // new colour 2 (old 3) and 3 (old 1)
+        }
     }
     set_bkg_data(slot, 1, buf);
 }
@@ -222,7 +233,7 @@ static void load_font_tiles(void) {
     for (uint8_t n = 0; n < 44; n++) {
         if (font_slot[n] != 0) continue;
         font_slot[n] = take_slot(SLOT_OTHER);
-        load_tile(font_slot[n], n >= 39 ? extra_font_tiles + (uint16_t)(n - 39) * 16u : FontPusab + (uint16_t)n * 16u, 0);
+        load_tile(font_slot[n], n >= 39 ? extra_font_tiles + (uint16_t)(n - 39) * 16u : FontPusab + (uint16_t)n * 16u, 2);
     }
 }
 

@@ -29,6 +29,8 @@ GROUND = "ground"
 COLOURS = {0: ("sky", "dark", "black", "white"), 1: ("sky", "player", "black", "white"), 2: ("sky", "dark", "black", "player"),
            5: ("sky", "dark", "black", "black"), 6: ("sky", "white", "deep sky", "light sky"),
            7: ("sky", "player2", "mid sky", "light sky")}   # (7's light sky: palette 6's, so a ring over a hill keeps both)
+# The SGB's tile colour of each (the others: the sky)
+SGB_ROLE = {"player": 1, "player2": 1, "black": 2, "white": 3}
 # A cell has one palette: a colour it hasn't becomes the nearest one it has
 NEAR = {"player2": ("player", "white"), "player": ("player2", "white"), "white": ("player", "player2")}
 # A cell whose objects fit no one palette: its 8x8 quarters choose between two palettes. Its palette
@@ -562,6 +564,77 @@ class Composer:
             print("  %s: %d of the DMG's %d tile places keep the other border with BOLD SPIKES (shared tiles)"
                   % (name, odd, sum(sum(w.values()) for w in seen.values())))
         return out
+
+    def sgb_look(self, parts, dmg):
+        """What the cell's 4 quarters are on the SGB, whose picture has four colours at a time: 0 the
+        sky, 1 one bright colour (the player's, all decorations'), 2 black, 3 white. From the CGB's
+        colours; art without them (the ground's): the DMG's, dmg, without its light grey"""
+        out = []
+        for q in range(4):
+            cqx, cqy = q % 2, q // 2
+            acc, hide = [0] * 64, self.covered(parts, q)
+            plain = dmg[q] and [0 if v == 1 else int(v) for v in dmg[q]]
+            for key, dx, dy, tf in parts:
+                oq = ((cqx * 8 - dx) // 8, (cqy * 8 - dy) // 8)
+                if oq not in self.LO.mask(key, flags_of(tf)) or key in GO.INVISIBLE or hide and key in GO.GROUND_DECO:
+                    continue
+                px = self.quarter(1, key, tf, oq)
+                if px == GROUND or self.opal[key] not in COLOURS:
+                    acc = list(plain or acc)
+                    continue
+                if px is None:
+                    continue
+                if key in GO.CGB_RECOLOUR:
+                    px = tuple(GO.CGB_RECOLOUR[key].get(v, v) for v in px)
+                opaque = (self.kind[key] == "solid" and key not in GO.OUTLINE and key not in GO.GDA_KEYS) or key in FILLS
+                roles = COLOURS[self.opal[key]]
+                for i, v in enumerate(px):
+                    if opaque or v:
+                        r = roles[v]
+                        acc[i] = (SGB_ROLE.get(r, 0) if r != "deep sky" else 2 * ((i + i // 8) & 1)) if v else 0
+            out.append(acc)
+        return out
+
+    def sgb_tiles(self, name, grid, cells, made):
+        """{a DMG tile of the level: its SGB version} (as bold_tiles: the same slots, so one version
+        a tile, the one most of its places have)"""
+        from collections import Counter
+        big_saw = any(m in BG.BIG_SAW_PARTS and m not in made for row in grid for m in row)
+        looks, seen, known = {}, {}, {}
+        # (and the cells with nothing but a painted object)
+        for (cx, cy), parts in {**{c: [] for c in self.paint}, **cells}.items():
+            if not (0 <= cy < len(grid) and 0 <= cx < len(grid[0])):
+                continue
+            m = grid[cy][cx]
+            ids = [(m, parts)]
+            if m in made and made[m][5] is not None:
+                ids.append((made[m][5], [p for p in parts if p[0] not in GO.FADE]))
+            for m, shown in ids:
+                if m in made:
+                    at = made[m][6] if len(made[m]) > 6 else None
+                    look = [q for first, q in at if first <= cx][-1] if at else made[m][1]
+                else:
+                    if m not in looks:
+                        looks[m] = BS.quarters(self.bs, name, m, 0, big_saw)
+                    look = looks[m]
+                k = (tuple(shown), tuple(look))
+                if k not in known:
+                    known[k] = self.sgb_look(shown, look)
+                over = self.paint.get((cx, cy), {})
+                for q, px in enumerate(look):
+                    if px is None:
+                        continue
+                    new = list(known[k][q])
+                    for i in range(64):
+                        at = (q % 2 * 8 + i % 8, q // 2 * 8 + i // 8)
+                        if at in over:
+                            new[i] = over[at][1].sgb
+                    seen.setdefault(tuple(map(int, px)), Counter())[tuple(new)] += 1
+        odd = sum(sum(w.values()) - max(w.values()) for w in seen.values())
+        if odd:
+            print("  %s: %d of %d tile places have another place's SGB version (%d of %d tiles)" % (
+                name, odd, sum(sum(w.values()) for w in seen.values()), sum(len(w) > 1 for w in seen.values()), len(seen)))
+        return {px: max(w.items(), key=lambda kv: (kv[1], kv[0]))[0] for px, w in seen.items()}
 
     def make(self, name, grid, novel, lookup, over=None):
         """novel: [(cx, cy, parts bottom to top)] -> fills grid, returns (metatiles {id: (cgb quarters,

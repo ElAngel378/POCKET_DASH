@@ -72,7 +72,9 @@ static uint16_t tile_of(uint16_t t) {
 
 // DMG: the pool's first tiles come from their copies with thicker spike borders (BOLD SPIKES)
 static void bold_set(void) {
-    bs_bold_n = (setting_bold_spikes && !sgb_present) ? bs_bold_count[bs_level] : 0u;
+    bs_bold_n = 0;
+    if (sgb_present) { bs_tile_base = bs_sgb_first[bs_level]; return; }   // (the SGB's own versions)
+    if (setting_bold_spikes) bs_bold_n = bs_bold_count[bs_level];
     bs_bold_add = bs_bold_first[bs_level] - bs_tile_base;
     if (bs_rev) bs_bold_add += bs_bold_count[bs_level] - bs_pool;
 }

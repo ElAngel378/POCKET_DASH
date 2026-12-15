@@ -87,12 +87,11 @@ diff = [int(v) for v in re.findall(r"^  (\d+)u, // level_", (ROOT / "src/assets.
 for n, c in enumerate(levels):
     face = faces[diff[n]]
     lv.append([[K, c, W, (84, 216, 0)],                                           # background, letters, normal bar
-               [K, tuple((v >> 3) * 7 // 31 << 3 for v in c), W, face],           # the level's box
+               [K, c, W, face],                                                   # the level's box (black) and around it
                [K, (189, 242, 71), (67, 156, 24), c],                             # green: arrow, frame
-               [K, (5, 210, 253), W, c],                                          # blue: practice bar, info
-               [K, c, W, face]])                                                  # the box while it slides
+               [K, (5, 210, 253), W, c]])                                         # blue: practice bar, info
 add("LEVELS", *[p for g in lv for p in g])
-add("LEVELS_H", *[half(p) for g in lv for p in g[:4]])
+add("LEVELS_H", *[half(p) for g in lv for p in g])
 
 SKYBLUE, FRAME, CORNER = [W, (33, 107, 239), W, K], [W, K, (214, 247, 156), (90, 222, 49)], \
     [W, (33, 107, 239), (57, 247, 231), (255, 107, 189)]
@@ -154,7 +153,6 @@ maps["TITLE"] = cells(art["maps"]["TITLE"])
 # the help box in palette 3: play's cyan corners in the buttons' green for that time
 maps["BOX"] = cells([[3] * 20 if y >= 12 else [2 if p == 3 else p for p in row] for y, row in enumerate(art["maps"]["TITLE"])])
 maps["LEVELS"] = cells(art["maps"]["LEVELS"])
-maps["SLIDE"] = cells(art["maps"]["SLIDE"])
 maps["SETTINGS"] = atf((1, 1, 3, 18, 15), (2, 2, 4, 17, 14), (2, 6, 3, 13, 3), (3, 0, 0, 2, 2), *on(3, CORNERS_T))
 maps["WIPE"] = atf((1, 1, 3, 18, 6), (2, 2, 4, 17, 6), (2, 6, 3, 13, 3), (3, 0, 0, 2, 2), (1, 0, 7, 19, 17), (2, 1, 8, 18, 16))
 maps["EXTRA"] = cells(art["maps"]["EXTRA"])

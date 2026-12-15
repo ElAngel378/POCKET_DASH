@@ -10,7 +10,6 @@ enum {
     SGB_M_TITLE,      // arg: the rainbow's colour index (0..127)
     SGB_M_BOX,        // the title with its help box open; arg: the same
     SGB_M_LEVELS,     // arg: the level
-    SGB_M_SLIDE,      // the level select while the level's box slides in
     SGB_M_SETTINGS,
     SGB_M_WIPE,       // the settings with the wipe box open
     SGB_M_EXTRA,      // arg: the faces' colours (sgb_faces)

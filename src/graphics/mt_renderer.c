@@ -18,6 +18,7 @@
 // tools/build_bg_tiles.py out of levels/chr_data/game_art/bg_tiles.png (bg_level_tables.h).
 #include "bg_level_tables.h"
 #include "bg_tiles.h"
+#include "sgb.h"
 INCBIN(bg_extra_tiles, "levels/chr_data/game_art/bg_extra_tiles.bin")   // per tile: normal + mirrored
 INCBIN_EXTERN(bg_extra_tiles)
 extern const uint8_t saw_anim_tiles[];   // saw_anim_data.c: SAW_ANIM_FRAMES x SAW_ANIM_TILES x 16 bytes
@@ -52,7 +53,7 @@ static uint8_t saw_frame;            // frame being / last uploaded
 static uint8_t saw_pos;              // next tile of that frame; == SAW_ANIM_TILES: idle
 static uint8_t saw_timer;            // frames since saw_frame started uploading (saw_anim_request)
 static uint8_t saw_issued;           // CGB: chunk handed to the VBlank handler, not yet done
-static uint8_t *saw_dmg_dst[SAW_ANIM_TILES];   // DMG: VRAM address of each saw tile (0: not loaded)
+uint8_t *saw_dmg_dst[SAW_ANIM_TILES];   // DMG: VRAM address of each saw tile (0: not loaded)
 
 static void saw_anim_reset(void) {
     saw_frame = 0;
@@ -109,6 +110,7 @@ void saw_anim_request(void) BANKED {
         bg_saw_src = bg_extra_tiles + ((uint16_t)(saw_frame_first[saw_frame] + saw_pos) << 5) + (saw_reversed ? 16 : 0);
         bg_saw_dmg_dsts = saw_dmg_dst + saw_pos;
         bg_saw_bank = _current_bank;
+        if (sgb_present) sgb_saw_src();
         bg_saw_dmg_n = n;
     }
     saw_issued = 1;
@@ -319,14 +321,9 @@ static void apply_level_bg_tiles_(uint8_t level, uint8_t reversed) {
         for (n = *r++; n; n--) {
             uint8_t dst = *r++, count = *r++;
             const uint8_t *src = bg_extra_tiles + (uint16_t)(*r++) * 32u + (reversed ? 16u : 0u);
-            if (display_off) {
-                sc_src = src; sc_dst = BG_TILE_ADDR(dst); sc_count = count;
-                copy_tiles_strided();
-            } else {
-                while (count--) {
-                    set_bkg_data(dst++, 1, src);
-                    src += 32;
-                }
+            while (count--) {
+                set_bkg_data(dst++, 1, src);
+                src += 32;
             }
         }
         mt_tab = mt_ram[0];

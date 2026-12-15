@@ -96,6 +96,7 @@ extern uint8_t mt_spike_b;
 void load_level_bg_sheet(uint8_t level, uint8_t reversed, const uint8_t *tiles, uint16_t count, uint8_t bank) BANKED;
 void apply_level_bg_tiles(uint8_t level, uint8_t reversed) BANKED;
 void reapply_bg_shared_slots(uint8_t level, uint8_t reversed) BANKED;
+void reapply_shared_slots(uint8_t level, uint8_t reversed) BANKED;   // the same, then the SGB's own saws (sgb_level.c)
 // CGB: mirror mode by the X flip attribute (normal tiles), see mt_renderer.c. Set per level
 // before its tiles are loaded.
 extern uint8_t mt_cgb_flip;

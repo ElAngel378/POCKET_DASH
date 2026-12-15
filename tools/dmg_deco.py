@@ -35,6 +35,33 @@ PORTALS = {0, 1, 2, 3, 8, 9, 16, 17, 18, 19, 24, 25, 121, 126}
 S_FLIPX, S_FLIPY = 0x20, 0x40
 
 
+class Colour(int):
+    """A DMG colour that also says what the pixel is on the SGB (tools/compose.py sgb_tiles)"""
+    def __new__(cls, v, sgb):
+        c = int.__new__(cls, v)
+        c.sgb = sgb
+        return c
+
+
+# SGB tile colours: the bright colour (the player's), black, white (0: the sky)
+BRIGHT, BLACK, WHITE = 1, 2, 3
+ORBS, PADS = {5, 6, 11}, {4, 10, 12, 13, 14, 20, 21, 37}
+
+
+def sheet_colour(obj, x, y, v):
+    """What a pixel of the objects' sheet is on the SGB. What the player uses is white and black (the
+    one bright colour is the player's and the decorations'; green orbs looked wrong): a white ring and
+    core (the dark orb's dotted), pads with a black edge, portals' ring and badge white, their glow and
+    the badge's sign black"""
+    if obj in PORTALS:
+        return WHITE if v == 3 else BLACK
+    if obj in ORBS and v == 2 and (x - 7.5) ** 2 + (y - 7.5) ** 2 < 30:
+        return BLACK if (x + y) & 1 else WHITE
+    if obj in ORBS or obj in PADS:
+        return BLACK if v == 3 else WHITE
+    return WHITE
+
+
 class Painted(dict):
     """An object's pixels {(x, y): DMG colour}. z: its place in Tiled's drawing order (higher: in
     front), deco: a decoration (the others matter to the player: tools/compose.py)"""
@@ -159,7 +186,7 @@ def pixels(root, name):
             out.deco = tile not in SHEET_TILE
             if tile in SHEET_TILE:
                 for (dx, dy), v in _sheet()[SHEET_TILE[tile]].items():
-                    out[(ox + dx, oy + dy)] = v
+                    out[(ox + dx, oy + dy)] = Colour(v, sheet_colour(SHEET_TILE[tile], dx, dy, v))
                 found.append((1 if SHEET_TILE[tile] in PORTALS else 0, tile, ox, oy, out))
                 continue
             obj = ENGINE_ID.get(tile)
@@ -168,7 +195,7 @@ def pixels(root, name):
             for x, y, t, fx, fy in _cache["table"][obj]:
                 for (px, py), v in _pair(t).items():
                     lx, ly = x + (7 - px if fx else px), y + (15 - py if fy else py)
-                    out[(ox + lx, oy + ly)] = shade(v, lx, ly, obj)
+                    out[(ox + lx, oy + ly)] = Colour(shade(v, lx, ly, obj), BLACK if v == 3 else BRIGHT)
             found.append((2, tile, ox, oy, out))
     often = {}
     for kind, tile, ox, oy, _ in found:

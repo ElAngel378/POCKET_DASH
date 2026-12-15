@@ -163,20 +163,21 @@ cut = [sum((1 << 7 - i) for i in range(8) if 0 <= (c - 1) * 8 + off + i < 160 an
 # ---------------------------------------------------------------------------------- level select
 LVL, BOX, GRNB, FACE = (0, 0, 255), (0, 0, 57), (84, 216, 0), (60, 170, 255)
 ICE = (181, 214, 255)
-LEVELS = [[K, LVL, W, GRNB], [K, BOX, W, FACE], [K, (189, 242, 71), (67, 156, 24), LVL], [K, (5, 210, 253), W, LVL]]
+LEVELS = [[K, LVL, W, GRNB], [K, LVL, W, FACE], [K, (189, 242, 71), (67, 156, 24), LVL], [K, (5, 210, 253), W, LVL]]
 im = Image.open(ART / "levels.png").convert("RGB")
-im.putdata([W if c == ICE else c for c in im.getdata()])
+im.putdata([{ICE: W, BOX: K}.get(c, c) for c in im.getdata()])
 
 
 def fill(im, x0, y0, x1, y1, c):
     im.paste(c, (x0, y0, x1 + 1, y1 + 1))
 
 
-fill(im, 28, 48, 159 - 25, 71, BOX)                    # the face, the name, the coins: drawn by the game
+fill(im, 28, 48, 159 - 25, 71, K)                      # the face, the name, the coins: drawn by the game
 for x in (8, 144):
     fill(im, x, 56, x + 7, 87, LVL)                    # the arrows (sprites)
-force = {(x, y): 1 for x in range(3, 17) for y in range(4, 10)}
-force.update({(x, y): 0 for x in (3, 16) for y in (4, 9)})
+# the box's rows have one palette: the box is black, the colour all squares share, so it keeps its
+# looks while it slides over them
+force = {(x, y): 1 for x in range(20) for y in range(4, 10)}
 force.update({(9, 0): 2, (10, 0): 2})
 for y in (96, 112):
     fill(im, 0, y, 159, y + 7, LVL)                    # the bars' rows
@@ -190,10 +191,9 @@ for cy in range(18):
         if f is None and len({im.getpixel((cx * 8 + i % 8, cy * 8 + i // 8)) for i in range(64)}) == 1: f = 0
         if cy == 14: f = 3
         atf[cy][cx], idx = cell(im, LEVELS, cx, cy, f)
-        lmap.append(0x16 if 4 <= cy <= 9 and idx == (1,) * 64 and atf[cy][cx] == 1 else lt.add(idx))
-lt.data.append((0x16, (1,) * 64))
+        lmap.append(0x16 if 4 <= cy <= 9 and idx == (0,) * 64 else lt.add(idx))
+lt.data.append((0x16, (0,) * 64))
 maps["LEVELS"] = atf
-maps["SLIDE"] = [[1] * 20 if 4 <= y <= 9 else r for y, r in enumerate(atf)]
 print("level select: %d tiles" % len(lt.data))
 
 # ------------------------------------------------------------------------------------ extra levels

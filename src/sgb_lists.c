@@ -32,10 +32,15 @@ void sgb_levels_load(void) BANKED {
     put_tiles(levels_tiles);
     set_bkg_tiles(0, 0, 20, 18, levels_map);
     fill_bkg_rect(20, 14, 12, 1, SGB_LV_BAR2);       // (the row scrolls)
-    for (uint8_t t = 0; t < 39u; t++) {              // the box colour 1, the letters 2
+    for (uint8_t t = 0; t < 39u; t++) {              // the box colour 0, the letters 2
         const uint8_t *s = FontPusab + ((uint16_t)t << 4);
-        for (uint8_t i = 0; i < 16u; i += 2u) { b[i] = (uint8_t)~s[i + 1u]; b[i + 1u] = s[i + 1u]; }
+        for (uint8_t i = 0; i < 16u; i += 2u) { b[i] = 0; b[i + 1u] = s[i + 1u]; }
         set_bkg_data((uint8_t)(FONT_PUSAB_START + t), 1, b);
+    }
+    for (uint8_t t = 0x70; t < 0x72u; t++) {         // the coins (state_new_menu_select.c) on it
+        get_bkg_data(t, 1, b);
+        for (uint8_t i = 0; i < 16u; i += 2u) b[i] &= b[i + 1u];
+        set_bkg_data(t, 1, b);
     }
 }
 

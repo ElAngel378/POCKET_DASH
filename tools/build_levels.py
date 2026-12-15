@@ -97,11 +97,11 @@ def export_binary_map(tmx_path, out_bin_path):
     height = int(root.attrib['height']) - ROWS_BELOW   # the level's rows
 
     import level_objects
-    novel, bold = {}, {}
+    novel, bold, sgb = {}, {}, {}
     if level_objects.is_object_tmx(root):
         # a level made of objects (tools/level_objects.py): their Famidash metatiles, and metatiles
         # of its own for the cells Famidash has none for (tools/compose.py)
-        grid = level_objects.compile_tmx(Path(tmx_path), novel, bold)
+        grid = level_objects.compile_tmx(Path(tmx_path), novel, bold, sgb)
         width += level_objects.GO.END_WALL_COLS   # its end wall
     else:
         grid = old_format_grid(root, tmx_path, width, height)
@@ -112,12 +112,14 @@ def export_binary_map(tmx_path, out_bin_path):
         side.write_text(json.dumps({str(m): {"cgb": v[0], "dmg": v[1], "col": v[2], "pal": v[3], "spin": v[4], "hide": v[5], "dmg_at": v[6] if len(v) > 6 else None, "cgb_at": v[7] if len(v) > 7 else None, "pal_at": v[8] if len(v) > 8 else None} for m, v in sorted(novel.items())}))
     elif side.exists():
         side.unlink()
-    # the DMG tiles with thicker spike borders (BOLD SPIKES): [the tile's 64 colours, the bold one's]
-    side = Path(out_bin_path).with_name(Path(out_bin_path).stem + "_bold.json")
-    if bold:
-        side.write_text(json.dumps(sorted(["".join(map(str, px)) for px in pair] for pair in bold.items()), indent=0))
-    elif side.exists():
-        side.unlink()
+    # the DMG tiles with thicker spike borders (BOLD SPIKES): [the tile's 64 colours, the bold one's];
+    # and their SGB versions, the same way
+    for kind, pairs in (("bold", bold), ("sgb", sgb)):
+        side = Path(out_bin_path).with_name("%s_%s.json" % (Path(out_bin_path).stem, kind))
+        if pairs:
+            side.write_text(json.dumps(sorted(["".join(str(int(v)) for v in px) for px in pair] for pair in pairs.items()), indent=0))
+        elif side.exists():
+            side.unlink()
 
     # Maps are MAP_ROWS tall, bottom-aligned: shorter maps get empty rows on top, taller ones
     # lose their top rows

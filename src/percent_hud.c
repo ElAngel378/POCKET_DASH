@@ -6,6 +6,7 @@
 #include "settings.h"
 #include "debug_mode.h"
 #include "pause_buttons.h"
+#include "sgb.h"
 
 extern const unsigned char FontPusab[];
 
@@ -57,6 +58,20 @@ static uint16_t att_s0;      // screen scroll (SCX, 16 bit) at which the text is
 static uint16_t att_y0;      // camera y at the attempt start
 static uint8_t att_sx0;      // OAM x of the first character at att_x0
 
+// SGB: colour 1, the letters' edge, is its bright colour in the levels: black (2) instead
+static void put_glyph(uint8_t t, const uint8_t *src) {
+    uint8_t b[16];
+    if (sgb_present) {
+        for (uint8_t i = 0; i < 16u; i += 2u) {
+            uint8_t edge = src[i] & (uint8_t)~src[i + 1u];
+            b[i] = src[i] ^ edge;
+            b[i + 1u] = src[i + 1u] | edge;
+        }
+        src = b;
+    }
+    set_sprite_data(t, 1, src);
+}
+
 void attempt_text_load_tiles(void) BANKED {
     static const uint8_t blank[16] = {0};
     // DMG: the glyphs overwrite the end wall's tiles (36..63), so only while the text is on
@@ -66,7 +81,7 @@ void attempt_text_load_tiles(void) BANKED {
     if (_cpu == CGB_TYPE) VBK_REG = 1;
     for (uint8_t k = 0; k < ATT_GLYPHS; k++) {
         uint8_t t = (uint8_t)(ATT_TILE_BASE + (k << 1));
-        set_sprite_data(t, 1, &FontPusab[att_font[k] * 16]);
+        put_glyph(t, &FontPusab[att_font[k] * 16]);
         set_sprite_data((uint8_t)(t + 1), 1, blank);
     }
     if (_cpu == CGB_TYPE) VBK_REG = 0;
@@ -124,9 +139,9 @@ void percent_hud_load_tiles(void) BANKED {
     uint8_t k;
     attempt_text_load_tiles();
     for (k = 0; k < 10; k++) {
-        set_sprite_data((uint8_t)(HUD_PAIR_BASE + (k << 1) + 1), 1, &FontPusab[(FONT_DIGIT0 + k) * 16]);
+        put_glyph((uint8_t)(HUD_PAIR_BASE + (k << 1) + 1), &FontPusab[(FONT_DIGIT0 + k) * 16]);
     }
-    set_sprite_data((uint8_t)(HUD_PAIR_BASE + (GLYPH_PERCENT << 1) + 1), 1, &FontPusab[FONT_PERCENT * 16]);
+    put_glyph((uint8_t)(HUD_PAIR_BASE + (GLYPH_PERCENT << 1) + 1), &FontPusab[FONT_PERCENT * 16]);
     shown = 0xFF;
 }
 

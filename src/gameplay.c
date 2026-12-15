@@ -534,9 +534,9 @@ static uint8_t dmg_shown_bg_idx(uint8_t idx) {
 // OBP1: the player (cube, ship, ball, mini), in the shades chosen in the icon select menu on every
 // theme: colour 1 secondary, 2 primary, 3 outline. The outline is black, or white on the dark grey
 // and black themes (2, 3), so the cube always stands out from the sky, also on a real DMG screen.
-// SGB (always theme 1): always white, for visibility.
+// SGB (always theme 1): black, the shade "dark grey" is its bright colour; sgb_dark_sky: white.
 static uint8_t dmg_player_obp(uint8_t idx) {
-    uint8_t outline = (idx >= 2 || sgb_present) ? 0 : 3;
+    uint8_t outline = (idx >= 2 || sgb_dark_sky) ? 0 : 3;
     return (uint8_t)((outline << 6) | (selected_dmg_primary << 4) | (selected_dmg_secondary << 2));
 }
 
@@ -574,7 +574,7 @@ static void reload_level_state(uint8_t idx) {
     }
 
     load_gameplay_sprite_tiles();   // sprite_tiles.png
-    reapply_bg_shared_slots(idx, 0);   // DMG: saw tiles in sprite tiles it overwrote
+    reapply_shared_slots(idx, 0);   // DMG: saw tiles in sprite tiles it overwrote
     if (practice_mode) load_checkpoint_tiles();
     debug_load_hud_tiles();
     percent_hud_load_tiles();
@@ -841,9 +841,7 @@ static uint8_t pause_menu(uint8_t idx) {
         };
         set_sprite_palette(3, 1, practice_diamond_pal);
     } else {
-        BGP_REG = dim_dmg_byte(saved_bgp, 1);
-        OBP0_REG = 0x90;
-        OBP1_REG = 0x1C;
+        dmg_pause_colours(1);
     }
 
     // Hide all gameplay and level sprites, then load the pause tiles: they borrow the death
@@ -944,6 +942,7 @@ static uint8_t pause_menu(uint8_t idx) {
         BGP_REG = saved_bgp;
         OBP0_REG = saved_obp0;
         OBP1_REG = saved_obp1;
+        dmg_pause_colours(0);
     }
 
     // Restore fractional background scroll
@@ -1316,7 +1315,7 @@ static void practice_respawn(uint8_t idx) {
     }
 
     load_gameplay_sprite_tiles();
-    reapply_bg_shared_slots(idx, 0);   // DMG: saw tiles in sprite tiles it overwrote
+    reapply_shared_slots(idx, 0);   // DMG: saw tiles in sprite tiles it overwrote
     cube_icon_reset();
     load_checkpoint_tiles();
     debug_load_hud_tiles();
@@ -1518,7 +1517,7 @@ void play_level(uint8_t idx) BANKED {
         set_bkg_data(12, 1, blank_bg_tile);
     }
     load_gameplay_sprite_tiles();   // sprite_tiles.png
-    reapply_bg_shared_slots(idx, 0);   // DMG: saw tiles in sprite tiles it overwrote
+    reapply_shared_slots(idx, 0);   // DMG: saw tiles in sprite tiles it overwrote
     cube_icon_reset();
     debug_load_hud_tiles();
     percent_hud_load_tiles();
