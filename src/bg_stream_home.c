@@ -151,19 +151,37 @@ void bs_apply(void) NONBANKED __naked {
 
     7$:
         ; copy tile (c, hi at hl - 1) to slot bsu_slot: g = tile + bsu_base, from bank
-        ; bsu_tbank + g / 1024, address 0x4000 + (g % 1024) * 16
+        ; bsu_tbank + g / 1024, address 0x4000 + (g % 1024) * 16 (tile < bs_bold_n: + bs_bold_add)
         push    hl
         push    de
         push    bc
         dec     hl
         ld      a, (hl)
         ld      b, a                    ; bc = tile
+        ld      de, #0
+        or      a, a
+        jr      NZ, 10$
+        ld      hl, #_bs_spin_frame     ; bs_bold_n
+        ld      a, c
+        cp      a, (hl)
+        jr      NC, 10$
+        ld      hl, #_bs_spin_tile      ; bs_bold_add
+        ld      a, (hl+)
+        ld      d, (hl)
+        ld      e, a
+    10$:
         ld      hl, #_bsu_base
         ld      a, (hl+)
         add     a, c
         ld      c, a
         ld      a, (hl)
         adc     a, b
+        ld      b, a
+        ld      a, c
+        add     a, e
+        ld      c, a
+        ld      a, b
+        adc     a, d
         ld      b, a                    ; bc = g
         rrca
         rrca

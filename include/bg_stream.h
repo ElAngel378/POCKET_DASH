@@ -58,6 +58,12 @@ void bg_stream_resume(void) BANKED;
 #define BSU_MAX 8
 extern uint8_t bsu_n, bsu_bank, bsu_skip, bsu_m, bsu_copy, bsu_tbank;
 extern uint16_t bsu_base;
+// DMG, BOLD SPIKES: the pool's first bs_bold_n tiles come from bs_bold_add further in the tile space.
+// In the CGB's spinning objects' variables (bg_stream.c; WRAM is full)
+extern uint16_t bs_spin_tile;
+extern uint8_t bs_spin_frame;
+#define bs_bold_add bs_spin_tile
+#define bs_bold_n   bs_spin_frame
 extern const uint8_t *bsu_src;
 extern uint8_t bsu_out[BSU_MAX * 3];
 void bs_apply(void) NONBANKED;

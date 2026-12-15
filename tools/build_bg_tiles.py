@@ -296,6 +296,8 @@ def main():
         # the level's own metatiles (tools/compose.py, written by build_levels.py)
         side = ROOT / "levels" / "level_data" / ("%s_novel.json" % name)
         novel = {int(k): v for k, v in json.loads(side.read_text()).items()} if side.exists() else {}
+        side = ROOT / "levels" / "level_data" / ("%s_bold.json" % name)
+        bold = {tuple(map(int, a)): tuple(map(int, b)) for a, b in json.loads(side.read_text())} if side.exists() else {}
         if novel:
             col_tabs[name] = [novel[m]["col"] if m in novel else fd_col[m] for m in range(256)]
             pal_tabs[name] = [novel[m]["pal"] if m in novel else fd_pal[m] for m in range(256)]
@@ -333,7 +335,7 @@ def main():
                       [t for t in range(160) if t not in (12, BLACK_FILL_SLOT)],
                       [t for t in list(range(DMG_BG_SLOTS)) + DMG_OBJECT_SLOTS
                        if t not in DMG_RESERVED_TILES and t not in saw_slot.values()],
-                      novel, ([] if saws else bg_stream.BANK1_SAW_SLOTS) + bg_stream.BANK1_SLOTS))
+                      novel, ([] if saws else bg_stream.BANK1_SAW_SLOTS) + bg_stream.BANK1_SLOTS, bold))
 
     import bg_stream
     for name, ids in bg_stream.write(pools).items():

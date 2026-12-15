@@ -317,13 +317,14 @@ def convert_grid(name, grid):
     return sorted(objs, key=lambda o: (objs[o], o[1], o[2]))
 
 
-def compile_objects(name, objs, w, h, novel=None, deco=None, rings=frozenset()):
+def compile_objects(name, objs, w, h, novel=None, deco=None, rings=frozenset(), bold=None):
     """[(key, x, y, flags)] in drawing order (later = on top) -> (metatile rows (h x w), errors).
     novel: a dict to make the cells no Famidash metatile shows in (tools/compose.py: metatile id ->
     (CGB quarters, DMG quarters, collision)); without it they are errors.
     deco: [{(x, y): colour}], objects painted over the cells' DMG look (tools/dmg_deco.py).
     rings: positions of orb rings (fd_orb_ring) the CGB draws by sprite (sprite_rings): their cells'
-    CGB look leaves them out (made by tools/compose.py, the DMG look keeps them)."""
+    CGB look leaves them out (made by tools/compose.py, the DMG look keeps them).
+    bold: a dict to get the DMG tiles with thicker spike borders in (compose.py bold_tiles)."""
     cells = {}
     for z, (key, x, y, flags) in enumerate(objs):
         for c, part in cells_of(key, x, y, flags).items():
@@ -389,6 +390,10 @@ def compile_objects(name, objs, w, h, novel=None, deco=None, rings=frozenset()):
         novel.update(made)
         for w_ in warn:
             print("  warning: " + w_)
+    else:
+        composer().paint = {}
+    if bold is not None and not errors:
+        bold.update(composer().bold_tiles(name, grid, {c: sorted(zs, key=zs.get) for c, zs in cells.items()}, novel or {}))
     return grid, errors
 
 
@@ -467,8 +472,8 @@ def end_wall(w, h):
     return [(key, (w + i) * 16, y * 16, fl) for i, (key, fl) in enumerate(GO.END_WALL) for y in range(h)]
 
 
-def compile_tmx(path, novel=None):
-    """The metatile rows of an object TMX and its end wall (novel: see compile_objects)"""
+def compile_tmx(path, novel=None, bold=None):
+    """The metatile rows of an object TMX and its end wall (novel, bold: see compile_objects)"""
     root = ET.parse(path).getroot()
     w, h = int(root.get("width")), int(root.get("height")) - GO.ROWS_BELOW
     deco = None
@@ -476,7 +481,7 @@ def compile_tmx(path, novel=None):
         import dmg_deco
         deco = dmg_deco.pixels(root, path.stem.lower())
     grid, errors = compile_objects(path.stem.lower(), tmx_objects(root) + end_wall(w, h), w + GO.END_WALL_COLS, h, novel, deco,
-                                   sprite_rings(root) or set())
+                                   sprite_rings(root) or set(), bold)
     if errors:
         raise SystemExit("%s:\n  %s" % (path.name, "\n  ".join(errors[:20])))
     return grid

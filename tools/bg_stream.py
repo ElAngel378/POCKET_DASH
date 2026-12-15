@@ -294,6 +294,18 @@ class Stream:
                         at[(v[0], q)] = want
                         self.repoint[c].append((want, v[0], q))
 
+    def pool_first(self, first):
+        """Renumbers the pool so that the tiles in `first` (pixels) come first. Returns how many"""
+        order = sorted(range(len(self.pool)), key=lambda t: self.pool[t] not in first)
+        new = {t: i for i, t in enumerate(order)}
+        self.pool = [self.pool[t] for t in order]
+        self.pbank = [self.pbank[t] for t in order]
+        self.uses = {new[t]: u for t, u in self.uses.items()}
+        self.index = {k: new[t] for k, t in self.index.items()}
+        self.col_tiles = [sorted(new[t] for t in col) for col in self.col_tiles]
+        self.records = [[(new[t], s) for t, s in rec] for rec in self.records]
+        return sum(px in first for px in self.pool)
+
     def build_pool(self, used, moving):
         """The pool of tiles (a look in bank 1: tiles of their own), the columns' tiles, the records"""
         b1 = self.b1
@@ -795,7 +807,8 @@ def test_slots(slots):
 
 
 def write(pools):
-    """pools: (level name, metatile columns, CGB slots, DMG slots) in game_levels order.
+    """pools: (level name, metatile columns, CGB slots, DMG slots, its own metatiles, VRAM bank 1 slots,
+    the DMG tiles that change with BOLD SPIKES: tile -> bold tile) in game_levels order.
     Writes src/graphics/bg_stream_<level>.c (records, packed into free banks from the top),
     bg_stream_tiles_<n>.c (every level's tiles, one space over consecutive banks: a level can have
     any number of them) and bg_stream_tables.h. Returns {level: {id: palette byte}} of the ids that
@@ -808,11 +821,12 @@ def write(pools):
     space = bytearray()    # the tile space
     first = {}             # (level, platform) -> its first tile in the space
     spin = {}              # level -> (its spinning tiles' first tile in the space, their number)
+    bolds = {}             # level -> (its BOLD SPIKES tiles' first tile in the space, their number)
     masks = {}             # level -> its STRIPES masks' first tile in the space (CGB)
     bank1 = {}             # level -> {id: its palette byte at the start} of the ids in VRAM bank 1 there
     snaps = {}             # (level, platform) -> (snapshot_bytes, record starts, their columns)
     piece_at = {}          # (level, platform) -> each record piece's first byte in the records
-    for name, cols, cgb_slots, dmg_slots, novel, bank1_slots in pools:
+    for name, cols, cgb_slots, dmg_slots, novel, bank1_slots, bold in pools:
         parts, arrays = {}, []
         # (a cell's hidden look is shown in the column of the cell itself: its tiles are needed there)
         cols = [list(c) + [novel[m]["hide"] for m in sorted(set(c))
@@ -829,6 +843,9 @@ def write(pools):
                 except SystemExit:
                     if not limit:
                         raise
+            if not cgb:
+                bold_n = st.pool_first(bold)
+                assert bold_n < 256, "%s: %d tiles change with BOLD SPIKES" % (name, bold_n)   # (a byte: bg_stream.c)
             st.simulate(cols)
             st.stripes = stripe_tiles(st, novel, fd_pal)
             if cgb:
@@ -859,6 +876,12 @@ def write(pools):
             tag = "cgb" if cgb else "dmg"
             first[(name, tag)] = len(space) // 16
             space += tiles
+            if not cgb:
+                # BOLD SPIKES: the tiles that change (the pool's first ones) with the thicker borders,
+                # then those mirrored
+                pool = [bold[px] for px in st.pool[:bold_n]]
+                bolds[name] = (len(space) // 16, bold_n)
+                space += b"".join(map(tile_bytes, pool)) + b"".join(tile_bytes(flipped(px)) for px in pool)
             if st.spin:
                 # the frames, one after the other, in one bank (one DMA reads them)
                 # then the same frames striped (STRIPES, bg_stream.c bg_stream_spin)
@@ -1013,6 +1036,10 @@ def write(pools):
     H += ["// per level: the CGB data, then the DMG data (DMG: the tiles, then the same tiles mirrored)",
           "static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {"]
     H += ["    %d, %d," % (first[(n, "cgb")], first[(n, "dmg")]) for n, *_ in pools] + ["};"]
+    H += ["// per level: its DMG tiles with thicker spike borders (BOLD SPIKES; the pool's first ones): first tile",
+          "// in the space, number (then the same mirrored)",
+          "static const uint16_t bs_bold_first[BS_LEVEL_COUNT] = { %s };" % ", ".join(str(bolds[n][0]) for n, *_ in pools),
+          "static const uint8_t bs_bold_count[BS_LEVEL_COUNT] = { %s };" % ", ".join(str(bolds[n][1]) for n, *_ in pools)]
     H += ["// per level: the CGB, then the DMG saved stream states (tools/bg_stream.py snapshot_bytes)", BS_SKIP_TYPE]
     H += ["extern const BsSkip bs_%s_%s_skips[];" % (n, t) for n, *_ in pools for t in ("cgb", "dmg")]
     H += ["static const BsSkip * const bs_skips[BS_LEVEL_COUNT * 2] = {"]

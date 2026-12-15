@@ -50,6 +50,7 @@ typedef struct {
 } SettingItem;
 
 #include "settings.h"
+#include "scratch.h"
 #include "sgb.h"
 
 static const char * const toggle_labels[] = { "OFF", "ON" };
@@ -64,8 +65,9 @@ static const char * const checkpoints_labels[] = { "OFF", "AUTO" };
 #define SHOW_BG_ON  0u
 #define SHOW_BG_OFF 1u
 #define SHOW_BG_STA 2u      // a still background (no parallax)
-static uint8_t ui_show_bg;
-static uint8_t ui_bg_mode;  // BG MODE: 0 A .. 3 D, bg_modes
+// (in scratch_buf, which nothing else uses here: WRAM is full)
+#define ui_show_bg scratch_buf[0]
+#define ui_bg_mode scratch_buf[1]   // BG MODE: 0 A .. 3 D, bg_modes
 // The background boxes' shades (0 the old ones, more contrast; 1 GDA's, brighter) and the stripes
 // instead of a flat box of sky behind spikes and other objects (CGB: STRIPES_A they move with the
 // panels, STRIPES_B fixed columns, like Famidash)
@@ -127,6 +129,7 @@ static const SettingItem settings_list[] = {
     { "SFX",          SETTING_TYPE_TOGGLE, &setting_sfx_enabled,      0, 1, toggle_labels, on_sfx_toggle },
     { "GRADIENT",     SETTING_TYPE_TOGGLE, &setting_dmg_gradient,     0, 1, toggle_labels, on_setting_change },
     { "30 FPS",       SETTING_TYPE_TOGGLE, &setting_dmg_30fps,        0, 1, toggle_labels, on_setting_change },
+    { "BOLD SPIKES",  SETTING_TYPE_TOGGLE, &setting_bold_spikes,      0, 1, toggle_labels, on_setting_change },
     { "SHOW BG",      SETTING_TYPE_CHOICE, &ui_show_bg,               0, 2, show_bg_labels, on_show_bg_change },
     { "BG MODE",      SETTING_TYPE_CHOICE, &ui_bg_mode,               0, 3, bg_mode_labels, on_bg_mode_change },
     { "INST RESPWN",  SETTING_TYPE_TOGGLE, &setting_effects_enabled,  0, 1, inst_respawn_labels, on_setting_change },
@@ -137,8 +140,8 @@ static const SettingItem settings_list[] = {
     { "FLIP A/B",     SETTING_TYPE_TOGGLE, &setting_flip_ab,          0, 1, toggle_labels, on_setting_change },
     { "WIPE SAVE",    SETTING_TYPE_ACTION, NULL,                      0, 0, NULL, NULL }   // opens the wipe box
 };
-// GRADIENT and 30 FPS (rows 2, 3) only exist on DMG
-#define HIDE_GRADIENT ((_cpu == CGB_TYPE || sgb_present) ? 2u : 0u)
+// GRADIENT, 30 FPS and BOLD SPIKES (rows 2 .. 4) only exist on DMG
+#define HIDE_GRADIENT ((_cpu == CGB_TYPE || sgb_present) ? 3u : 0u)
 #define SET_ITEM(i) ((uint8_t)((i) + (((i) >= 2u) ? HIDE_GRADIENT : 0u)))
 #define NUM_SETTINGS ((uint8_t)(sizeof(settings_list) / sizeof(settings_list[0]) - HIDE_GRADIENT))
 #define VISIBLE_ROWS 5

@@ -547,6 +547,39 @@ DMG_FLAT.add("fd_xstep_diamond")
 DMG_SOLID = {"gd9", "gd61"}
 
 
+# BOLD SPIKES (a DMG setting): the spikes whose border gets a pixel thicker, inward: the outer shape
+# stays. Not the pit spikes (solid already) and the fake ones (weaker on purpose). Key -> how to find
+# its inside: None (what the border closes off), or the art's first row with the spike (what is between
+# the border pixels of each row: for a border with gaps, or other art around it)
+DMG_BOLD = {"gd8": None, "gd39": None, "gd103": None, "gd144": None, "gd145": None, "gd177": None, "gd178": 0,
+            "gd179": None, "fd_half_spike_bg": 10, "fd_diag_spikes": None, "fd_spike_colshift_r": None,
+            "fd_spike_colshift_l": None}
+DMG_BOLD_SLANTS = {"fd_diag_spikes"}    # only the slanted edges: its two small spikes filled up
+
+
+def dmg_bold(key, img, w, h):
+    """A spike's picture {(x, y): v}, pointing up, with the thicker border: the pixels inside it next
+    to the border (colour 3) take its colour"""
+    top, inside = DMG_BOLD[key], {}
+    if top is not None:         # (other art behind it: inside is what is between a row's border pixels)
+        for y in range(top, h):
+            xs = [x for x in range(w) if img.get((x, y)) == 3]
+            inside.update({(x, y): 1 for x in range(min(xs), max(xs)) if img[(x, y)] != 3} if xs else {})
+    else:
+        out, new = set(), [(x, y) for x in range(-1, w + 1) for y in range(-1, h) if not (0 <= x < w and 0 <= y)]
+        while new:
+            x, y = new.pop()
+            if (x, y) in out or img.get((x, y)) == 3 or not (-1 <= x <= w and -1 <= y < h):
+                continue
+            out.add((x, y))
+            new += [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
+        inside = {c: 1 for c, v in img.items() if v != 3 and c not in out}
+    border = {(x, y) for (x, y), v in img.items() if v == 3 and y >= (top or 0)
+              and not (key in DMG_BOLD_SLANTS and (y in (0, h - 1) or x in (0, w - 1)))}
+    return {(x, y): 3 if (x, y) in inside and border & {(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)} else v
+            for (x, y), v in img.items()}
+
+
 def dmg_flat(px):
     """A decoration's DMG pixels: its outline colour light grey"""
     return tuple(1 if v == 3 else v for v in px)

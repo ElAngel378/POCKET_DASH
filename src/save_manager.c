@@ -99,6 +99,7 @@ uint8_t setting_cube_cam        = 0;   // saved in the version 10 byte (once FUR
 uint8_t setting_auto_checkpoints = 1;
 uint8_t setting_bg_shades        = 0;   // saved in bit 2 of the gradient / 30 FPS byte
 uint8_t setting_bg_stripes       = 0;   // saved in bits 3, 4 of that byte (0 off, 1 A, 2 B)
+uint8_t setting_bold_spikes      = 0;   // saved in bit 6 of that byte
 uint8_t setting_flip_ab          = 0;   // saved in bit 5 of that byte
 
 static uint8_t calc_checksum(const uint8_t *data, uint8_t len) {
@@ -188,6 +189,7 @@ static void default_settings(void) {
     setting_bg_shades       = 0;
     setting_bg_stripes      = 0;
     setting_flip_ab         = 0;
+    setting_bold_spikes     = 0;
     selected_icon           = 0;
     selected_color_primary  = 0;
     selected_color_secondary = 1;
@@ -256,6 +258,7 @@ void init_save_system(void) BANKED {
                 if (setting_bg_stripes > STRIPES_B) setting_bg_stripes = 0;
                 if (setting_bg_stripes) setting_bg_shades = 0;   // (no BG MODE has both)
                 setting_flip_ab          = (sram[5 + V10_SAVE_LEVELS * 2 + 2] >> 5) & 1u;
+                setting_bold_spikes      = (sram[5 + V10_SAVE_LEVELS * 2 + 2] >> 6) & 1u;
                 setting_show_bg_enabled  = sram[5 + V10_SAVE_LEVELS * 2 + 3] ? 1 : 0;
                 setting_parallax_enabled = sram[5 + V10_SAVE_LEVELS * 2 + 4] ? 1 : 0;
                 setting_effects_enabled  = sram[5 + V10_SAVE_LEVELS * 2 + 5] ? 1 : 0;
@@ -375,7 +378,7 @@ void save_game_data(void) BANKED {
 
     sram[5 + V10_SAVE_LEVELS * 2 + 0] = setting_music_enabled;
     sram[5 + V10_SAVE_LEVELS * 2 + 1] = setting_sfx_enabled;
-    sram[5 + V10_SAVE_LEVELS * 2 + 2] = (uint8_t)(setting_dmg_gradient | (setting_dmg_30fps << 1) | (setting_bg_shades << 2) | (setting_bg_stripes << 3) | (setting_flip_ab << 5));
+    sram[5 + V10_SAVE_LEVELS * 2 + 2] = (uint8_t)(setting_dmg_gradient | (setting_dmg_30fps << 1) | (setting_bg_shades << 2) | (setting_bg_stripes << 3) | (setting_flip_ab << 5) | (setting_bold_spikes << 6));
     sram[5 + V10_SAVE_LEVELS * 2 + 3] = setting_show_bg_enabled;
     sram[5 + V10_SAVE_LEVELS * 2 + 4] = setting_parallax_enabled;
     sram[5 + V10_SAVE_LEVELS * 2 + 5] = setting_effects_enabled;

@@ -14,6 +14,7 @@
 #include "bg_stream_tables.h"
 #include "bg_parallax.h"
 #include "settings.h"
+#include "sgb.h"
 #include "collision.h"
 #define BKG_MT_H 16
 
@@ -28,8 +29,9 @@ uint8_t bs_q_n;                         // queued tiles (gameplay.c calls bg_str
 #define BS_SPIN_CHUNK 13                // tiles a VBlank
 #define BS_SPIN_PERIOD 6                // frames from one step to the next, at the fastest
 uint8_t bs_spin_n;                      // the level's spinning tiles (0: none, DMG)
-static uint16_t bs_spin_tile;
-static uint8_t bs_spin_frame, bs_spin_pos, bs_spin_timer, bs_spin_issued;
+uint16_t bs_spin_tile;                  // (DMG: bs_bold_add, bg_stream.h)
+uint8_t bs_spin_frame;                  // (DMG: bs_bold_n)
+static uint8_t bs_spin_pos, bs_spin_timer, bs_spin_issued;
 
 uint8_t fade_n;                     // 0: a level without them, nothing here runs
 uint8_t fade_first;               // bg_stream.h
@@ -62,7 +64,16 @@ static uint16_t bs_resume;              // bs_reached before the last reset
 // (CGB: a tile for a VRAM bank 1 slot has its top bit set, tools/bg_stream.py BANK1_SLOTS)
 static uint16_t tile_of(uint16_t t) {
     t &= 0x0FFFu;   // (the VRAM bank bit, STRIPE_BIT, STRIPE_C2, STRIPE_FULL)
-    return bs_tile_base + (bs_rev ? bs_pool + t : t);
+    uint16_t g = bs_tile_base + (bs_rev ? bs_pool + t : t);
+    if (bs_dmg && t < bs_bold_n) g += bs_bold_add;
+    return g;
+}
+
+// DMG: the pool's first tiles come from their copies with thicker spike borders (BOLD SPIKES)
+static void bold_set(void) {
+    bs_bold_n = (setting_bold_spikes && !sgb_present) ? bs_bold_count[bs_level] : 0u;
+    bs_bold_add = bs_bold_first[bs_level] - bs_tile_base;
+    if (bs_rev) bs_bold_add += bs_bold_count[bs_level] - bs_pool;
 }
 
 #define TILE_BANK(g) ((uint8_t)(BS_TILE_BANK + ((g) >> 10)))
@@ -163,6 +174,7 @@ void bg_stream_reset(uint8_t level, uint8_t reversed, uint8_t tables_kept) BANKE
     // tables are this level's already, only the tiles are uploaded again
     bs_tables_ok = (uint8_t)(tables_kept && (hdr[2] & 1u));
     bs_col = hdr[3] | ((uint16_t)hdr[4] << 8);
+    if (bs_dmg) bold_set();
 }
 
 static void enqueue(uint8_t s, uint16_t t) {
@@ -284,6 +296,7 @@ void bg_stream_mirror(uint8_t reversed) BANKED {
         bs_flip_tiles();
     }
     bs_rev = reversed;
+    if (bs_dmg) bold_set();
 }
 
 void bg_stream_resume(void) BANKED {

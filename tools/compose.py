@@ -112,6 +112,8 @@ class Composer:
         self.mixed = {}
         self.split = {}
         self.deco1 = {}
+        self.bolds = {}
+        self.paint = {}               # the last make(): cell -> its painted pixels
         entries = list(GO.FAMIDASH.items()) + list(GO.FAMIDASH_ALT.items())
         self.exact_col = {}           # objects in a cell -> the collision of the metatile they are
         for (m, v), parts in entries:
@@ -179,6 +181,22 @@ class Composer:
         px = self.raw_quarter(cgb, key, tf, oq, frame)
         return GO.dmg_flat(px) if px and px != GROUND and not cgb and key in GO.DMG_FLAT else px
 
+    def bold_quarter(self, key, tf, oq):
+        """quarter() on the DMG with BOLD SPIKES on (gd_objects.py dmg_bold)"""
+        if key not in GO.DMG_BOLD:
+            return self.quarter(0, key, tf, oq)
+        if (key, tf) not in self.bolds:
+            w, h = GO.OBJECTS[key][2]
+            img = {}
+            for qx, qy in self.LO.mask(key, flags_of(tf)):
+                p = self.quarter(0, key, tf, (qx, qy)) or (0,) * 64
+                img.update({(qx * 8 + i % 8, qy * 8 + i // 8): p[i] for i in range(64)})
+            img = GO.dmg_bold(key, untransform_img(img, w, h, flags_of(tf)), w, h)
+            self.bolds[(key, tf)] = transform_img(img, w, h, flags_of(tf))
+        img, (qx, qy) = self.bolds[(key, tf)], oq
+        px = tuple(img[(qx * 8 + i % 8, qy * 8 + i // 8)] for i in range(64))
+        return px if any(px) else None
+
     def raw_quarter(self, cgb, key, tf, oq, frame=0):
         """pixels (64) of object quarter oq placed with tf (spinning objects: in that frame; DMG only
         has frame 0), None if it is empty"""
@@ -223,7 +241,7 @@ class Composer:
         return any(self.kind[k] == "solid" and ((cqx * 8 - dx) // 8, (cqy * 8 - dy) // 8) in self.LO.mask(k, flags_of(tf))
                    for k, dx, dy, tf in parts)
 
-    def look(self, cgb, parts, frame=0):
+    def look(self, cgb, parts, frame=0, bold=False):
         """parts: [(key, dx, dy, tf)] bottom to top -> 4 quarters: pixels or None (empty)"""
         out = []
         shade = cgb and self.shade_cell(parts)
@@ -247,7 +265,7 @@ class Composer:
                     continue
                 if hide and key in GO.GROUND_DECO:
                     continue
-                px = self.quarter(cgb, key, tf, oq, frame)
+                px = self.bold_quarter(key, tf, oq) if bold else self.quarter(cgb, key, tf, oq, frame)
                 if px == GROUND:
                     raise SystemExit("%s: the ground strip cannot share a cell with other objects yet" % key)
                 if px is None:
@@ -491,6 +509,59 @@ class Composer:
                     px[(y % 8) * 8 + x % 8] = v
             out.append(tuple(px) if any(px) else None)
         return tuple(out)
+
+    def bold_tiles(self, name, grid, cells, made):
+        """BOLD SPIKES: {a DMG tile of the level: the same with thicker spike borders}, only those that
+        change. The setting loads the other pixels in the same slots, so a tile has one bold look:
+        where its places disagree (a spike's corner that is also part of something else), the one
+        most of them have. cells: {(cx, cy): parts bottom to top}, made: make()'s metatiles"""
+        from collections import Counter
+        big_saw = any(m in BG.BIG_SAW_PARTS and m not in made for row in grid for m in row)
+        looks, edges, seen = {}, {}, {}
+
+        def edge_of(parts):
+            """per quarter, the pixels that turn into border, with the colour they have"""
+            parts = tuple(parts)
+            if parts not in edges:
+                a, b = self.look(0, parts), self.look(0, parts, bold=True)
+                edges[parts] = [{i: (p or (0,) * 64)[i] for i in range(64) if r and (p or (0,) * 64)[i] != r[i]}
+                                for p, r in zip(a, b)]
+            return edges[parts]
+        for (cx, cy), parts in cells.items():
+            if not (0 <= cy < len(grid) and 0 <= cx < len(grid[0])):
+                continue
+            m = grid[cy][cx]
+            ids = [(m, parts)]
+            if m in made and made[m][5] is not None:
+                ids.append((made[m][5], [p for p in parts if p[0] not in GO.FADE]))
+            for m, shown in ids:
+                if m in made:
+                    at = made[m][6] if len(made[m]) > 6 else None
+                    look = [q for first, q in at if first <= cx][-1] if at else made[m][1]
+                else:
+                    if m not in looks:
+                        looks[m] = BS.quarters(self.bs, name, m, 0, big_saw)
+                    look = looks[m]
+                edge = edge_of(shown) if any(p[0] in GO.DMG_BOLD for p in shown) else ({},) * 4
+                over = self.paint.get((cx, cy), ())
+                for q, px in enumerate(look):
+                    if px is None:
+                        continue
+                    px, new = tuple(px), list(px)
+                    for i, v in edge[q].items():
+                        if px[i] == v and (q % 2 * 8 + i % 8, q // 2 * 8 + i // 8) not in over:
+                            new[i] = 3
+                    seen.setdefault(px, Counter())[tuple(new)] += 1
+        out, odd = {}, 0
+        for px, ways in seen.items():
+            best, n = max(ways.items(), key=lambda kv: (kv[1], kv[0]))
+            odd += sum(ways.values()) - n
+            if best != px:
+                out[px] = best
+        if odd:
+            print("  %s: %d of the DMG's %d tile places keep the other border with BOLD SPIKES (shared tiles)"
+                  % (name, odd, sum(sum(w.values()) for w in seen.values())))
+        return out
 
     def make(self, name, grid, novel, lookup, over=None):
         """novel: [(cx, cy, parts bottom to top)] -> fills grid, returns (metatiles {id: (cgb quarters,
@@ -799,6 +870,7 @@ class Composer:
                 out[m] = (t[0][2][0], t[0][2][1], base[2], t[0][2][2], sp, None, dmg_at, cgb_at, pal_at)
                 for first, last, k in t:
                     where.setdefault(k, []).append((first, last, m))
+        self.paint = paint
         for (cx, cy), k in painted.items():
             grid[cy][cx] = next(m for first, last, m in where[k] if first <= cx <= last)
         return out, warn
