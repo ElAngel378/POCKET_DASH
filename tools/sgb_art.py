@@ -73,6 +73,20 @@ for x in range(160):
         elif 72 <= x < 88 and (c in (BLK, EDGE) or 48 <= y < 53):   # (and the cursor's tip)
             c = SKY                                    # play's ends: one flat sky colour around them
         t.putpixel((x, y), c)
+# play's black lines like the side buttons': two pixels around its cyan corners, one at its arms' ends
+# (the upright arm a pixel wider on both sides, to the squares that have its greens; the others start at row 64, the cyan squares have no green)
+for y in (*range(53, 64), *range(72, 83)):
+    for x, d in ((73, 1), (86, -1)):
+        edge = t.getpixel((x + 2 * d, y)) == K and t.getpixel((x + 4 * d, y)) == K    # the arm's end
+        t.putpixel((x, y), K)
+        if not edge:
+            t.putpixel((x + d, y), t.getpixel((x + 2 * d, y)))
+for y in (*range(56, 64), *range(72, 80)):
+    for x in (*range(64, 73), *range(87, 96)):
+        t.putpixel((x, y), CYA if (66 <= x < 72 or 88 <= x < 94) and (58 <= y < 62 or 74 <= y < 78) else K)
+for y in range(64, 72):
+    for x, d in ((65, 1), (94, -1)):
+        t.putpixel((x, y), t.getpixel((x + d, y)))
 atf = [[0] * 20 for _ in range(18)]
 buttons = {}
 for cy in range(6, 11):
