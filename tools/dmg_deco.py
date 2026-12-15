@@ -72,6 +72,10 @@ class Painted(dict):
 # The others are thin (lamps, chains, rings, notes) or say something (arrow, the half diamond 51 that points the way, ?, !, X)
 FLAT = {46, 47, 48, 49, 50, 66, 67, 68, 69, 70}
 
+# SGB: as on CGB, the sprites' colour 2 is bright, 1 and 3 black (the rods' sticks; their balls are
+# bright). These are drawn in colour 1 alone: the ring and the heart, all bright
+ONE_COLOUR = {65, 66}
+
 
 def shade(v, x, y, obj=None):
     """Sprite colour -> DMG background colour. The solid shapes are light grey (GO.DMG_FLAT). Black stays black (3). The player's colour is dark
@@ -195,7 +199,7 @@ def pixels(root, name):
             for x, y, t, fx, fy in _cache["table"][obj]:
                 for (px, py), v in _pair(t).items():
                     lx, ly = x + (7 - px if fx else px), y + (15 - py if fy else py)
-                    out[(ox + lx, oy + ly)] = Colour(shade(v, lx, ly, obj), BLACK if v == 3 else BRIGHT)
+                    out[(ox + lx, oy + ly)] = Colour(shade(v, lx, ly, obj), BRIGHT if v == 2 or obj in ONE_COLOUR else BLACK)
             found.append((2, tile, ox, oy, out))
     often = {}
     for kind, tile, ox, oy, _ in found:
