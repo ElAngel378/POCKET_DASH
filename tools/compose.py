@@ -29,8 +29,9 @@ GROUND = "ground"
 COLOURS = {0: ("sky", "dark", "black", "white"), 1: ("sky", "player", "black", "white"), 2: ("sky", "dark", "black", "player"),
            5: ("sky", "dark", "black", "black"), 6: ("sky", "white", "deep sky", "light sky"),
            7: ("sky", "player2", "mid sky", "light sky")}   # (7's light sky: palette 6's, so a ring over a hill keeps both)
-# The SGB's tile colour of each (the others: the sky)
-SGB_ROLE = {"player": 1, "player2": 1, "black": 2, "white": 3}
+# The SGB's tile colour of each (the others: the sky). Both inner shades are black, like Famidash's
+# when a level's colour is dark: the art's own fades then go from black to the sky
+SGB_ROLE = {"player": 1, "player2": 1, "dark": 2, "black": 2, "white": 3}
 # A cell has one palette: a colour it hasn't becomes the nearest one it has
 NEAR = {"player2": ("player", "white"), "player": ("player2", "white"), "white": ("player", "player2")}
 # A cell whose objects fit no one palette: its 8x8 quarters choose between two palettes. Its palette
