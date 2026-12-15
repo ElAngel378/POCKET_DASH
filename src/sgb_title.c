@@ -124,13 +124,6 @@ void sgb_title_load(uint8_t scx, uint8_t blocks) BANKED {
         for (uint8_t i = 0; i < 16u; i += 2u) { t[i] = 0xFF; t[i + 1u] = 0; }
         for (const uint8_t *s = title_sky_tiles; *s; s++) set_bkg_data(*s, 1, t);
     }
-    for (uint8_t s = 16; s < 32u; s++) {              // the ground buttons: black squares around them
-        uint8_t t[16];
-        if (s == 20u) s = 22; else if (s == 26u) s = 28;
-        get_sprite_data(s, 1, t);
-        for (uint8_t i = 0; i < 16u; i += 2u) { uint8_t e = (uint8_t)~(t[i] | t[i + 1u]); t[i] |= e; t[i + 1u] |= e; }
-        set_sprite_data(s, 1, t);
-    }
     put_map(scx);
 }
 

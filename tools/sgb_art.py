@@ -58,7 +58,7 @@ class Tiles:
 SKY, BLK, EDGE, GND = (255, 0, 8), (173, 0, 0), (123, 0, 0), (90, 0, 0)
 L1, L2 = (189, 255, 66), (57, 173, 41)
 LIME, GRN, YEL, CYA = (140, 247, 24), (24, 140, 16), (255, 247, 0), (0, 247, 255)
-TITLE = [[K, SKY, BLK, W], [K, L1, L2, SKY], [K, LIME, GRN, YEL], [K, CYA, YEL, GND]]
+TITLE = [[K, SKY, BLK, W], [K, L1, L2, SKY], [K, LIME, GRN, YEL], [K, CYA, GND, YEL]]
 a = Image.open(ART / "title.png").convert("RGB")
 t = a.copy()
 SQUARES = [(24, 48), (64, 96), (112, 136)]             # icon, play, wrench: x; y 56..79
@@ -104,7 +104,7 @@ for cy in (0, 1):
         logo.append(cell(a, TITLE, cx, cy, 1)[1])
 for cy in (16, 17):
     for cx in range(20):
-        atf[cy][cx] = 2 if cx in (5, 6, 9, 10, 13, 14) else 3
+        atf[cy][cx] = 3                                # (the small buttons, sprites, too: cyan and yellow on the ground)
 maps = {"TITLE": atf}
 
 # the sky: the parallax blocks, 64 x 48, scrolled by choosing tiles (no SCX: the buttons stay)
@@ -117,6 +117,8 @@ for n in range(48):
         for x in range(8):
             v = (lo >> 7 - x & 1) | (hi >> 7 - x & 1) << 1
             sky[n // 8 * 8 + y][n % 8 * 8 + x] = 2 if v else 1
+# the blocks' right and bottom edges black, as they are darker on GBC
+sky = [[0 if v == 2 and 1 in (sky[y][(x + 1) % 64], sky[(y + 1) % 48][x]) else v for x, v in enumerate(r)] for y, r in enumerate(sky)]
 bt = Tiles(list(range(49, 101)) + list(range(168, 256)))
 flat = bt.add([1] * 64)
 assert flat == 49
@@ -138,15 +140,11 @@ print("title: %d tiles, %d of the sky" % (len(bt.data), len(bt.data) - first_sky
 ground = []
 for k in range(3):
     def px(x, y, pillar):
-        """x: from the pillar's left edge; sx parity: the dots stay still on the screen"""
-        sy = 120 + k * 8 + y
+        """x, y in the tile (the dots stay still on the screen); pillar: from its left edge"""
         if k == 0:
             if y == 0: return 3
-            if y < 4: return 2
-            if 1 <= pillar <= 6: return 2
-            return 2 if (x + y) & 1 and y < 6 else 0
-        if pillar in (0, 1, 6, 7): return 0
-        return 0 if sy >= 136 and (x + y) & 1 else 3
+            return 2 if y < 4 or 1 <= pillar <= 6 or not (x + y) & 1 else 0   # (the dots: about the rows' below colour)
+        return 0 if pillar in (0, 7) or k == 2 and (x + y) & 1 else 2
     uniform = [px(i % 8, i // 8, 99) for i in range(64)]
     lefts, rights = [], []
     for o in range(8):
