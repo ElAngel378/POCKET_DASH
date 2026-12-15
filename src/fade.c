@@ -4,6 +4,7 @@
 #include "bg_parallax.h"
 #include "famidash_bg.h"
 #include "collision.h"
+#include "sgb_menu.h"
 
 // CGB palette RAM ignores writes (and reads 0xFF) while the LCD draws a line (mode 3). GBDK's
 // set_bkg_palette / set_sprite_palette write without checking: called late in a frame they
@@ -109,6 +110,12 @@ void fade_set_dmg_palettes(uint8_t bgp, uint8_t obp0, uint8_t obp1) BANKED {
     BGP_REG = bgp;
     OBP0_REG = obp0;
     OBP1_REG = obp1;
+}
+
+void fade_restore_dmg_palettes(void) {
+    BGP_REG = shadow_bgp;
+    OBP0_REG = shadow_obp0;
+    OBP1_REG = shadow_obp1;
 }
 
 // Takes the palettes a state set directly (set_*_palette, BGP/OBP registers) as the fade target,
@@ -224,7 +231,7 @@ void fade_to_black(uint8_t delay_frames) BANKED {
             write_cgb_fade_step();
             for (f = 1; f < delay_frames; f++) wait_vbl_done();
         }
-    } else {
+    } else if (!sgb_menu_fade_out()) {
         for (step = 1; step <= 3; step++) {
             wait_vbl_done();
             BGP_REG = dim_dmg_byte(shadow_bgp, (uint8_t)step);
@@ -246,7 +253,7 @@ void fade_from_black(uint8_t delay_frames) BANKED {
             write_cgb_fade_step();
             for (f = 1; f < delay_frames; f++) wait_vbl_done();
         }
-    } else {
+    } else if (!sgb_menu_fade_in()) {
         for (step = 3; ; step--) {
             wait_vbl_done();
             BGP_REG = dim_dmg_byte(shadow_bgp, step);

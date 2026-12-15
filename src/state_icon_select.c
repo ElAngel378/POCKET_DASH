@@ -8,6 +8,7 @@
 #include "save_manager.h"
 #include "settings.h"
 #include "fade.h"
+#include "sgb_menu.h"
 
 BANKREF(state_icon_select)
 
@@ -193,6 +194,7 @@ GameState update_icon_select_state(void) BANKED {
     refresh_preview_tiles();
     update_cursor_sprites();
     set_palettes();
+    sgb_menu(SGB_M_ICON, 0);
 
     SHOW_BKG;
     SHOW_SPRITES;

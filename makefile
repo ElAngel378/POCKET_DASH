@@ -63,6 +63,8 @@ $(TEMPDIR)/famidash_metatiles.o: include/famidash_metatiles_dmg.c include/famida
 $(TEMPDIR)/menu_bg.o: levels/chr_data/game_art/menu_ground_tiles.bin
 # title menu big buttons (tools/gen_title_buttons.py): tile / palette counts in the header
 $(TEMPDIR)/state_menu.o $(TEMPDIR)/title_buttons.o: include/title_buttons.h
+# the menus' SGB colours (tools/sgb_menus.py)
+$(TEMPDIR)/sgb_menu.o: src/graphics/sgb_menu_data.h
 # Furnace songs: song ids and the setting
 $(TEMPDIR)/death_effect.o $(TEMPDIR)/sample_player.o $(TEMPDIR)/gameplay.o $(TEMPDIR)/state_play_level.o $(TEMPDIR)/state_level_complete.o $(TEMPDIR)/state_settings.o $(TEMPDIR)/furplayer.o $(TEMPDIR)/furplayer_core.o $(TEMPDIR)/music_select.o $(TEMPDIR)/state_music_test.o $(TEMPDIR)/furnace_songs.o $(TEMPDIR)/collision.o $(TEMPDIR)/sp_draw.o $(TEMPDIR)/main.o: include/furnace_songs.h include/music.h include/furplayer.h
 $(TEMPDIR)/save_manager.o $(TEMPDIR)/state_settings.o: include/settings.h

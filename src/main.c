@@ -290,7 +290,7 @@ void main(void) {
   enable_interrupts();
 
   while (1) {
-    if (sgb_in_level && current_state != STATE_PLAY_LEVEL && current_state != STATE_LEVEL_COMPLETE) sgb_leave_level();
+    if (sgb_in_level == 1u && current_state != STATE_PLAY_LEVEL && current_state != STATE_LEVEL_COMPLETE) sgb_leave_level();
     switch (current_state) {
       case STATE_MENU:
         current_state = update_menu_state();

@@ -8,6 +8,8 @@
 
 extern uint8_t selected;   // main.c: the level of the level selects
 #include "rainbow.h"
+#include "sgb.h"
+#include "sgb_menu.h"
 #include "logo.h"
 #include "bg_parallax.h"
 #include "settings.h"
@@ -184,7 +186,7 @@ static void update_menu_sprites(uint8_t sel) {
 
     // Select arrow cursor (tile 26) on top of the selected button, pointing down. Last in OAM:
     // on a line with too many sprites, the one dropped is the cursor, where it has no pixels.
-    uint8_t prop_c = (_cpu == CGB_TYPE) ? 4 : 0;
+    uint8_t prop_c = (_cpu == CGB_TYPE) ? 4 : sgb_present ? S_PALETTE : 0;
     uint8_t cx, cy = TB_CURSOR_Y + 16;
     switch (sel) {
         case SEL_PLAY:     cx = TB_PLAY_CURSOR_X + 8; break;
@@ -1110,7 +1112,7 @@ static void mc_draw(void) {
         // other 2 stay hidden). Flipped vertically the hardware swaps a sprite's halves; flipped
         // across, the columns are swapped here. Mini: the image in the top half (the bottom one
         // empty), 8 higher when flipped vertically.
-        uint8_t prop = mc_q_flip;
+        uint8_t prop = (sgb_present && !mc_credits) ? (uint8_t)(mc_q_flip | S_PALETTE) : mc_q_flip;   // (SGB title: OBP1, lighter)
         uint8_t tl = t, tr = (uint8_t)(t + 2u);
         if (mc_mini) {
             if (prop & S_FLIPY) oy -= 8u;
@@ -1341,6 +1343,7 @@ GameState update_menu_state(void) BANKED {
     fade_set_dmg_palettes(0xE4, 0xE4, 0xD2);
 
     static uint16_t frame_counter = 77 << 4;   // the rainbow starts at an open blue
+    sgb_menu(SGB_M_TITLE, (uint8_t)(frame_counter >> 4));
 
     sky_ty0_init();
     menu_load_bg_gfx();
@@ -1449,6 +1452,12 @@ GameState update_menu_state(void) BANKED {
     // the help box (window, hidden until the ? is pressed)
     hb_load_gfx();
     hb_build();
+    if (sgb_present) {
+        // the ground's colour 1 is the buttons' lime in the squares they are on
+        sgb_fix_tiles(GROUND_TILE_BASE, GROUND_ROWS * GROUND_TILES_PER_ROW, SGB_T_1TO3);
+        sgb_fix_tiles(GROUND_TILE_BASE, GROUND_TILES_PER_ROW, SGB_T_TOP);
+        sgb_fix_tiles(HB_LT, 16, SGB_T_ONLY3);
+    }
 
     // Cursor indicator tiles (downward-pointing chevron, 8x16 mode: white body, black border)
     static const uint8_t pause_cursor_tiles[32] = {
@@ -1554,6 +1563,10 @@ GameState update_menu_state(void) BANKED {
             }
         }
         if ((frame_counter & 15) == 0) rainbow_due = 1;
+        if (sgb_present) {
+            if ((frame_counter & 31) == 0) sgb_menu(popup ? SGB_M_BOX : SGB_M_TITLE, (uint8_t)(frame_counter >> 4));
+            sgb_frame();
+        }
         // (~35 lines: in a frame already busy it made the loop miss VBlank, so then it waits for the next)
         if (_cpu == CGB_TYPE && rainbow_due && (LY_REG < 80u || LY_REG >= 144u)) {
             rainbow_due = 0;
@@ -1582,6 +1595,7 @@ GameState update_menu_state(void) BANKED {
                 if (wy >= 144u) {   // gone: the title as it was
                     popup = hb_closing = 0;
                     HIDE_WIN;
+                    sgb_menu(SGB_M_TITLE, (uint8_t)(frame_counter >> 4));
                     if (_cpu == CGB_TYPE) {
                         apply_rainbow_palette((uint8_t)(frame_counter >> 4));   // palettes 0 and 4 back
                         fade_dim_palettes(0);
@@ -1604,6 +1618,7 @@ GameState update_menu_state(void) BANKED {
             }
         } else if (go && menu_sel == SEL_HELP) {
             popup = 1;
+            sgb_menu(SGB_M_BOX, (uint8_t)(frame_counter >> 4));
             hb_draw_text(0);
             update_menu_sprites(SEL_POPUP);
             for (uint8_t i = 0; i < 4u; i++) hide_sprite((uint8_t)(MC_OAM + i));
@@ -1749,6 +1764,7 @@ static void cr_spikes(void) {
         }
     }
     uint8_t cgb = (_cpu == CGB_TYPE);
+    uint8_t pal = sgb_present ? S_PALETTE : 0u;
     OAM_item_t *o = &shadow_OAM[cgb ? CR_SPIKE_OAM : CR_SPIKE_OAM + 4u];
     for (uint8_t i = 0; i < 2u; i++) {
         uint8_t sx = mc_s.sp_x[i];
@@ -1763,7 +1779,7 @@ static void cr_spikes(void) {
                 o->y = on ? y : 0; o->x = ox; o->tile = (uint8_t)(t + up); o->prop = CR_SPIKE_PAL | fl; o++;
                 o->y = on ? (uint8_t)(y + 8u) : 0; o->x = ox; o->tile = (uint8_t)(t + 1u - up); o->prop = CR_SPIKE_PAL | fl; o++;
             } else {     // (8x16: the hardware swaps the halves)
-                o->y = on ? y : 0; o->x = ox; o->tile = t; o->prop = fl; o++;
+                o->y = on ? y : 0; o->x = ox; o->tile = t; o->prop = pal | fl; o++;
             }
         }
     }
@@ -1853,6 +1869,8 @@ GameState update_credits_state(void) BANKED {
     build_ground_variants();
     setup_menu_font();
     set_bkg_data((uint8_t)(FONT_PUSAB_START + CR_DASH), 1, cr_dash_tile);
+    sgb_menu(SGB_M_CREDITS, 0);
+    if (sgb_present) sgb_fix_tiles(GROUND_TILE_BASE, GROUND_ROWS * GROUND_TILES_PER_ROW, SGB_T_3TO2);   // (its colour 3 would be white)
 
     draw_sky();
     fill_bkg_rect(0, 0, 32, CR_ROWS, 0);   // the band (DMG: all 32 columns, SCX 0 there)
@@ -1938,6 +1956,7 @@ GameState update_credits_state(void) BANKED {
         mc_update();
         draw_ground(ground_x);
         cr_spikes();
+        sgb_frame();
         if (_cpu == CGB_TYPE && (frame_counter & 15) == 0) {
             apply_rainbow_palette((uint8_t)(frame_counter >> 4));
             cr_spike_palette();
@@ -1960,6 +1979,7 @@ GameState update_credits_state(void) BANKED {
             if (++col == 20u) {
                 if (++page == CR_PAGES) break;
                 cr_attrs(page);
+                sgb_menu(SGB_M_CREDITS, page);
                 mc_s.page_mode = cr_page_mode[page];
                 if (mc_wait) mc_wait = 1;   // the page's runner comes in now (one still crossing first)
                 wipe = 0; col = 0;
@@ -2218,6 +2238,8 @@ static void help_screen(void) {
     build_ground_variants();
     setup_menu_font();
     hb_load_gfx();   // (the < > glyphs: HB_LT, HB_ARROW)
+    sgb_menu(SGB_M_HOWTO, 0);
+    if (sgb_present) sgb_fix_tiles(GROUND_TILE_BASE, GROUND_ROWS * GROUND_TILES_PER_ROW, SGB_T_3TO2);
     if (_cpu == CGB_TYPE) draw_sky();   // (DMG: no sky, like DMG gameplay)
     fill_bkg_rect(0, 0, 32, CR_ROWS, 0);   // the band
     if (_cpu == CGB_TYPE) {

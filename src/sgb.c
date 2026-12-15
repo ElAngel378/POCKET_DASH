@@ -5,6 +5,7 @@
 #include <gb/sgb.h>
 #include <string.h>
 #include "sgb.h"
+#include "sgb_menu.h"
 #include "famidash_bg.h"
 
 BANKREF(sgb)
@@ -21,7 +22,7 @@ uint8_t sgb_gap;   // frames before the next packet may go out: the SNES needs a
 
 // GBDK's sgb_transfer ends every packet with a 70 ms wait (4 frames of nothing): fine for the boot,
 // not for a level. This sends the 16 bytes only (about 0.2 frames); sgb_gap keeps the packets apart.
-static void send_packet(const uint8_t *pkt) {
+void sgb_send_packet(const uint8_t *pkt) BANKED {
   uint8_t i, b, bit;
   P1_REG = 0x00; P1_REG = 0x30;   // reset
   for (i = 0; i < 16; i++) {
@@ -46,7 +47,7 @@ void sgb_init(void) BANKED {
   if (_cpu == CGB_TYPE) return;   // a GBC / GBA is no SGB (and has its own colors)
   sgb_present = sgb_check();
   if (!sgb_present) return;
-  sgb_leave_level();   // the menus' colours
+  sgb_menu_load();   // the menus' colours, black until the first one fades in
 }
 
 void sgb_set_palette(uint16_t c0, uint16_t c1, uint16_t c2, uint16_t c3) BANKED {
@@ -62,7 +63,7 @@ void sgb_set_palette(uint16_t c0, uint16_t c1, uint16_t c2, uint16_t c3) BANKED 
   pkt[9] = pkt[3];  pkt[10] = pkt[4];
   pkt[11] = pkt[5]; pkt[12] = pkt[6];
   pkt[13] = pkt[7]; pkt[14] = pkt[8];
-  send_packet(pkt);
+  sgb_send_packet(pkt);
 }
 
 // The level's colours, CGB's palette 0 on the DMG theme bg_pals[1] (0x39: tile colour 3 -> shade 0,
@@ -128,6 +129,7 @@ void sgb_flush(void) BANKED {
 }
 
 void sgb_update(void) BANKED {
+  if (sgb_in_level != 1u) { sgb_menu_update(); return; }
   if (sgb_gap) sgb_gap--;
   if (sgb_pending == 1u) {
     if (!sgb_gap) sgb_flush();
@@ -162,9 +164,6 @@ void sgb_update(void) BANKED {
 }
 
 void sgb_leave_level(void) BANKED {
-  sgb_in_level = 0;
   sgb_dark_sky = 0;
-  sgb_pending = 0;
-  wait_gap();
-  sgb_set_palette(RGB8(255, 255, 255), RGB8(160, 190, 255), RGB8(70, 100, 190), RGB8(15, 15, 50));
+  sgb_menu_black();   // the menu's own come with its fade in
 }

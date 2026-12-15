@@ -10,6 +10,7 @@
 #include "sample_player.h"
 #include "sfx_data.h"
 #include "fade.h"
+#include "sgb_menu.h"
 #include "save_manager.h"
 #include "settings_bg.h"
 #include "scratch.h"
@@ -281,6 +282,7 @@ GameState update_level_select_state(void) BANKED {
         set_bkg_attributes(0, 0, 20, 18, list_attr);
     }
     fade_set_dmg_palettes(0xE4, 0xE0, 0xE4);
+    sgb_menu(SGB_M_EXTRA, 0);
 
     if (selected < NUM_MAIN_LEVELS || selected >= MAX_LEVELS) selected = NUM_MAIN_LEVELS;
     uint8_t top = NUM_MAIN_LEVELS;

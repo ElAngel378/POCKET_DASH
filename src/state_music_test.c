@@ -11,6 +11,8 @@
 #include "sfx_data.h"
 #include "level_complete_sfx.h"
 #include "fade.h"
+#include "sgb.h"
+#include "sgb_menu.h"
 #include "collision.h"
 #include "gbc_palettes.h"
 #include "settings.h"
@@ -277,6 +279,7 @@ static void update_cursor_sprite(uint8_t active_section) {
 }
 
 static void update_section_highlights(uint8_t active_section) {
+    sgb_menu(SGB_M_MUSIC, active_section);
     if (_cpu != CGB_TYPE) return;
     VBK_REG = 1;
     uint8_t pal_music = (active_section == 0) ? 1 : 2;
@@ -411,6 +414,7 @@ GameState update_music_test_state(void) BANKED {
 
     while (1) {
         wait_vbl_done();
+        sgb_frame();
 
         // the bars first (in VBlank), then the time
         for (uint8_t c = 0; c < 4u; c++) {

@@ -8,6 +8,7 @@ void fade_set_bkg_palette(uint8_t first, uint8_t count, const palette_color_t *d
 void fade_set_sprite_palette(uint8_t first, uint8_t count, const palette_color_t *data) BANKED;
 void fade_set_dmg_palettes(uint8_t bgp, uint8_t obp0, uint8_t obp1) BANKED;
 void fade_set_black(void) BANKED;
+void fade_restore_dmg_palettes(void);   // (bank 221 only: sgb_menu.c) the DMG palettes set last, on screen
 // The palettes set right now (directly, not through fade_set_*) become the fade target
 void fade_capture_current(void) BANKED;
 void fade_to_black(uint8_t delay_frames) BANKED;

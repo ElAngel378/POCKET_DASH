@@ -10,6 +10,7 @@
 #include "states.h"
 #include "gameplay.h"
 #include "fade.h"
+#include "sgb_menu.h"
 #include "logo.h"
 #include "music.h"
 #include "settings.h"
@@ -105,6 +106,7 @@ GameState update_intro_state(void) BANKED {
         VBK_REG = 0;
     }
     fade_set_dmg_palettes(0xE4, 0xE4, 0xE4);
+    sgb_menu(SGB_M_INTRO, 0);
 
     for (uint8_t t = STRIP_ROWS; t < 2u * STRIP_ROWS; t++) put_row(t);
     SCY_REG = PAGE_SCY;

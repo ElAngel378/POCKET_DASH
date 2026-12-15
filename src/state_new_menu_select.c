@@ -6,6 +6,8 @@
 #include "sample_player.h"
 #include "sfx_data.h"
 #include "fade.h"
+#include "sgb.h"
+#include "sgb_menu.h"
 #include "menu_select_bg.h"
 #include "save_manager.h"
 #include "scratch.h"
@@ -362,6 +364,10 @@ static void render_progress_bar(uint8_t pct, uint8_t vram_start_tile) {
                 // Glyph body is colour 2 (white on GBC). On DMG colour 2 is dark grey,
                 // which is unreadable on the grey fill, so use colour 0 (white) there.
                 t_dst[2 * r + 1] = (_cpu == CGB_TYPE) ? glyph_mask : (uint8_t)(gb0 ^ gb1);
+                if (sgb_present) {   // SGB: body colour 3 (white), outline 2 (the palette's dark shade)
+                    t_dst[2 * r]     = (uint8_t)((gb0 & gb1) | ((uint8_t)(~glyph_mask) & (uint8_t)(~empty_mask)));
+                    t_dst[2 * r + 1] = glyph_mask;
+                }
             }
         } else {
             for (uint8_t r = 1; r <= 6; r++) {
@@ -538,6 +544,12 @@ GameState update_new_menu_select_state(void) BANKED {
     // OBP1 = progress bar caps: colour 1 = bar fill (light grey), colour 2 = bar interior (white)
     fade_set_dmg_palettes(0xE4, 0xE0, 0xC4);
 
+    sgb_menu(SGB_M_LEVELS, selected);
+    if (sgb_present) {   // the info button's i white, not blue
+        sgb_fix_tiles(0x0c, 2, SGB_T_2TO3);
+        sgb_fix_tiles(0x10, 2, SGB_T_2TO3);
+    }
+
     last_rendered_norm = 0xFF;
     last_rendered_prac = 0xFF;
     last_rendered_diff = 0xFF;
@@ -644,6 +656,7 @@ GameState update_new_menu_select_state(void) BANKED {
                 level_banner_scx = 0;
                 update_cap_sprite_positions(0);
                 draw_selected_level();
+                sgb_menu(SGB_M_LEVELS, selected);
                 if (_cpu == CGB_TYPE) apply_cgb_palettes(bg_color_to, selected);
             }
 
@@ -681,6 +694,7 @@ GameState update_new_menu_select_state(void) BANKED {
             anim_frame++;
             if (anim_frame == SPRING_SWAP_FRAME) {
                 draw_selected_level();
+                sgb_menu(SGB_M_LEVELS, selected);
                 if (_cpu == CGB_TYPE) {
                     apply_cgb_palettes(current_bg_color, selected);
                 }
@@ -694,6 +708,7 @@ GameState update_new_menu_select_state(void) BANKED {
             }
             update_cap_sprite_positions(level_banner_scx);
         }
+        sgb_frame();
 
         wait_vbl_done();
     }

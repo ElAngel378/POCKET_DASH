@@ -52,6 +52,7 @@ typedef struct {
 #include "settings.h"
 #include "scratch.h"
 #include "sgb.h"
+#include "sgb_menu.h"
 
 static const char * const toggle_labels[] = { "OFF", "ON" };
 static const char * const ship_cam_labels[] = { "A", "B" };
@@ -308,9 +309,11 @@ static uint8_t wipe_box(void) {
     WX_REG = 7;
     WY_REG = 144;
     SHOW_WIN;
+    sgb_menu(SGB_M_WIPE, 0);
     while (1) {
         wait_vbl_done();
         WY_REG = wy;
+        sgb_frame();
         if (closing) {
             wy = (uint8_t)(wy + 8u);
             if (wy >= 144u) break;
@@ -336,6 +339,7 @@ static uint8_t wipe_box(void) {
         }
     }
     HIDE_WIN;
+    sgb_menu(SGB_M_SETTINGS, 0);
     return 0;
 }
 
@@ -400,6 +404,8 @@ GameState update_settings_state(void) BANKED {
 
     fade_set_dmg_palettes(0xE4, 0xC4, 0xE4);   // (the cursor: black, white outline)
 
+    sgb_menu(SGB_M_SETTINGS, 0);
+
     uint8_t current_sel = 0;
     uint8_t scroll_offset = 0;
     ui_load();
@@ -414,6 +420,7 @@ GameState update_settings_state(void) BANKED {
 
     while (1) {
         wait_vbl_done();
+        sgb_frame();
 
         uint8_t joy = joypad();
         uint8_t pressed = joy & ~prev_joy;

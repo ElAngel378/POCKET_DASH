@@ -8,7 +8,7 @@
 extern uint8_t sgb_present;
 
 // Boot only (before the timer interrupt and the joypad reads: the packets go out through the joypad
-// register): detects the SGB, then gives it the game's default colors. Does nothing elsewhere.
+// register): detects the SGB, then loads the menus' colours into it (sgb_menu.h). Does nothing elsewhere.
 void sgb_init(void) BANKED;
 
 // Colors of the screen (SGB palette 0, the one every tile uses): c0 is the lightest shade (BGP
@@ -24,18 +24,19 @@ void sgb_set_sky(uint8_t color_id) BANKED;
 void sgb_flush(void) BANKED;
 // A colour trigger: the same over its fade time (FAMIDASH_FADE_*, famidash_bg.h), in sgb_frame()
 void sgb_fade_sky(uint8_t color_id, uint8_t time) BANKED;
-// The menus' colours again (a level was left)
+// A level was left: black, until the menu fades in with its colours (sgb_menu.h)
 void sgb_leave_level(void) BANKED;
 void sgb_update(void) BANKED;
+void sgb_send_packet(const uint8_t *pkt) BANKED;   // 16 bytes in RAM; sgb_gap then says when the next may go
 
 extern uint8_t sgb_pending;   // a palette waits to be sent (1) or fades (2)
 extern uint8_t sgb_sky_id;    // the sky colour id the level has now (practice checkpoints keep it)
-extern uint8_t sgb_in_level;
+extern uint8_t sgb_in_level;  // 1: a level, 2 / 3: a menu with SGB colours (sgb_menu.c), 0: black
 extern uint8_t sgb_gap;
 // the level's sky is near black (set with the palette it goes out with): the player gets a white outline
 extern uint8_t sgb_dark_sky;
 
-// Once per frame in the level: counts the gap down, sends a waiting palette
+// Once per frame in the level and the menus that change colour: counts the gap down, sends a waiting palette
 inline static void sgb_frame(void) {
   if (sgb_pending || sgb_gap) sgb_update();
 }
