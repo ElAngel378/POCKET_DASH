@@ -12,7 +12,7 @@
   <property name="Menu" type="string" propertytype="Menu" value="Extra"/>
   <property name="Order" type="int" value="5"/>
   <property name="Save slot" type="int" value="18"/>
-  <property name="Song" type="string" propertytype="Song" value="none"/>
+  <property name="Song" type="string" propertytype="Song" value="Stereo Madness"/>
   <property name="Title" value="EVERY MADNESS"/>
  </properties>
  <tileset firstgid="1" source="../objects/gd_objects.tsx" />
