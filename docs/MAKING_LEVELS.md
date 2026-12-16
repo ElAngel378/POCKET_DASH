@@ -70,7 +70,7 @@ To open it automatically, your computer needs a Game Boy emulator set as the pro
 
 ![Your level in the game](images/in_game.png)
 
-In the full game (`bin/POCKETDASH.gb`), your level is in the **Extra Levels** list: the wrench on the main menu. Community levels don't save your best percentage or coins.
+In the full game (`bin/POCKETDASH.gb`), your level is in the **Extra Levels** list: the wrench on the main menu. It saves your best percentage and coins like the others.
 
 ## Coming back to your level
 
