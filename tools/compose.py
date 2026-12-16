@@ -143,10 +143,34 @@ class Composer:
             if key in GO.DRAWN_KIND:
                 self.kind[key] = GO.DRAWN_KIND[key]
         self.spin = {key: LO.spin_frames(key) for key in GO.SPIN}
+        # Famidash's saws, CGB: the art of their frames 1, 2 ({(key, tf): {object quarter: pixels}} each),
+        # for the cells they share with other objects (their free cells use the shared spinning tiles)
+        self.saw_art = [self.art[1]] + [self.saw_frame(entries, f) for f in range(1, GO.SPIN_FRAMES)]
+        self.saws = {key for key, _tf in self.saw_art[1]}
         self.rings = frozenset()      # orb rings drawn by sprite on CGB (level_objects.sprite_rings)
         self.ground_keys = {k for k, _tf in self.art[1] for a in [self.art[1][(k, _tf)]] if GROUND in a.values()}
         for key in GO.OBJECTS:
             self.kind.setdefault(key, "none")
+
+    def saw_frame(self, entries, f):
+        """The saws' CGB art in frame f, like self.art"""
+        out = {}
+        for (m, v), parts in entries:
+            if m not in SAW_IDS or (m == BG.SAW_CENTER_MT and v == "NS"):
+                continue
+            tiles = BG.SAW_METATILES[m]
+            for cq, (i, oq) in self.LO.parts_quarters(parts).items():
+                key, _, _, tf = parts[i]
+                t = tiles[cq[0] + 2 * cq[1]]
+                # (a corner without a saw tile: as in frame 0)
+                px = self.bs.sec["SAWS_%d" % f][t] if t is not None else self.art[1][(key, tf)].get(oq)
+                if key not in GO.INVISIBLE:
+                    out.setdefault((key, tf), {}).setdefault(oq, px if px and any(px) else None)
+        return out
+
+    def moves(self, part):
+        """Does this placed object [key, dx, dy, tf] spin (CGB)?"""
+        return (part[0] in self.spin or part[0] in self.saws) and not flags_of(part[3]) & GO.STILL
 
     def kind_of_code(self, c):
         if c == 0:
@@ -173,8 +197,9 @@ class Composer:
         return out
 
     def saw_tile(self, tile, cgb):
-        """An old saw's tile in its first frame: a cell with a saw and something else is an ordinary
-        tile that stands still, only the saw's free cells use the shared spinning tiles"""
+        """An old saw's tile in its first frame: a cell with a saw and something else has tiles of
+        its own (CGB: their other frames: saw_frame; DMG: they stand still), the saw's free cells use
+        the shared spinning tiles"""
         px = self.bs.sec["SAWS_0"][tile]
         if cgb == 2:
             px = tuple(v for r in self.sgb_saws[tile] for v in r)
@@ -218,12 +243,13 @@ class Composer:
             if not cgb and key in GO.DMG_SWAP:
                 px = tuple({2: 3, 3: 2}.get(v, v) for v in px)
             return px if any(px) else None
-        a = self.art[cgb].get((key, tf))
+        arts = self.saw_art[frame] if cgb and frame and key in self.saws else self.art[cgb]
+        a = arts.get((key, tf))
         if a is not None and oq in a:
             return a[oq]
         # turn the art Famidash shows in another orientation
         w, h = GO.OBJECTS[key][2]
-        for tf0, a0 in sorted(self.art[cgb].items()):
+        for tf0, a0 in sorted(arts.items()):
             if tf0[0] != key or tf0 == (key, tf):
                 continue
             fl0 = flags_of(tf0[1])
@@ -295,10 +321,16 @@ class Composer:
         """look(1, parts), a quarter that changes between the frames of a spinning object being
         (frame 0, frame 1, ...)"""
         looks = [self.look(1, parts, f) for f in range(GO.SPIN_FRAMES)]
-        if not any(p[0] in self.spin and not flags_of(p[3]) & GO.STILL for p in parts):
+        if not any(self.moves(p) for p in parts):
             return looks[0]
         zero = (0,) * 64
         return [q[0] if len(set(q)) == 1 else tuple(p or zero for p in q) for q in zip(*looks)]
+
+    def spin_keys(self, parts):
+        """["key:q"]: the objects that change quarter q of the cell as they spin (tools/bg_stream.py
+        plan_spin: stopping another object of the cell leaves that quarter alone)"""
+        return sorted({"%s:%d" % (p[0], q) for p in parts if self.moves(p)
+                       for q, look in enumerate(self.spin_look([p])) if look and len(look) == GO.SPIN_FRAMES})
 
     def shade_cell(self, parts):
         """A background shade piece with only white / black objects (palette 0: outlines, spikes)
@@ -643,7 +675,7 @@ class Composer:
 
     def make(self, name, grid, novel, lookup, over=None):
         """novel: [(cx, cy, parts bottom to top)] -> fills grid, returns (metatiles {id: (cgb quarters,
-        dmg quarters, collision, CGB palette, spinning objects in it)}, warnings). The level's collision and palette tables
+        dmg quarters, collision, CGB palette, spinning objects in it (spin_keys))}, warnings). The level's collision and palette tables
         hold them (tools/build_bg_tiles.py), so any id the level does not use will do.
         over: [tools/dmg_deco.py Painted], the DMG's objects and decorations, painted over the DMG look
         of the cells they cover, the most important first (those get the room there is). A cell with paint is
@@ -671,7 +703,7 @@ class Composer:
             k = (tuple(self.spin_look(cp)), tuple(self.look(0, parts)), pal, col)
             rest = [p for p in parts if p[0] not in GO.FADE]
             crest = [p for p in cp if p[0] not in GO.FADE]
-            spin = sorted({p[0] for p in parts if p[0] in self.spin and not flags_of(p[3]) & GO.STILL})
+            spin = self.spin_keys(cp)
             if len(rest) != len(parts):
                 hidden = (tuple(self.spin_look(crest)), tuple(self.look(0, rest)),
                           self.palette(crest) if crest else pal, col)

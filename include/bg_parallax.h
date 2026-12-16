@@ -52,11 +52,15 @@ extern uint8_t bg_rj_tiles[2 * 2 * BG_RJ_SLOTS];   // top tile row, then bottom 
 extern uint8_t bg_rj_attrs[2 * 2 * BG_RJ_SLOTS];
 // Saw animation: GDMA of bg_saw_blocks 16-byte tiles from bg_saw_src (in ROM bank bg_saw_bank)
 // to VRAM bank 1 at offset bg_saw_dst from 0x8000, after the parallax GDMA (retried when late).
-extern volatile uint8_t bg_saw_pending;
+extern volatile uint8_t bg_saw_pending;   // 0: none; else the VBlanks it has waited for (+1, up to 3)
 extern uint8_t bg_saw_vbk;
 extern uint8_t bg_saw_bank, bg_saw_blocks;
 extern const uint8_t *bg_saw_src;
 extern uint16_t bg_saw_dst;
+// bg_saw_vbk 0: spinning objects (bg_stream.c), bg_saw_blocks copies from the list, 6 bytes each:
+// ROM bank, HDMA1..5. The list is the DMG's table of saw tiles, unused on CGB
+#define bg_spin_list ((uint8_t *)saw_dmg_dst)
+extern uint8_t *saw_dmg_dst[];
 // DMG version: bg_saw_dmg_n tiles from bg_saw_src (ROM bank bg_saw_bank, 32 bytes apart: normal +
 // mirrored) to bg_saw_dmg_dsts[i] (VRAM addresses, 0 = skip)
 #define BG_SAW_DMG_MAX 6

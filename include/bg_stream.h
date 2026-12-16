@@ -15,9 +15,11 @@ extern volatile uint8_t bs_up_i, bs_up_n;
 extern uint8_t bs_up_slot[BS_UP_MAX];
 extern uint8_t bs_up_buf[BS_UP_MAX * 16];
 
-// Spinning objects share the saws' VBlank DMA (only while the saws are idle: saw_anim_request)
-extern uint8_t bs_spin_n;    // the level's spinning tiles (CGB; 0: none)
-void bg_stream_spin(void) BANKED;
+// Spinning objects turn with the saws (CGB; mt_renderer.c saw_anim_request)
+extern uint8_t bs_spin_n;    // the level has some (CGB; 0: none)
+extern uint8_t bs_spin_pos;  // 0: the step's copies start again
+// The next copies of this step for the VBlank handler (bg_spin_list); 0: none left
+uint8_t bg_stream_spin(uint8_t frame) BANKED;
 
 // Breakable bricks (bg_stream.c): broken ones read as empty until broken_reset (level start, respawn)
 extern uint8_t broken_n;

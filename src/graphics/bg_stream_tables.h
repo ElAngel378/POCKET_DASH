@@ -74,14 +74,13 @@ extern const uint8_t bs_test_dmg_recs[];
 BANKREF_EXTERN(bs_test2)
 extern const uint8_t bs_test2_cgb_recs[];
 extern const uint8_t bs_test2_dmg_recs[];
-#define BS_TILE_BANK 153
-#define BS_SPIN_BASE 28
+#define BS_TILE_BANK 148
 #define BS_SPIN_FRAMES 3
-// per level: its spinning tiles (CGB): first tile in the space, number
-static const uint16_t bs_spin_first[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17120, 20642, 0, 0, 0, 0, 0, 0, 0, 0, 0, 43870, 0 };
-static const uint8_t bs_spin_count[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 25, 51, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0 };
+// per level: its spinning tiles (CGB): the list of their blocks (first tile in the space), any
+static const uint16_t bs_spin_first[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17606, 22588, 30074, 36864, 0, 0, 0, 0, 0, 0, 0, 49104, 0 };
+static const uint8_t bs_spin_count[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0 };
 // per level: its STRIPES masks (CGB): first tile in the space (8 bytes a pool tile)
-static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { 150, 1268, 2198, 3255, 4591, 5812, 6832, 8212, 10806, 14336, 17408, 20948, 26624, 31744, 36920, 37634, 38703, 39568, 40271, 41351, 42683, 43894, 45056 };
+static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { 150, 1268, 2198, 3255, 4591, 5812, 6832, 8212, 10806, 14336, 17630, 22658, 30135, 36921, 42130, 42844, 43913, 44778, 45481, 46561, 47893, 49152, 50312 };
 // per level: the CGB data, then the DMG data (DMG: the tiles, then the same tiles mirrored)
 static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
     0, 225,
@@ -94,26 +93,26 @@ static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
     7867, 8385,
     10319, 11050,
     13838, 14523,
-    16787, 17575,
-    19813, 21363,
-    25975, 26936,
-    30764, 32184,
-    36862, 36949,
-    37469, 37717,
-    38645, 38732,
-    39520, 39592,
-    40110, 40352,
-    41270, 41392,
-    42620, 42715,
-    43627, 44016,
-    45032, 45067,
+    16787, 17798,
+    20036, 23068,
+    27680, 30463,
+    34291, 37394,
+    42072, 42159,
+    42679, 42927,
+    43855, 43942,
+    44730, 44802,
+    45320, 45562,
+    46480, 46602,
+    47830, 47925,
+    48837, 49274,
+    50290, 50323,
 };
 // per level: its DMG tiles with thicker spike borders (BOLD SPIKES; the pool's first ones): first tile
 // in the space, number (then the same mirrored)
-static const uint16_t bs_bold_first[BS_LEVEL_COUNT] = { 665, 1687, 2646, 3864, 5172, 6261, 7363, 9285, 12244, 15607, 18661, 23609, 28790, 34404, 37185, 38161, 39098, 39830, 40766, 41956, 43149, 44502, 45135 };
+static const uint16_t bs_bold_first[BS_LEVEL_COUNT] = { 665, 1687, 2646, 3864, 5172, 6261, 7363, 9285, 12244, 15607, 18884, 25314, 32317, 39614, 42395, 43371, 44308, 45040, 45976, 47166, 48359, 49760, 50391 };
 static const uint8_t bs_bold_count[BS_LEVEL_COUNT] = { 15, 16, 22, 20, 17, 20, 21, 67, 200, 48, 33, 60, 60, 119, 24, 20, 28, 21, 45, 50, 22, 22, 6 };
 // per level: its tiles on the SGB, as the DMG's: first tile in the space
-static const uint16_t bs_sgb_first[BS_LEVEL_COUNT] = { 695, 1719, 2690, 3904, 5206, 6301, 7405, 9419, 12644, 15703, 18727, 23729, 28910, 34642, 37233, 38201, 39154, 39872, 40856, 42056, 43193, 44546, 45147 };
+static const uint16_t bs_sgb_first[BS_LEVEL_COUNT] = { 695, 1719, 2690, 3904, 5206, 6301, 7405, 9419, 12644, 15703, 18950, 25434, 32437, 39852, 42443, 43411, 44364, 45082, 46066, 47266, 48403, 49804, 50403 };
 // per level: the CGB, then the DMG saved stream states (tools/bg_stream.py snapshot_bytes)
 typedef struct { uint16_t k, col; const uint8_t *rp, *sp; uint8_t rbank, sbank; } BsSkip;
 extern const BsSkip bs_stereomadness_cgb_skips[];
@@ -230,15 +229,15 @@ static const uint8_t bs_banks[BS_LEVEL_COUNT] = {
     209,   // theoryofeverything
     204,   // electromanadventures
     200,   // clubstep
-    148,   // bestautomaticlvl
-    148,   // leveleasy
-    148,   // subzero
-    148,   // ultiatedestruction
-    148,   // everymadness
-    147,   // demonpark
-    147,   // thelightningroad
-    147,   // test
-    147,   // test2
+    143,   // bestautomaticlvl
+    143,   // leveleasy
+    143,   // subzero
+    143,   // ultiatedestruction
+    143,   // everymadness
+    142,   // demonpark
+    142,   // thelightningroad
+    142,   // test
+    142,   // test2
 };
 
 #endif

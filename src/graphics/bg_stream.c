@@ -24,14 +24,16 @@ static uint16_t bs_q_tile[BS_QUEUE];
 static uint8_t bs_q_head;
 uint8_t bs_q_n;                         // queued tiles (gameplay.c calls bg_stream_feed while any)
 
-// Spinning objects (CGB): their tiles have slots of their own from BS_SPIN_BASE; each step uploads
-// the next frame by GDMA in VBlank, in chunks (bg_parallax_phases.c), so all copies turn together
-#define BS_SPIN_CHUNK 13                // tiles a VBlank
-#define BS_SPIN_PERIOD 6                // frames from one step to the next, at the fastest
-uint8_t bs_spin_n;                      // the level's spinning tiles (0: none, DMG)
-uint16_t bs_spin_tile;                  // (DMG: bs_bold_add, bg_stream.h)
+// Spinning objects and the saws that share cells with others (CGB): their tiles have slots next to
+// each other, a block at a time; each step copies every block's next frame by GDMA in VBlank
+// (bg_parallax_phases.c), together with the shared saw tiles (mt_renderer.c saw_anim_request), so
+// that all of them turn together. Which blocks turn depends on the column: a list of stretches
+// (tools/bg_stream.py write), per stretch its blocks' number, the next one's first column, the blocks
+uint8_t bs_spin_n;                      // 1: the level has such tiles (0: none, DMG)
+uint16_t bs_spin_tile;                  // the stretch's address in ROM (DMG: bs_bold_add, bg_stream.h)
 uint8_t bs_spin_frame;                  // (DMG: bs_bold_n)
-static uint8_t bs_spin_pos, bs_spin_timer, bs_spin_issued;
+uint8_t bs_spin_pos;                    // the step's next group of blocks (0xFF: all done)
+static uint16_t bs_spin_next;           // the next stretch's first column
 
 uint8_t fade_n;                     // 0: a level without them, nothing here runs
 uint8_t fade_first;               // bg_stream.h
@@ -157,13 +159,12 @@ void bg_stream_reset(uint8_t level, uint8_t reversed, uint8_t tables_kept) BANKE
     fade_n = bs_fade[(level << 1) + 1u];
     bs_dmg = (_cpu != CGB_TYPE);
     if (!bs_dmg) {
-        // starts idle at frame 0, the frame the records load
         bs_spin_n = bs_spin_count[level];
-        bs_spin_tile = bs_spin_first[level];
-        bs_spin_frame = 0;
-        bs_spin_pos = bs_spin_n;
-        bs_spin_timer = 0;
-        bs_spin_issued = 0;
+        if (bs_spin_n) {
+            bs_spin_tile = (uint16_t)TILE_ADDR(bs_spin_first[level]);
+            fur_copy_banked(&bs_spin_next, (const uint8_t *)bs_spin_tile + 1, 2, TILE_BANK(bs_spin_first[level]));
+            bs_spin_pos = 0;
+        }
     }
     bs_rev = bs_dmg ? reversed : 0;
     uint8_t k = (uint8_t)((level << 1) | bs_dmg);
@@ -269,9 +270,26 @@ static void bs_skip(uint16_t col) {
     bsu_bank = bs_bank;
 }
 
+// Column `col` starts another stretch: its blocks from now on. A copy still waiting is dropped, the
+// old stretch's slots may take other tiles from this column on
+static void spin_stretch(uint16_t col) {
+    uint8_t hdr[3], b = TILE_BANK(bs_spin_first[bs_level]);
+    const uint8_t *p = (const uint8_t *)bs_spin_tile;
+    fur_copy_banked(hdr, p, 3, b);
+    do {
+        p += 3u + (uint8_t)(hdr[0] << 2);
+        fur_copy_banked(hdr, p, 3, b);
+        bs_spin_next = hdr[1] | ((uint16_t)hdr[2] << 8);
+    } while (col >= bs_spin_next);
+    bs_spin_tile = (uint16_t)p;
+    if (!bg_saw_vbk) bg_saw_pending = 0;
+    bs_spin_pos = 0;
+}
+
 void bg_stream_to(uint16_t col) BANKED {
     if (bs_level >= BS_LEVEL_COUNT) return;
     if (col >= bs_reached) bs_reached = col + 1u;
+    if (bs_spin_n && col >= bs_spin_next) spin_stretch(col);
     uint8_t off = !(LCDC_REG & LCDCF_ON);
     uint8_t vbk = VBK_REG;   // CGB: the column flush leaves VRAM bank 1 (attributes) selected
     if (off && !bs_dmg) VBK_REG = 0;
@@ -728,31 +746,40 @@ void fade_cells_copy(uint8_t ly_end) __naked {
     __endasm;
 }
 
-void bg_stream_spin(void) BANKED {
-    if (bs_spin_timer < 255u) bs_spin_timer++;
-    if (bs_spin_issued) {
-        if (bg_saw_pending) return;
-        bs_spin_issued = 0;
-        bs_spin_pos += BS_SPIN_CHUNK;
+uint8_t bg_stream_spin(uint8_t frame) BANKED {
+    if (bs_spin_pos == 0xFFu) return 0;
+    uint8_t b = TILE_BANK(bs_spin_first[bs_level]), e[4], i = bs_spin_pos;
+    const uint8_t *p = (const uint8_t *)bs_spin_tile;
+    if (!i) {
+        fur_copy_banked(e, p, 1, b);
+        if (!e[0]) { bs_spin_pos = 0xFF; return 0; }   // (no block here)
     }
-    if (bs_spin_pos >= bs_spin_n) {
-        if (bs_spin_timer < BS_SPIN_PERIOD) return;
-        bs_spin_timer = 0;
-        if (++bs_spin_frame >= BS_SPIN_FRAMES) bs_spin_frame = 0;
-        bs_spin_pos = 0;
-    }
-    uint8_t k = (uint8_t)(bs_spin_n - bs_spin_pos);
-    if (k > BS_SPIN_CHUNK) k = BS_SPIN_CHUNK;
     // (STRIPES: the striped frames, after the plain ones: tools/bg_stream.py)
-    uint8_t f = setting_bg_stripes ? (uint8_t)(bs_spin_frame + BS_SPIN_FRAMES) : bs_spin_frame;
-    uint16_t g = bs_spin_tile + (uint16_t)f * bs_spin_n + bs_spin_pos;
-    bg_saw_src = TILE_ADDR(g);
-    bg_saw_bank = TILE_BANK(g);
-    bg_saw_dst = (uint16_t)0x1000 + ((uint16_t)(BS_SPIN_BASE + bs_spin_pos) << 4);
-    bg_saw_blocks = k;
+    if (setting_bg_stripes) frame += BS_SPIN_FRAMES;
+    uint8_t *o = bg_spin_list, n = 0;
+    p += 3u + (uint8_t)(i << 2);
+    do {
+        fur_copy_banked(e, p, 4, b);
+        p += 4;
+        i++;
+        uint8_t k = e[1] & 0x3Fu;
+        // (a product: adding k in a loop made SDCC write invalid code)
+        uint16_t g = (uint16_t)(e[2] | ((uint16_t)e[3] << 8)) + (uint16_t)((uint8_t)(k * frame));
+        uint16_t a = (uint16_t)TILE_ADDR(g);
+        *o++ = TILE_BANK(g);
+        *o++ = (uint8_t)(a >> 8);
+        *o++ = (uint8_t)a;
+        a = (uint16_t)0x1000u + ((uint16_t)e[0] << 4);
+        *o++ = (uint8_t)(a >> 8);
+        *o++ = (uint8_t)a;
+        *o++ = (uint8_t)(k - 1u);
+        n++;
+    } while (!(e[1] & 0x80u));
+    bs_spin_pos = (e[1] & 0x40u) ? 0xFFu : i;
+    bg_saw_blocks = n;
     bg_saw_vbk = 0;
     bg_saw_pending = 1;
-    bs_spin_issued = 1;
+    return 1;
 }
 
 void bg_stream_feed(void) BANKED {

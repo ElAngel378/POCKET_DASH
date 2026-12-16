@@ -73,16 +73,17 @@ void saw_set_reversed(uint8_t reversed) BANKED {
 
 // Call once per frame before waiting for VBlank (like request_bg_parallax)
 void saw_anim_request(void) BANKED {
-    // spinning objects, in the time the saws leave (here: bank 10, gameplay.c, is full)
-    if (bs_spin_n && saw_pos >= SAW_ANIM_TILES) bg_stream_spin();
-    if (!saw_on) return;
     uint8_t cgb = bg_gdma_isr_on;
-    if (saw_timer < 255) saw_timer++;   // every frame, also while a chunk is pending (below)
+    if (!saw_on && !bs_spin_n) return;
+    saw_timer++;   // (a step never lasts 255 frames) every frame, also while a chunk is pending (below)
+    if (cgb ? bg_saw_pending : bg_saw_dmg_n) return;
     if (saw_issued) {
-        if (cgb ? bg_saw_pending : bg_saw_dmg_n) return;
         saw_issued = 0;
         saw_pos += cgb ? SAW_CHUNK_TILES : DMG_SAW_TILES_PER_FRAME;
     }
+    // CGB: after the shared saw tiles the ones of spinning objects and of saws in cells with other
+    // objects, the same frame: they all turn together
+    if (saw_pos >= SAW_ANIM_TILES && bs_spin_n && bg_stream_spin(saw_frame)) return;
     // saw_timer: frames since the frame being shown started uploading. A frame lasts SAW_PERIOD
     // frames from its start (its uploads, then idle): uploads put off by the VBlank handler eat
     // into the idle frames instead of adding to them (they used to: the saws slowed right down in
@@ -92,9 +93,13 @@ void saw_anim_request(void) BANKED {
         saw_timer = 0;
         if (++saw_frame >= SAW_ANIM_FRAMES) saw_frame = 0;   // (%: a 16-bit division, ~5 lines)
         saw_pos = 0;
+        bs_spin_pos = 0;
+        if (!saw_on) {                  // (spinning objects only: from the next frame on)
+            saw_pos = SAW_ANIM_TILES;
+            return;
+        }
     }
     if (cgb) {
-        if (bg_saw_pending) return;    // a spinning object's chunk: next frame
         bg_saw_vbk = 1;
         bg_saw_bank = BANK(saw_anim);
         // (STRIPES: the striped copy of the frames, after the plain ones)

@@ -324,7 +324,7 @@ void cube_tiles_load_now(const uint8_t *src, uint8_t bank, uint8_t first_tile) {
 }
 
 // Streamed background tiles (bg_stream.c): bs_up_slot[i] <- bs_up_buf[16 i..] for i from bs_up_i
-// while bs_up_i < bs_up_n and 144 <= LY < 152 (a tile takes ~1 DMG line, so it ends inside VBlank).
+// while bs_up_i < bs_up_n and 144 <= LY < 152 (CGB: 153; a tile takes ~1 DMG line, so it ends inside VBlank).
 // VRAM bank 0.
 static void bs_upload(void) __naked {
     __asm
@@ -332,7 +332,12 @@ static void bs_upload(void) __naked {
         ldh     a, (_LY_REG + 0)        ; LY: past 153 the screen is being drawn again (a long
         cp      #144                    ; handler), VRAM is locked and the tile would be lost
         ret     C
-        cp      #152
+        ld      c, a
+        ld      a, (_bg_gdma_isr_on)    ; CGB (1): a tile takes a third of a line, 152 is in time too
+        add     a, #152
+        ld      b, a
+        ld      a, c
+        cp      b
         ret     NC
         ld      a, (_bs_up_i)
         ld      c, a
@@ -433,6 +438,12 @@ static void fade_cells_try(void) {
     SWITCH_ROM(prev_b);
 }
 #define FADE_CELLS_TRY() do { if (bg_fj_n) fade_cells_try(); } while (0)
+
+// Saw chunk, if it can still finish in VBlank (a list of 3 or 4 copies takes most of a line more)
+#define SAW_TRY() do { \
+    ly = LY_REG; \
+    if (ly >= 144u && ly <= ((bg_saw_vbk || bg_saw_blocks <= 2u) ? 151u : 150u)) { bg_saw_pending = 0; saw_gdma(); } \
+} while (0)
 
 void bg_parallax_vbl_isr(void) {
 #if defined(DEBUG_PROFILE) && !defined(PROF_NO_MARKS)
@@ -549,16 +560,18 @@ void bg_parallax_vbl_isr(void) {
     }
     PARALLAX_TRY();
     FADE_CELLS_TRY();
+    // A saw chunk that has waited for a few VBlanks goes before the streamed tiles (in a colour fade
+    // nothing was left after them, the saws stood still for seconds)
+    if (bg_saw_pending >= 3u) SAW_TRY();
     // Streamed tiles: a column is drawn a few columns before it is seen, so they have time
     if (bs_up_i < bs_up_n) {
         bs_upload();
         VBK_REG = 0;
     }
     // Saw animation chunk (~0.5k dots), last: the map streaming above matters more
-    ly = LY_REG;
-    if (bg_saw_pending && ly >= 144u && ly <= 151u) {
-        bg_saw_pending = 0;
-        saw_gdma();
+    if (bg_saw_pending) {
+        SAW_TRY();
+        if (bg_saw_pending && bg_saw_pending < 3u) bg_saw_pending++;
     }
     // DMG saw tiles: as many as fit in this VBlank, the rest on the next one
     if (bg_saw_dmg_n && ly >= 144u && ly <= 151u) {
@@ -575,8 +588,37 @@ void bg_parallax_vbl_isr(void) {
 #endif
 }
 
+// The spinning objects' copies of this VBlank (bg_spin_list; VRAM bank 0): leaves another ROM bank
+static void spin_gdma(void) __naked {
+    __asm
+        xor     a, a
+        ldh     (_VBK_REG + 0), a
+        ld      hl, #_saw_dmg_dst
+        ld      a, (_bg_saw_blocks)
+        ld      b, a
+    1$:
+        ld      a, (hl+)
+        ldh     (__current_bank + 0), a
+        ld      (_rROMB0), a
+        ld      c, #0x51                ; HDMA1..HDMA5
+        .rept 5
+        ld      a, (hl+)
+        ldh     (c), a
+        inc     c
+        .endm
+        dec     b
+        jr      NZ, 1$
+        ret
+    __endasm;
+}
+
 static void saw_gdma(void) {
     uint8_t prev_b = _current_bank;
+    if (!bg_saw_vbk) {
+        spin_gdma();
+        SWITCH_ROM(prev_b);
+        return;
+    }
     SWITCH_ROM(bg_saw_bank);
     VBK_REG = bg_saw_vbk;
     HDMA1_REG = (uint8_t)((uint16_t)bg_saw_src >> 8);
@@ -588,32 +630,62 @@ static void saw_gdma(void) {
     SWITCH_ROM(prev_b);
 }
 
-static void parallax_gdma(uint8_t phase) {
-    uint8_t bank = 41 + (phase >> 4);
-    uint8_t p_in_bank = phase & 15u;
-    const uint8_t *src;
-    if ((phase & 1u) && setting_bg_stripes == STRIPES_A) {
-        // STRIPES A: its own odd phases (the stripes move with the panels), banks 198, 199
-        bank = (phase & 0x20u) ? 199u : 198u;
-        p_in_bank = (phase >> 1) & 15u;
-        src = (bank == 198u) ? bg_parallax_a_0[p_in_bank] : bg_parallax_a_1[p_in_bank];
-    } else if (bank == 41) src = bg_parallax_phases_0[p_in_bank];
-    else if (bank == 42) src = bg_parallax_phases_1[p_in_bank];
-    else if (bank == 43) src = bg_parallax_phases_2[p_in_bank];
-    else src = bg_parallax_phases_3[p_in_bank];
-
-    uint8_t prev_b = _current_bank;
-    SWITCH_ROM(bank);
-
-    VBK_REG = 1;
-    // Fast CGB GDMA transfer: 48 blocks of 16 bytes = 768 bytes
-    // Destination: VRAM Bank 1, 0x9000 (tiles 0..47 in LCDC signed mode)
-    HDMA1_REG = (uint8_t)((uint16_t)src >> 8);
-    HDMA2_REG = (uint8_t)((uint16_t)src & 0xF0);
-    HDMA3_REG = 0x90;
-    HDMA4_REG = 0x00;
-    HDMA5_REG = 47; // 48 blocks (768 bytes)
-    VBK_REG = 0;
-
-    SWITCH_ROM(prev_b);
+// 48 tiles (768 bytes) to VRAM bank 1, 0x9000 (tiles 0..47). Every table is at the start of its bank
+// (0x4000): 16 phases of 768 bytes, banks 41..44; STRIPES A: its own odd phases (the stripes move with
+// the panels), banks 198, 199. (asm: in C the sums took half a line of VBlank, the saws' time)
+static void parallax_gdma(uint8_t phase) __naked {
+    (void)phase;
+    __asm
+        ld      e, a
+        bit     0, e
+        jr      Z, 1$
+        ld      a, (_setting_bg_stripes)
+        cp      a, #1                   ; STRIPES_A
+        jr      NZ, 1$
+        ld      b, #198
+        bit     5, e
+        jr      Z, 2$
+        inc     b
+    2$:
+        srl     e
+        ld      a, e
+        and     a, #15
+        jr      3$
+    1$:
+        ld      a, e
+        swap    a
+        and     a, #15
+        add     a, #41
+        ld      b, a                    ; b = the bank
+        ld      a, e
+        and     a, #15
+    3$:
+        ld      c, a
+        add     a, a
+        add     a, c
+        add     a, #0x40
+        ld      c, a                    ; c = the high byte of 0x4000 + 768 * phase in the bank
+        ldh     a, (__current_bank + 0)
+        ld      e, a
+        ld      a, b
+        ldh     (__current_bank + 0), a
+        ld      (_rROMB0), a
+        ld      a, #1
+        ldh     (_VBK_REG + 0), a
+        ld      a, c
+        ldh     (_HDMA1_REG + 0), a
+        xor     a, a
+        ldh     (_HDMA2_REG + 0), a
+        ldh     (_HDMA4_REG + 0), a
+        ld      a, #0x90
+        ldh     (_HDMA3_REG + 0), a
+        ld      a, #47
+        ldh     (_HDMA5_REG + 0), a
+        xor     a, a
+        ldh     (_VBK_REG + 0), a
+        ld      a, e
+        ldh     (__current_bank + 0), a
+        ld      (_rROMB0), a
+        ret
+    __endasm;
 }
