@@ -55,7 +55,7 @@ static void put_coin(uint8_t n, const uint8_t *t) {
     for (uint8_t row = 0; row < 3u; row++, t += 64) memcpy(BOX_TILE(row, SBR_COIN_COL + (n << 1)), t, 64);
 }
 
-// Digit (10: %) at x pixels from the box's first square, in its middle row: colour 1 black, 3 white
+// Digit (10: %) at x pixels from the box's first square, in its middle row: the font's own colours 1-3
 static void put_digit(uint8_t c, uint8_t x) {
     const uint8_t *g = sbr_digits + ((uint16_t)c << 4);
     uint8_t *d = BOX_TILE(1u, x >> 3);
@@ -63,16 +63,17 @@ static void put_digit(uint8_t c, uint8_t x) {
     for (uint8_t i = 0; i < 8u; i++, d += 2) {
         uint8_t lo = *g++, hi = *g++;
         uint16_t any = (uint16_t)((uint16_t)(uint8_t)(lo | hi) << 8) >> shift;
-        uint16_t white = (uint16_t)((uint16_t)hi << 8) >> shift;
-        uint8_t a = (uint8_t)(any >> 8), w = (uint8_t)(white >> 8);
+        uint16_t low = (uint16_t)((uint16_t)lo << 8) >> shift, high = (uint16_t)((uint16_t)hi << 8) >> shift;
+        uint8_t a = (uint8_t)(any >> 8), l = (uint8_t)(low >> 8), h = (uint8_t)(high >> 8);
         uint8_t *p = d;
         for (uint8_t side = 0; side < 2u; side++) {
-            p[0] |= a;
-            p[1] = (p[1] & (uint8_t)~a) | w;
+            p[0] = (p[0] & (uint8_t)~a) | l;
+            p[1] = (p[1] & (uint8_t)~a) | h;
             p[16] &= (uint8_t)~a;
             p[17] &= (uint8_t)~a;
             a = (uint8_t)any;
-            w = (uint8_t)white;
+            l = (uint8_t)low;
+            h = (uint8_t)high;
             p += 32;
         }
     }

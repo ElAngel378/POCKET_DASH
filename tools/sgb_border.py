@@ -12,7 +12,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
-K, W = (0, 0, 0), (248, 248, 248)
+K, W, SHINE = (0, 0, 0), (248, 248, 248), (176, 208, 248)   # (SHINE: the light blue in the GBC's numbers)
 LIME, GREEN, CYAN, PALE = (128, 248, 0), (32, 144, 24), (0, 208, 248), (120, 240, 248)
 YELLOW, ORANGE, NAVY = (248, 216, 0), (248, 152, 0), (0, 16, 64)
 LOGO = (184, 248, 64), (64, 160, 24)
@@ -110,10 +110,9 @@ def flip(px, f):
 base = backdrop()
 empty, lime, gold = box(base), box(base, (LIME, GREEN), 1), box(base, (YELLOW, ORANGE), 0)
 dyn = [(x, y) for y in range(ROW0, ROW0 + ROWS) for x in range(COL0, COL0 + COLS)]
-# the box's palette first: black is colour 1 and white 3, the digits' (sgb_border.c)
+# the box's palette first: its colours 1-3 are the digits', as on the GBC (sgb_border.c)
 used = {c for im in (empty, lime, gold) for x, y in dyn for c in square(im, x, y)}
-rest = sorted(used - {K, W})
-pals = [[K, rest[0], W] + rest[1:]]
+pals = [[K, SHINE, W] + sorted(used - {K, W})]
 assert len(pals[0]) <= 15
 cells = [(x, y) for y in range(28) for x in range(32) if not (6 <= x < 26 and 5 <= y < 23)]
 for x, y in sorted(cells, key=lambda c: -len(set(square(empty, *c)))):
