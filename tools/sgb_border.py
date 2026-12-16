@@ -149,6 +149,12 @@ for x, y in cells:
         ids[t] = (next(free), 0)
         tiles[ids[t][0]] = t
     tmap[y * 32 + x] = ids[t][0] | 4 + p << 10 | f << 14
+# The SGB's own program turns the screen off at the last of the 224 lines, the first of this 29th
+# row, or a moment late when it is busy: black, so that line looks the same both ways (Mesen)
+black = next(free)
+tiles[black] = snes([K] * 64, pals[0])
+for x in range(32):
+    tmap[28 * 32 + x] = black | 4 << 10
 chars = b"".join(tiles.get(i, bytes(32)) for i in range(256))
 pct = b"".join(v.to_bytes(2, "little") for v in tmap)
 for p in (pals + [[]] * 3)[:3]:

@@ -1349,6 +1349,7 @@ static void practice_respawn(uint8_t idx) {
 static void handle_death(uint8_t idx, uint8_t sprite_x_final, int16_t final_py, uint16_t scroll_px) {
     music_gate_off();   // the music runs freely until the loop starts again (practice: it keeps playing)
     mirror_fx_cancel();
+    uint8_t best = saved_level_progress(level_save_slot[idx], 0);
     record_level_progress_from_cam(level_save_slot[idx], cam_px, max_scroll_px, practice_mode);
     uint8_t removes = 0;
     if (setting_effects_enabled) {
@@ -1374,6 +1375,8 @@ static void handle_death(uint8_t idx, uint8_t sprite_x_final, int16_t final_py, 
     if (practice_mode && practice_has_checkpoint()) {
         practice_respawn(idx);
     } else {
+        // a new best: the SGB border shows it (through the screen, whose tiles load again now)
+        if (saved_level_progress(level_save_slot[idx], 0) != best) sgb_border_show(idx);
         reload_level_state(idx);
     }
 }
