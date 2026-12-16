@@ -1470,7 +1470,6 @@ GameState update_menu_state(void) BANKED {
     if (_cpu == CGB_TYPE) SPRITES_8x8; else SPRITES_8x16;
     // Top row: icon, play, wrench. Ground row: music, settings.
     uint8_t menu_sel = at_help ? SEL_HELP : SEL_PLAY;
-    uint8_t last_ground_sel = at_help ? SEL_HELP : SEL_MUSIC;
     uint8_t popup = 0;          // the help box: 0 closed, else 1 + the option picked
     uint8_t hb_closing = 0;     // it slides back down
     uint8_t hb_wy = 144;        // its WY, written in VBlank (changed mid-frame the window tore)
@@ -1647,16 +1646,16 @@ GameState update_menu_state(void) BANKED {
                 case SEL_HELP:     if (left) menu_sel = SEL_SETTINGS; break;
             }
         } else if (pressed & J_DOWN) {
-            if (menu_sel == SEL_PLAY) menu_sel = last_ground_sel;
+            // each big button and the ground button below it: UP goes back where DOWN came from
+            if (menu_sel == SEL_PLAY) menu_sel = SEL_SETTINGS;
             else if (menu_sel == SEL_ICON) menu_sel = SEL_MUSIC;
             else if (menu_sel == SEL_WRENCH) menu_sel = SEL_HELP;
         } else if (pressed & J_UP) {
-            if (menu_sel == SEL_MUSIC || menu_sel == SEL_SETTINGS || menu_sel == SEL_HELP) menu_sel = SEL_PLAY;
+            if (menu_sel == SEL_SETTINGS) menu_sel = SEL_PLAY;
+            else if (menu_sel == SEL_MUSIC) menu_sel = SEL_ICON;
+            else if (menu_sel == SEL_HELP) menu_sel = SEL_WRENCH;
         }
-        if (menu_sel != old_sel) {
-            if (menu_sel == SEL_MUSIC || menu_sel == SEL_SETTINGS || menu_sel == SEL_HELP) last_ground_sel = menu_sel;
-            update_menu_sprites(menu_sel);
-        }
+        if (menu_sel != old_sel) update_menu_sprites(menu_sel);
 
         if (go) {
             fade_capture_current();   // the rainbow palette changes: fade out from the current one
