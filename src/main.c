@@ -114,8 +114,11 @@ static void step_music(void) {
 
 // The VBlank handler's end (interrupts off): the Furnace ticks put off by step_music
 void music_vbl_run(void) {
-  while (music_vbl_ticks) {
-    music_vbl_ticks--;
+  // counted first: one that step_music puts off again waits for the next VBlank (it looped here
+  // forever if this handler had run on until the next line 144)
+  uint8_t n = music_vbl_ticks;
+  music_vbl_ticks = 0;
+  while (n--) {
     if (music_ready) step_music();
   }
 }

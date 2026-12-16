@@ -262,7 +262,8 @@ static void saw_dmg_copy(void) __naked {
 // checks, a column upload ~1040; what is left (~1700) has to hold the whole image, or the spin
 // skips images (a new one only every few frames). Copied with pop (SP on the source, 18 dots a
 // byte instead of 24): a tile takes ~330 dots (0.72 line), so one started on line 152 still ends
-// inside VBlank (line 153), and the image fits after a column (Mesen, release ROM).
+// inside VBlank (line 153). Started by line 150, the whole image fits: copied without looking
+// at LY again (with it, an image after a column fitted by a few dots only).
 // Interrupts off while SP points into ROM: a push there would write the MBC (the handler's reti
 // turns them back on). Only called from the VBlank handler.
 static uint16_t cube_sp_save;
@@ -283,6 +284,22 @@ static void cube_dmg_copy(void) __naked {
         ld      sp, hl                  ; sp = source tile
         ld      h, d
         ld      l, e                    ; hl = VRAM tile
+        ldh     a, (_LY_REG + 0)
+        cp      a, #144
+        jr      C, 2$
+        cp      a, #151
+        jr      NC, 1$
+    3$:                                 ; up to line 150: all of it fits (4 tiles: 2.7 lines)
+        .rept 8
+        pop     de
+        ld      a, e
+        ld      (hl+), a
+        ld      a, d
+        ld      (hl+), a
+        .endm
+        dec     b
+        jr      NZ, 3$
+        jr      2$
     1$:
         ldh     a, (_LY_REG + 0)
         cp      a, #144
@@ -395,6 +412,70 @@ static void bs_upload(void) __naked {
         ld      hl, #_bs_up_i
         inc     (hl)
         jp      1$
+    __endasm;
+}
+
+// The same on a DMG, as cube_dmg_copy does it (SP on the source, interrupts off): a tile ends ~400
+// dots after its LY check, so one started on line 152 is in time too.
+static void bs_upload_dmg(void) __naked {
+    __asm
+        ld      a, (_bs_up_n)
+        ld      b, a                    ; b = the end
+        ld      a, (_bs_up_i)
+        ld      c, a                    ; c = this tile
+        cp      a, b
+        ret     NC
+        swap    a
+        ld      e, a
+        ld      d, #0
+        di
+        ld      (_cube_sp_save), sp
+        ld      hl, #_bs_up_buf
+        add     hl, de
+        ld      sp, hl                  ; sp = source tile (c < 16)
+    1$:
+        ldh     a, (_LY_REG + 0)
+        cp      a, #144
+        jr      C, 2$                   ; past VBlank: the rest next time
+        cp      a, #153
+        jr      NC, 2$
+        ld      hl, #_bs_up_slot
+        ld      a, c
+        add     a, l
+        ld      l, a
+        jr      NC, 3$
+        inc     h
+    3$:
+        ld      a, (hl)
+        swap    a
+        ld      l, a
+        and     a, #0x0F
+        xor     a, #8                   ; slots 0..127: 0x9000.., 128..255: 0x8800..
+        add     a, #0x88
+        ld      h, a
+        ld      a, l
+        and     a, #0xF0
+        ld      l, a                    ; hl = VRAM
+        .rept 8
+        pop     de
+        ld      a, e
+        ld      (hl+), a
+        ld      a, d
+        ld      (hl+), a
+        .endm
+        inc     c
+        ld      a, c
+        cp      a, b
+        jr      NZ, 1$
+    2$:
+        ld      a, c
+        ld      (_bs_up_i), a
+        ld      hl, #_cube_sp_save
+        ld      a, (hl+)
+        ld      h, (hl)
+        ld      l, a
+        ld      sp, hl
+        ret                             ; (the handler's reti turns interrupts back on)
     __endasm;
 }
 
@@ -542,10 +623,13 @@ void bg_parallax_vbl_isr(void) {
 #endif
     }
     FADE_CELLS_TRY();
-    // Streamed tiles backing up go before the player frame, which would take all of VBlank while
-    // the cube spins: a spin step put off is barely seen, a full queue stops the game
-    if (bs_q_n >= 4u && bs_up_i < bs_up_n) {
-        bs_upload();
+    // Streamed tiles backing up go before the player frame: a full queue holds up the columns. DMG:
+    // only from 8 on (from 4 on made the spin rough where the most is streamed, Clubstep's start; and
+    // the frame first up to 12 unless a column was drawn left columns late on screen there)
+    if (bs_q_n >= 4u && bs_up_i < bs_up_n
+        && (bg_gdma_isr_on || bs_q_n >= 8u)) {
+        if (bg_gdma_isr_on) bs_upload();
+        else bs_upload_dmg();
         VBK_REG = 0;
     }
     // DMG player frame (4 sprite tiles, double buffered by gameplay): as many tiles as still fit,
@@ -584,7 +668,7 @@ void bg_parallax_vbl_isr(void) {
             if (bg_saw_pending && bg_saw_pending < 3u) bg_saw_pending++;
         }
     } else {
-        if (bs_up_i < bs_up_n) bs_upload();
+        bs_upload_dmg();
         // DMG saw tiles: as many as fit in this VBlank, the rest on the next one
         if (bg_saw_dmg_n) {
             ly = LY_REG;
