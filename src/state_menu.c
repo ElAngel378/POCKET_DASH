@@ -524,7 +524,8 @@ static void ground_rows_hblank(uint8_t phase) __nonbanked {
     uint8_t prev_bank = _current_bank;
     SWITCH_ROM(BANK(menu_ground_map));
     hb_src = menu_ground_map + (uint16_t)phase * (GROUND_ROWS * 32u);
-    hb_dst = (uint8_t *)(0x9800u + GROUND_ROW * 32u);
+    // the map shown (SGB title: two, sgb_title_sky)
+    hb_dst = (LCDC_REG & LCDCF_BG9C00) ? (uint8_t *)(0x9CC0u + GROUND_ROW * 32u) : (uint8_t *)(0x9800u + GROUND_ROW * 32u);
     hb_bursts = GROUND_ROWS * 32 / 8;
     tb_hblank_copy();
     SWITCH_ROM(prev_bank);
@@ -1492,6 +1493,7 @@ GameState update_menu_state(void) BANKED {
         tb_cgb_cores();
     } else if (sgb_present) {
         sgb_title_load(sky_scx, setting_show_bg_enabled);
+        dmg_prep = 0;
     } else {
         tb_dmg_show(sky_scx);
     }
@@ -1536,7 +1538,10 @@ GameState update_menu_state(void) BANKED {
         }
         bg_wait_vbl();
         if (popup) WY_REG = hb_wy;
-        if (sgb_present && setting_parallax_enabled) sky_scx = sgb_title_sky(sky_scx, (uint8_t)(frame_counter >> 1));
+        if (sgb_present && setting_parallax_enabled) {
+            dmg_prep = sgb_title_sky(dmg_prep, (uint8_t)(sky_scx + 1u));
+            if (!dmg_prep) sky_scx++;
+        }
         if (!popup) mc_update();   // (the box covers the ground: the icon waits, hidden)
         draw_ground(ground_x);
         if (dmg_scroll) {
@@ -1658,6 +1663,7 @@ GameState update_menu_state(void) BANKED {
             fade_to_black(2);
             menu_stop_irqs(dmg_sky_irq);
             bg_parallax_isr_stop();
+            if (sgb_present) sgb_title_leave();
             HIDE_SPRITES;
             HIDE_WIN;
             for (uint8_t s = 0; s < 40; s++) hide_sprite(s);

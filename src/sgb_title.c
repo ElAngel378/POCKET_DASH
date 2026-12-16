@@ -5,6 +5,7 @@
 #include <string.h>
 #include "sgb_art.h"
 #include "logo.h"
+#include "bg_parallax.h"
 #include "graphics/sgb_title_art.h"
 
 BANKREF(sgb_title)
@@ -105,14 +106,37 @@ static void put_map(uint8_t scx) {
     copy_rows(pl, (uint8_t *)0x9980u, 3, 12);
 }
 
-uint8_t sgb_title_sky(uint8_t shown, uint8_t scx) BANKED {
-    if (scx == shown) return shown;
-    // ahead of the beam (it starts with row 2 at line 16), and no music tick (~35 lines) in the first
-    // rows (the timer: a count is ~2 lines)
-    uint8_t ly = LY_REG;
-    if (ly < 144u || ly > 150u || (uint8_t)(0u - TIMA_REG) < 12u) return shown;
-    put_map(scx);
-    return scx;
+// The sky in steps of a pixel every 2 frames: the next one into the map not shown, half of it a frame,
+// then shown by the VBlank handler. (Straight into the map shown it had to stay ahead of the beam, and
+// every fourth step was put off for a music tick: the blocks moved unevenly.)
+// The second map is at 0x9C00, under the help box's 6 rows (the window), so shown with SCY 48.
+uint8_t sgb_title_sky(uint8_t half, uint8_t scx) BANKED {
+    if (bg_scroll_pending) return half;              // (the last one is not shown yet)
+    uint8_t p = scx & 63u, second = !(LCDC_REG & LCDCF_BG9C00);
+    uint8_t *map = second ? (uint8_t *)0x9CC0u : (uint8_t *)0x9800u;
+    const uint8_t *pl = title_plain + ((uint16_t)(p & 7u) * 192u) + (p >> 3);   // as put_map
+    const uint8_t *bk = title_baked + (uint16_t)p * 100u;
+    if (!half) {
+        copy_rows(pl + 64, map + 0x40u, 4, 12);      // rows 2..5
+        copy_rows(bk, map + 0xC0u, 3, 0);            // 6..8
+        return 1;
+    }
+    copy_rows(bk + 60, map + 0x120u, 2, 0);          // 9, 10
+    copy_rows(pl + 160, map + 0x160u, 1, 0);         // 11
+    copy_rows(pl, map + 0x180u, 3, 12);              // 12..14
+    bg_scx = 0;
+    bg_scy = second ? 48u : 0u;
+    bg_lcdc_map = second ? LCDCF_BG9C00 : 0u;
+    bg_scroll_pending = 1;
+    return 0;
+}
+
+// Leaving the title (the screen black, the VBlank handler off): the first map again
+void sgb_title_leave(void) BANKED {
+    bg_scroll_pending = 0;
+    bg_lcdc_map = 0xFF;
+    LCDC_REG &= (uint8_t)~LCDCF_BG9C00;
+    SCY_REG = 0;
 }
 
 void sgb_title_load(uint8_t scx, uint8_t blocks) BANKED {
@@ -125,6 +149,11 @@ void sgb_title_load(uint8_t scx, uint8_t blocks) BANKED {
         for (const uint8_t *s = title_sky_tiles; *s; s++) set_bkg_data(*s, 1, t);
     }
     put_map(scx);
+    for (uint8_t r = 0; r < 18u; r++) {              // the second map (sgb_title_sky)
+        uint8_t row[20];
+        get_bkg_tiles(0, r, 20, 1, row);
+        set_data((uint8_t *)0x9CC0u + ((uint16_t)r << 5), row, 20);   // (set_tiles wraps its rows)
+    }
 }
 
 uint8_t sgb_icon_cut(int16_t sx, uint8_t sy, uint8_t flags, uint8_t n, uint8_t *out) BANKED {

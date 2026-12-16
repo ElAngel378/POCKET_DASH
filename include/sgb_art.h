@@ -8,10 +8,12 @@
 
 // The title (src/sgb_title.c): its tiles over the loaded ones (logo, ground, buttons) and its map.
 // Nothing scrolls with SCX: the buttons stay in their squares, the blocks move by their map cells.
+// After everything else is in the map and the help box in the window's (it makes a copy of the map).
 void sgb_title_load(uint8_t scx, uint8_t blocks) BANKED;
-// The map from scroll position shown to scx (0..255), right after VBlank began. Returns the one shown:
-// the old one when there was no time (the next frame tries again)
-uint8_t sgb_title_sky(uint8_t shown, uint8_t scx) BANKED;
+// Once a frame: half 0 / 1 of the map for scroll position scx (0..255) into the map not shown. Returns the
+// half to do next: 0 = scx is done and comes with the next VBlank
+uint8_t sgb_title_sky(uint8_t half, uint8_t scx) BANKED;
+void sgb_title_leave(void) BANKED;
 // As menu_icon_cut, for these buttons
 uint8_t sgb_icon_cut(int16_t sx, uint8_t sy, uint8_t flags, uint8_t n, uint8_t *out) BANKED;
 
