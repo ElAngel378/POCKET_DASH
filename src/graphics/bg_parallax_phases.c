@@ -332,13 +332,13 @@ static void bs_upload(void) __naked {
         ldh     a, (_LY_REG + 0)        ; LY: past 153 the screen is being drawn again (a long
         cp      #144                    ; handler), VRAM is locked and the tile would be lost
         ret     C
-        ld      c, a
-        ld      a, (_bg_gdma_isr_on)    ; CGB (1): a tile takes a third of a line, 152 is in time too
-        add     a, #152
-        ld      b, a
-        ld      a, c
-        cp      b
-        ret     NC
+        cp      #152
+        jr      C, 7$
+        ret     NZ
+        ld      a, (_bg_gdma_isr_on)    ; CGB: a tile takes a third of a line, 152 is in time too
+        or      a, a
+        ret     Z
+    7$:
         ld      a, (_bs_up_i)
         ld      c, a
         ld      a, (_bs_up_n)
@@ -560,25 +560,32 @@ void bg_parallax_vbl_isr(void) {
     }
     PARALLAX_TRY();
     FADE_CELLS_TRY();
-    // A saw chunk that has waited for a few VBlanks goes before the streamed tiles (in a colour fade
-    // nothing was left after them, the saws stood still for seconds)
-    if (bg_saw_pending >= 3u) SAW_TRY();
-    // Streamed tiles: a column is drawn a few columns before it is seen, so they have time
-    if (bs_up_i < bs_up_n) {
-        bs_upload();
-        VBK_REG = 0;
-    }
-    // Saw animation chunk (~0.5k dots), last: the map streaming above matters more
-    if (bg_saw_pending) {
-        SAW_TRY();
-        if (bg_saw_pending && bg_saw_pending < 3u) bg_saw_pending++;
-    }
-    // DMG saw tiles: as many as fit in this VBlank, the rest on the next one
-    if (bg_saw_dmg_n && ly >= 144u && ly <= 151u) {
-        uint8_t prev_b = _current_bank;
-        SWITCH_ROM(bg_saw_bank);
-        saw_dmg_copy();
-        SWITCH_ROM(prev_b);
+    if (bg_gdma_isr_on) {
+        // CGB. A saw chunk that has waited for a few VBlanks goes before the streamed tiles (in a
+        // colour fade nothing was left after them, the saws stood still for seconds)
+        if (bg_saw_pending >= 3u) SAW_TRY();
+        // Streamed tiles: a column is drawn a few columns before it is seen, so they have time
+        if (bs_up_i < bs_up_n) {
+            bs_upload();
+            VBK_REG = 0;
+        }
+        // Saw animation chunk (~0.5k dots), last: the map streaming above matters more
+        if (bg_saw_pending) {
+            SAW_TRY();
+            if (bg_saw_pending && bg_saw_pending < 3u) bg_saw_pending++;
+        }
+    } else {
+        if (bs_up_i < bs_up_n) bs_upload();
+        // DMG saw tiles: as many as fit in this VBlank, the rest on the next one
+        if (bg_saw_dmg_n) {
+            ly = LY_REG;
+            if (ly >= 144u && ly <= 151u) {
+                uint8_t prev_b = _current_bank;
+                SWITCH_ROM(bg_saw_bank);
+                saw_dmg_copy();
+                SWITCH_ROM(prev_b);
+            }
+        }
     }
     VBK_REG = vbk;
     // last: the music ticks put off so as not to delay this handler (main.c)
