@@ -8,6 +8,7 @@
 #include "save_manager.h"
 #include "settings.h"
 #include "fade.h"
+#include "sgb.h"
 #include "sgb_menu.h"
 
 BANKREF(state_icon_select)
@@ -17,7 +18,9 @@ BANKREF(state_icon_select)
 // Select switches the cursor between the two boxes. Up/Down moves between rows, Left/Right
 // along a row (past the end: the next / previous page of 12). B / Start saves and leaves.
 // Badges can't be selected yet (only the cube has icons). DMG: the colour rows are the 4
-// shades (selected_dmg_*), and the preview shows the cube in them.
+// shades (selected_dmg_*), and the preview shows the cube in them. SGB: the primary colour is
+// one of the CGB ones, its row turns (7 of the 12 at a time, the chosen one in the middle: more
+// do not fit in the SGB's 4 palettes, src/sgb_menu.c); the secondary one a DMG shade.
 
 #define SECTION_GAMEMODE        0
 #define SECTION_ICON            1
@@ -34,6 +37,9 @@ BANKREF(state_icon_select)
 #define OAM_TAB   4
 #define OAM_COL1  8
 #define OAM_COL2  9
+
+#define SGB_ROW_COL 7   // SGB: the colour row's first square
+#define SGB_ROW_TILE ICON_SELECT_BG_TILE_COUNT
 
 #define BOX_GREY  RGB8( 40,  40,  40)
 #define PAGE_GREY RGB8(140, 140, 140)
@@ -64,13 +70,14 @@ static void refresh_preview_tiles(void) {
     }
     // preview colours 0 secondary, 1 page, 2 primary, 3 black; DMG: as the shades chosen
     if (_cpu == CGB_TYPE) icon_preview_load(selected_icon, 0, 1, 2, 3);
-    else icon_preview_load(selected_icon, selected_dmg_secondary, 1, selected_dmg_primary, 3);
+    else icon_preview_load(selected_icon, selected_dmg_secondary, 1, sgb_present ? 2 : selected_dmg_primary, 3);
 }
 
 // Colour cursor column of a row: CGB the colour, DMG the shade
 static uint8_t swatch_col(uint8_t primary) {
     if (_cpu == CGB_TYPE)
         return (uint8_t)(ICON_SELECT_SWATCH_COL + (primary ? selected_color_primary : selected_color_secondary));
+    if (primary && sgb_present) return SGB_ROW_COL + 3;
     return (uint8_t)(ICON_SELECT_DMG_SWATCH_COL + (primary ? selected_dmg_primary : selected_dmg_secondary));
 }
 
@@ -188,13 +195,14 @@ GameState update_icon_select_state(void) BANKED {
             set_bkg_tile_xy(col, ICON_SELECT_SWATCH_ROW0, t);
             set_bkg_tile_xy(col, ICON_SELECT_SWATCH_ROW0 + 1, t);
         }
+        if (sgb_present) sgb_swatches(SGB_ROW_TILE, SGB_ROW_COL, ICON_SELECT_SWATCH_ROW0);
     }
 
     shown_page = 0xFF;
     refresh_preview_tiles();
     update_cursor_sprites();
     set_palettes();
-    sgb_menu(SGB_M_ICON, 0);
+    sgb_menu(SGB_M_ICON, selected_color_primary);
 
     SHOW_BKG;
     SHOW_SPRITES;
@@ -205,6 +213,7 @@ GameState update_icon_select_state(void) BANKED {
 
     while (1) {
         wait_vbl_done();
+        sgb_frame();
 
         uint8_t joy = joypad();
         uint8_t pressed = joy & ~prev_joy;
@@ -248,6 +257,10 @@ GameState update_icon_select_state(void) BANKED {
                 if (right && sel_slot < NUM_CUBE_ICONS - 1) { sel_slot++; moved = 1; }
                 else if (!right && sel_slot > 0) { sel_slot--; moved = 1; }
                 if (moved) refresh_preview_tiles();
+            } else if (sgb_present && active_section == SECTION_COLOR_PRIMARY) {
+                if (right) selected_color_primary = (selected_color_primary < NUM_PALETTE_COLORS - 1) ? selected_color_primary + 1 : 0;
+                else selected_color_primary = selected_color_primary ? selected_color_primary - 1 : NUM_PALETTE_COLORS - 1;
+                sgb_menu(SGB_M_ICON, selected_color_primary);
             } else {
                 // CGB: the colour, DMG: the shade (plain values: SDCC got the pointer version wrong)
                 uint8_t prim = (active_section == SECTION_COLOR_PRIMARY);

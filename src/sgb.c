@@ -9,6 +9,7 @@
 #include "famidash_bg.h"
 #include "save_manager.h"
 #include "fade.h"
+#include "icon_catalog.h"
 
 BANKREF(sgb)
 
@@ -106,14 +107,26 @@ void sgb_set_palette(uint16_t c0, uint16_t c1, uint16_t c2, uint16_t c3) BANKED 
 }
 
 // The level's colours on the DMG theme bg_pals[1] (0x39: tile colour 3 -> shade 0, 0 -> 1, 1 -> 2,
-// 2 -> 3): white (outlines), sky, the bright colour (the player, orbs, portals, decorations: the
-// CGB player's own), black. The SGB has its own tiles for them (bg_stream.c, sgb_level.c)
-#define BRIGHT RGB(15, 31, 0)
+// 2 -> 3): white (outlines), sky, the bright colour (the player and the decorations: player 1's
+// colour from the icon kit), black. The SGB has its own tiles for them (bg_stream.c, sgb_level.c)
+#define BRIGHT icon_color(selected_color_primary)
+
+// 1 if no channel of a is further from c's than r, g, b
+static uint8_t colour_near(palette_color_t a, palette_color_t c, uint8_t r, uint8_t g, uint8_t b) {
+  uint8_t most[3];
+  most[0] = r; most[1] = g; most[2] = b;
+  for (uint8_t i = 0; i < 3u; i++, a >>= 5, c >>= 5) {
+    uint8_t x = (uint8_t)a & 31u, y = (uint8_t)c & 31u;
+    if (((x > y) ? x - y : y - x) > most[i]) return 0;
+  }
+  return 1;
+}
+
 static void send_sky(palette_color_t sky) {
-  sgb_set_palette(RGB(31, 31, 31), sky, BRIGHT, RGB(0, 0, 0));
-  // every channel below a third: a player with a black outline shows only in the bright colour
-  sgb_dark_sky = ((sky & 31u) < 10u && ((sky >> 5) & 31u) < 10u && ((sky >> 10) & 31u) < 10u
-                  && selected_dmg_primary != 2u);
+  palette_color_t bright = BRIGHT;
+  sgb_set_palette(RGB(31, 31, 31), sky, bright, RGB(0, 0, 0));
+  // a dark sky and the dark grey player: the black outline would not show
+  sgb_dark_sky = (colour_near(sky, 0, 9, 9, 9) && colour_near(bright, 0, 15, 15, 15));
 }
 
 // A colour trigger's fade, over its time like CGB's and plain DMG's. A packet costs ~0.2 frames, so it
@@ -144,8 +157,7 @@ static uint16_t mix_channel(palette_color_t a, palette_color_t c, uint8_t b) {
 // bright decorations; without them a white sky or one like BRIGHT would hide those: the bricks' shade then
 static void sky_colour(uint8_t color_id) {
   famidash_sky_colors(color_id, FD.to);
-  uint8_t r = (uint8_t)FD.to[0] & 31u, g = (uint8_t)(FD.to[0] >> 5) & 31u, b = (uint8_t)(FD.to[0] >> 10) & 31u;
-  if (g >= 25u && ((r >= 25u && b >= 25u) || (r >= 8u && r <= 23u && b <= 10u))) FD.to[0] = FD.to[1];
+  if (colour_near(FD.to[0], RGB(31, 31, 31), 6, 6, 6) || colour_near(FD.to[0], BRIGHT, 8, 6, 10)) FD.to[0] = FD.to[1];
 }
 
 void sgb_fade_sky(uint8_t color_id, uint8_t time) BANKED {
@@ -225,7 +237,9 @@ void dmg_pause_colours(uint8_t on) BANKED {
     wait_gap();
     OBP0_REG = 0xE0;
     OBP1_REG = 0x3C;
-    sgb_set_palette(RGB(31, 31, 31), (FD.shown >> 1) & 0x3DEFu, BRIGHT, RGB(0, 0, 0));
+    palette_color_t bright = BRIGHT;
+    if (bright == RGB(31, 31, 31)) bright = RGB(20, 20, 20);   // (white icons on it)
+    sgb_set_palette(RGB(31, 31, 31), (FD.shown >> 1) & 0x3DEFu, bright, RGB(0, 0, 0));
   } else {
     sgb_gap = 0;    // (the menu was up longer than that)
     send_sky(FD.shown);

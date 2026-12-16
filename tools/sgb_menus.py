@@ -104,8 +104,14 @@ TONES = [(255, 206, 57), (60, 205, 255), (90, 222, 49), (245, 140, 40), (215, 10
 PAIRS = [(i, j) for i in range(6) for j in range(i + 1, 6)]
 pair = [[K, TONES[i], TONES[j], (156, 74, 0)] for i, j in PAIRS]
 add("PAIRS", *pair, *[half(p) for p in pair])
-both("ICON", [W, (140, 140, 140), (90, 90, 90), K], [W, (140, 140, 140), (123, 255, 0), K],
-     [W, (140, 140, 140), (41, 41, 41), K], [W, (140, 140, 140), (110, 220, 40), K])
+# the icon kit: black is the shared colour. The greys; then by player 1's colour c: the cube, the arrow and
+# the corners (ICON_P + c); three colours of the row from c on (ICON_T + c), the row shows c in its middle
+PAGE = (140, 140, 140)
+greys = [K, W, PAGE, (41, 41, 41)]
+swatch = [tuple(map(int, m)) for m in re.findall(r"^    RGB8\(\s*(\d+),\s*(\d+),\s*(\d+)\)", (ROOT / "src/graphics/icon_catalog.c").read_text(), re.M)]
+add("ICON", greys, half(greys))
+add("ICON_P", *[[K, W, PAGE, c] for c in swatch])
+add("ICON_T", *[[K] + [swatch[(i + j) % len(swatch)] for j in range(3)] for i in range(len(swatch))])
 CYAN, AMBER, SLATE, MINT = [W, DARK, (0, 130, 180), (60, 210, 255)], [W, DARK, (210, 140, 20), (255, 225, 40)], \
     [W, DARK, (60, 75, 105), (110, 135, 175)], [W, DARK, (20, 150, 70), (60, 245, 120)]
 LOGO_W = [W, DARK, LIME, GREEN]                       # the logo on white text's shades: a white outline
@@ -114,7 +120,7 @@ both("INTRO", CYAN, LOGO_W, SLATE, MINT)
 sky = rainbow[77]
 PICTURE, GROUND = [W, sky, shade(sky, 8), shade(sky, 11)], [W, W, shade(sky, 12), shade(sky, 6)]
 both("CREDITS", PICTURE, GROUND, CYAN, LOGO_W)        # page 0, then the pages with a heading
-both("CREDITS_T", PICTURE, GROUND, CYAN, MINT)
+add("CREDITS_T", MINT, half(MINT))                    # (those pages: instead of the logo's)
 both("HOWTO", [W, sky, (150, 200, 255), K], GROUND, [W, (153, 78, 0), K, (173, 173, 173)], MINT)
 assert len(pals) <= 512, len(pals)
 
@@ -156,7 +162,7 @@ maps["LEVELS"] = cells(art["maps"]["LEVELS"])
 maps["SETTINGS"] = atf((1, 1, 3, 18, 15), (2, 2, 4, 17, 14), (2, 6, 3, 13, 3), (3, 0, 0, 2, 2), *on(3, CORNERS_T))
 maps["WIPE"] = atf((1, 1, 3, 18, 6), (2, 2, 4, 17, 6), (2, 6, 3, 13, 3), (3, 0, 0, 2, 2), (1, 0, 7, 19, 17), (2, 1, 8, 18, 16))
 maps["EXTRA"] = cells(art["maps"]["EXTRA"])
-maps["ICON"] = atf((3, 0, 1, 3, 2), *on(3, CORNERS), (1, 8, 1, 11, 4), (2, 2, 5, 17, 13), (2, 3, 14, 16, 17))
+maps["ICON"] = atf((1, 0, 1, 3, 2), *on(1, CORNERS), (1, 8, 1, 11, 4), (2, 7, 15, 9, 15), (1, 10, 15, 10, 15), (3, 11, 15, 13, 15))
 maps["MUSIC0"] = atf((3, 0, 0, 19, 1), (1, 0, 3, 19, 7), (2, 0, 9, 19, 11))
 maps["MUSIC1"] = atf((3, 0, 0, 19, 1), (2, 0, 3, 19, 7), (1, 0, 9, 19, 11))
 maps["INTRO"] = atf((1, 0, 2, 19, 3), (2, 0, 5, 19, 8), (3, 0, 10, 19, 10))
@@ -175,6 +181,7 @@ o = ["// tools/sgb_menus.py: the menus' Super Game Boy palettes and maps of the 
      "#define SGB_PALS %du" % len(pals), "#define SGB_ATFS %du" % len(maps), "#define SGB_LEVEL_COLOURS %du" % len(levels)]
 o += ["#define SP_%s %du" % i for i in names.items()]
 o += ["#define SA_%s %du" % (n, i) for i, n in enumerate(maps)]
+o.append("#define SGB_SWATCHES %du" % len(swatch))
 o.append("#define SGB_PAIRS %du" % len(PAIRS))
 o.append("static const uint8_t face_class[%d] = { %s };" % (len(CLASS), ", ".join(map(str, CLASS))))
 o.append("static const uint8_t face_pairs[SGB_PAIRS][2] = { %s };" % ", ".join("{ %d, %d }" % p for p in PAIRS))

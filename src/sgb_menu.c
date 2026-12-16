@@ -29,7 +29,7 @@ static const menu_look_t looks[] = {
     { 0x39, 0x30, 0xE4, SP_SETTINGS, SA_SETTINGS },
     { 0x39, 0x30, 0xE4, SP_SETTINGS, SA_WIPE },
     { 0xE4, 0x24, 0xE4, SP_EXTRA, SA_EXTRA },
-    { 0xE4, 0xC0, 0xC4, SP_ICON, SA_ICON },
+    { 0x39, 0x04, 0x08, SP_ICON, SA_ICON },
     { 0x39, 0x40, 0xE4, SP_MUSIC, SA_MUSIC0 },
     { 0x39, 0xE4, 0xE4, SP_INTRO, SA_INTRO },
     { 0x39, 0xE0, 0x2C, SP_HOWTO, SA_HOWTO },
@@ -71,12 +71,22 @@ static void send_look(uint8_t dim) {
             last = (uint16_t)(SP_PAIRS + arg);
             if (dim) { k += 3u; last += SGB_PAIRS; }
         } else {
-            if (id == SGB_M_CREDITS && arg) k = SP_CREDITS_T;
+            if (id == SGB_M_CREDITS && arg) last = dim ? SP_CREDITS_T + 1u : SP_CREDITS_T;
             if (id == SGB_M_CREDITS || id == SGB_M_MUSIC) atf += arg;
             if (dim) k += 4u;
         }
         for (uint8_t i = 0; i < 4u; i++) p[i] = k + i;
         if (last) p[3] = last;
+        if (id == SGB_M_ICON) {
+            p[0] = SP_ICON;
+            p[1] = SP_ICON_P + arg;
+            p[2] = SP_ICON_T + (uint8_t)((arg >= 3u) ? arg - 3u : arg + (SGB_SWATCHES - 3u));
+            p[3] = SP_ICON_T + (uint8_t)((arg == SGB_SWATCHES - 1u) ? 0u : arg + 1u);
+            if (dim) {         // (no room for all of them at half brightness)
+                p[0] = p[1] = SP_ICON + 1u;
+                p[2] = p[3] = SP_BLACK;
+            }
+        }
     }
     send_set(p, atf);
 }
@@ -188,6 +198,24 @@ void sgb_fix_tiles(uint8_t first, uint8_t n, uint8_t how) BANKED {
         }
         set_bkg_data(first, 1, t);
     }
+}
+
+// Seven squares, each with a round swatch on black: the colour numbers 0..2 of the squares' palettes,
+// the middle one (the colour chosen) 2
+void sgb_swatches(uint8_t first, uint8_t x, uint8_t y) BANKED {
+    static const uint8_t round[8] = { 0x00, 0x3C, 0x7E, 0x7E, 0x7E, 0x7E, 0x3C, 0x00 };
+    uint8_t t[16];
+    for (uint8_t c = 0; c < 3u; c++) {
+        for (uint8_t i = 0; i < 8u; i++) {
+            uint8_t in = round[i], out = (uint8_t)~in;
+            t[i << 1] = (c == 1u) ? 0xFFu : out;
+            t[(i << 1) + 1u] = (c == 2u) ? 0xFFu : out;
+        }
+        set_bkg_data(first + c, 1, t);
+        set_bkg_tile_xy(x + c, y, first + c);
+        set_bkg_tile_xy(x + 4u + c, y, first + c);
+    }
+    set_bkg_tile_xy(x + 3u, y, first + 2u);
 }
 
 // The SGB reads 4 KB off the screen: the picture's first 256 tiles, shown in order

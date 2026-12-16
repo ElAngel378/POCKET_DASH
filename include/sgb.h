@@ -16,7 +16,7 @@ void sgb_init(void) BANKED;
 void sgb_set_palette(uint16_t c0, uint16_t c1, uint16_t c2, uint16_t c3) BANKED;
 
 // The level's SGB colours: one palette for the whole screen (the SNES colours regions, not tiles), the
-// CGB level palette's sky, with black, white and one bright colour (the tiles: tools/compose.py
+// CGB level palette's sky, with black, white and player 1's colour from the icon kit (the tiles: tools/compose.py
 // sgb_tiles). On SGB the DMG theme stays bg_pals[1] (the gradient setting does
 // nothing, like on CGB) and the colour triggers change these instead. color_id is the background
 // colour id (the colour triggers' ids). The packet goes out later, sgb_frame() (once per frame while
@@ -37,8 +37,8 @@ extern uint8_t sgb_pending;   // a palette waits to be sent (1) or fades (2)
 extern uint8_t sgb_sky_id;    // the sky colour id the level has now (practice checkpoints keep it)
 extern uint8_t sgb_in_level;  // 1: a level, 2 / 3: a menu with SGB colours (sgb_menu.c), 0: black
 extern uint8_t sgb_gap;
-// the level's sky is near black (set with the palette it goes out with) and the player is not in the
-// bright colour: it gets a white outline
+// the level's sky is near black (set with the palette it goes out with) and the player's colour is
+// dark too: it gets a white outline
 extern uint8_t sgb_dark_sky;
 
 // Once per frame in the level and the menus that change colour: counts the gap down, sends a waiting palette

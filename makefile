@@ -66,7 +66,7 @@ $(TEMPDIR)/menu_bg.o: levels/chr_data/game_art/menu_ground_tiles.bin
 $(TEMPDIR)/state_menu.o $(TEMPDIR)/title_buttons.o: include/title_buttons.h
 # the menus' SGB colours (tools/sgb_menus.py)
 $(TEMPDIR)/sgb_menu.o: src/graphics/sgb_menu_data.h
-src/graphics/sgb_menu_data.h: tools/sgb_menus.py tools/sgb_art/maps.json src/assets.c src/graphics/rainbow.c src/state_new_menu_select.c src/state_menu.c
+src/graphics/sgb_menu_data.h: tools/sgb_menus.py tools/sgb_art/maps.json src/assets.c src/graphics/rainbow.c src/graphics/icon_catalog.c src/state_new_menu_select.c src/state_menu.c
 	python tools/sgb_menus.py
 $(TEMPDIR)/fade.o $(TEMPDIR)/menu_icon_cut.o $(TEMPDIR)/sgb.o $(TEMPDIR)/sgb_lists.o $(TEMPDIR)/sgb_menu.o $(TEMPDIR)/sgb_title.o $(TEMPDIR)/state_icon_select.o $(TEMPDIR)/state_intro.o $(TEMPDIR)/state_level_select.o $(TEMPDIR)/state_menu.o $(TEMPDIR)/state_music_test.o $(TEMPDIR)/state_new_menu_select.o $(TEMPDIR)/state_settings.o: include/sgb_menu.h include/sgb_art.h
 # the SGB's own menu graphics (tools/sgb_art.py: by hand, it needs Pillow)
