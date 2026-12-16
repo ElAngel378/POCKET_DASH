@@ -594,6 +594,23 @@ void famidash_dmg_band_step(uint8_t *idx) BANKED {
     --famidash_fade_left;
 }
 
+// White outlines on a white sky are black instead (they vanished into it: GDA's levels switch their
+// object colour the same way). Black with bit 15 set, which the CGB ignores: the mark that the
+// engine did it, so that the next darker sky makes them white again (a level's own black outline
+// stays). It goes through the target, the fade and the checkpoints like any colour
+#define OUTLINE_AUTO_BLACK 0x8000u
+
+static uint8_t near_white(palette_color_t c) {
+    uint8_t lo = (uint8_t)c, hi = (uint8_t)(c >> 8);
+    return (lo & 31u) >= 25u && (hi & 0x7Cu) >= (25u << 2) && (uint8_t)((lo >> 5) | ((hi & 3u) << 3)) >= 25u;
+}
+
+// The outline colour c (a level's, or the one in the target) as it shows on that sky
+static palette_color_t outline_on(palette_color_t c, palette_color_t sky) {
+    if (c == OUTLINE_AUTO_BLACK) c = RGB(31, 31, 31);
+    return (near_white(c) && near_white(sky)) ? OUTLINE_AUTO_BLACK : c;
+}
+
 void famidash_apply_bg_trigger(uint8_t color_id, uint8_t time) BANKED {
     palette_color_t c = level_colour(color_id)->color;
     if (c == current_sky_color) return;
@@ -605,6 +622,7 @@ void famidash_apply_bg_trigger(uint8_t color_id, uint8_t time) BANKED {
     famidash_bg_target[0] = c;
     famidash_bg_target[1] = darker;
     famidash_bg_target[2] = RGB(0, 0, 0);
+    famidash_bg_target[3] = famidash_bg_target[7] = outline_on(famidash_bg_target[3], c);
 
     // Palette 1: small spikes on background spikes (sky, accent, black, outline)
     famidash_bg_target[4] = c;
@@ -638,10 +656,10 @@ static const uint8_t outline_nes_color[16] = {
 };
 
 // Block outlines: colour 3 of palettes 0 and 1 (Famidash pal_col 3 and 7), right away (no
-// fade, like Famidash). The sky trigger leaves them alone, so a checkpoint's palette copy keeps
-// the outline it had, and a running sky fade never touches them.
+// fade, like Famidash). The sky trigger only changes them to and from a white sky (outline_on), so
+// a checkpoint's palette copy keeps the outline it had.
 void famidash_apply_outline_trigger(uint8_t n) BANKED {
-    palette_color_t c = famidash_sky_table[outline_nes_color[n & 15u]].color;
+    palette_color_t c = outline_on(famidash_sky_table[outline_nes_color[n & 15u]].color, famidash_bg_target[0]);
     if (famidash_bg_target[3] == c && famidash_bg_target[7] == c) return;
     famidash_bg_target[3] = c;
     famidash_bg_target[7] = c;
