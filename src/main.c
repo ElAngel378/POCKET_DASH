@@ -1,6 +1,7 @@
 #include <gb/gb.h>
 #include <gb/cgb.h>
 #include "sgb.h"
+#include "sgb_border.h"
 #include "assets.h"
 #include "gameplay.h"
 #include "states.h"
@@ -276,6 +277,7 @@ void main(void) {
   }
 
   init_save_system();
+  sgb_border_load();
 
   sound_init();   // sound on, and the Furnace zombie step this chip needs (music_select.c)
 

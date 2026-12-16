@@ -6,6 +6,7 @@
 #include <string.h>
 #include "sgb.h"
 #include "sgb_menu.h"
+#include "sgb_border.h"
 #include "famidash_bg.h"
 #include "save_manager.h"
 #include "fade.h"
@@ -249,4 +250,5 @@ void dmg_pause_colours(uint8_t on) BANKED {
 void sgb_leave_level(void) BANKED {
   sgb_dark_sky = 0;
   sgb_menu_black();   // the menu's own come with its fade in
+  sgb_border_show(SGB_BORDER_TOTAL);
 }

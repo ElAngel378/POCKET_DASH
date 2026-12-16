@@ -72,6 +72,9 @@ $(TEMPDIR)/fade.o $(TEMPDIR)/menu_icon_cut.o $(TEMPDIR)/sgb.o $(TEMPDIR)/sgb_lis
 # the SGB's own menu graphics (tools/sgb_art.py: by hand, it needs Pillow)
 $(TEMPDIR)/sgb_title.o: src/graphics/sgb_title_art.h
 $(TEMPDIR)/sgb_lists.o: src/graphics/sgb_lists_art.h
+# the SGB border (tools/sgb_border.py: by hand too)
+$(TEMPDIR)/sgb_border.o: src/graphics/sgb_border_data.h include/sgb_menu.h
+$(TEMPDIR)/sgb_border.o $(TEMPDIR)/gameplay.o $(TEMPDIR)/main.o $(TEMPDIR)/sgb.o $(TEMPDIR)/state_settings.o: include/sgb_border.h
 # Furnace songs: song ids and the setting
 $(TEMPDIR)/death_effect.o $(TEMPDIR)/sample_player.o $(TEMPDIR)/gameplay.o $(TEMPDIR)/state_play_level.o $(TEMPDIR)/state_level_complete.o $(TEMPDIR)/state_settings.o $(TEMPDIR)/furplayer.o $(TEMPDIR)/furplayer_core.o $(TEMPDIR)/music_select.o $(TEMPDIR)/state_music_test.o $(TEMPDIR)/furnace_songs.o $(TEMPDIR)/collision.o $(TEMPDIR)/sp_draw.o $(TEMPDIR)/main.o: include/furnace_songs.h include/music.h include/furplayer.h
 $(TEMPDIR)/save_manager.o $(TEMPDIR)/state_settings.o: include/settings.h

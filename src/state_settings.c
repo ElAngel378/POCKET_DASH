@@ -53,6 +53,7 @@ typedef struct {
 #include "scratch.h"
 #include "sgb.h"
 #include "sgb_menu.h"
+#include "sgb_border.h"
 
 static const char * const toggle_labels[] = { "OFF", "ON" };
 static const char * const ship_cam_labels[] = { "A", "B" };
@@ -298,8 +299,9 @@ static uint8_t wb_wipe(uint8_t sel) {
     return 0;
 }
 
-// Returns 1 when the game has to restart
+// Returns 1 when the game has to restart, 2 when the progress went
 static uint8_t wipe_box(void) {
+    uint8_t wiped = 0;
     uint8_t sel = 0, wy = 144, closing = 0, wait = 0;
     uint8_t prev_joy = J_A;
     uint8_t armed = 0;   // the A that opened the box has to be let go first
@@ -330,6 +332,7 @@ static uint8_t wipe_box(void) {
             closing = 1;
         } else if (armed && !wait && (joy & WB_KEYS) == WB_KEYS) {
             if (wb_wipe(sel)) return 1;
+            if (sel == 0u) wiped = 2;
             armed = 0;
             wait = WB_WAIT;
         } else if (!wait && (pressed & (J_UP | J_DOWN))) {
@@ -340,7 +343,7 @@ static uint8_t wipe_box(void) {
     }
     HIDE_WIN;
     sgb_menu(SGB_M_SETTINGS, 0);
-    return 0;
+    return wiped;
 }
 
 static void leave_settings(void) {
@@ -355,6 +358,7 @@ static void leave_settings(void) {
 }
 
 GameState update_settings_state(void) BANKED {
+    uint8_t wiped = 0;   // the progress: the SGB border shows it
     // load with the display on (off shows white); fade_from_black shows the palettes
     fade_set_black();
     fade_hold = 1;
@@ -443,7 +447,9 @@ GameState update_settings_state(void) BANKED {
             const SettingItem *item = &settings_list[SET_ITEM(current_sel)];
             if (item->type == SETTING_TYPE_ACTION) {
                 if (pressed & J_A) {
-                    if (wipe_box()) {
+                    uint8_t r = wipe_box();
+                    if (r == 2u) wiped = 1;
+                    if (r == 1u) {
                         leave_settings();
                         disable_interrupts();
                         NR52_REG = 0;
@@ -470,6 +476,7 @@ GameState update_settings_state(void) BANKED {
         // Exit on B or START
         if (pressed & (J_B | J_START)) {
             leave_settings();
+            if (wiped) sgb_border_show(SGB_BORDER_TOTAL);
             if (setting_music_enabled && !music_ready) {
                 music_play_menu();
                 music_ready = 1;

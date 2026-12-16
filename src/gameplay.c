@@ -25,6 +25,7 @@ BANKREF_EXTERN(chr_gb)   // base level tile sheet (src/graphics/tileset.c)
 #include "level_complete_sfx.h"
 #include "fade.h"
 #include "sgb.h"
+#include "sgb_border.h"
 #include "death_effect.h"
 #include "save_manager.h"
 #include "icon_catalog.h"
@@ -1502,6 +1503,7 @@ void play_level(uint8_t idx) BANKED {
     player_init(&player, 0, 240);
     player.y_base = Y_BASE_MAX;
 
+    sgb_border_show(idx);   // (through the screen: before its tiles)
     DISPLAY_OFF;
     bg_map_reset();
     view_rev = 0;
