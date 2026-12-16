@@ -1,5 +1,6 @@
 #include <gb/gb.h>
 #include <gb/cgb.h>
+#include "dmg_look.h"
 #include "sgb.h"
 #include "sgb_border.h"
 #include "assets.h"
@@ -262,6 +263,7 @@ void main(void) {
   fur_playing = 0;
   fur_beats_start(FUR_NONE);
 
+  if (dmg_look_saved()) dmg_look_boot();   // the DMG version on a GBC / SGB
   if (_cpu == CGB_TYPE) cpu_fast();
   sgb_init();   // before the timer and joypad: the SGB packets use the joypad register
 
@@ -292,7 +294,7 @@ void main(void) {
   enable_interrupts();
 
   while (1) {
-    if (sgb_in_level == 1u && current_state != STATE_PLAY_LEVEL && current_state != STATE_LEVEL_COMPLETE) sgb_leave_level();
+    if ((sgb_in_level == 1u || sgb_in_level == SGB_DMG_LEVEL) && current_state != STATE_PLAY_LEVEL && current_state != STATE_LEVEL_COMPLETE) sgb_leave_level();
     switch (current_state) {
       case STATE_MENU:
         current_state = update_menu_state();

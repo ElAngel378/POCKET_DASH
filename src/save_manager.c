@@ -350,6 +350,7 @@ void init_save_system(void) BANKED {
     }
 
     // Default to 0 on first boot or corrupt save
+    sram[5 + V10_SAVE_LEVELS * 2 + 2] = 0;   // (DMG LOOK: save_game_data keeps it)
     clear_extra_slots(sram);
     for (uint8_t i = 0; i < NUM_RAM_SAVE_LEVELS; i++) {
         level_progress_normal[i] = 0;
@@ -361,9 +362,32 @@ void init_save_system(void) BANKED {
     save_game_data();
 }
 
+// DMG LOOK: only in the save (dmg_look.h), bit 7 of the gradient / 30 FPS byte
+#define LOOK_OFS (5 + V10_SAVE_LEVELS * 2 + 2)
+#define LOOK_BIT 0x80u
+
+// The save's: 0 without one. The main program asks before init_save_system
+uint8_t dmg_look_saved(void) BANKED {
+    ENABLE_RAM;
+    volatile uint8_t *sram = SRAM_BASE_ADDR;
+    uint8_t v = 0;
+    if (sram[0] == SAVE_MAGIC_0 && sram[1] == SAVE_MAGIC_1 && sram[2] == SAVE_MAGIC_2 && sram[3] == SAVE_MAGIC_3)
+        v = sram[LOOK_OFS] & LOOK_BIT;
+    DISABLE_RAM;
+    return v;
+}
+
+void dmg_look_save(uint8_t on) BANKED {
+    ENABLE_RAM;
+    SRAM_BASE_ADDR[LOOK_OFS] = on ? LOOK_BIT : 0;
+    DISABLE_RAM;
+    save_game_data();   // (keeps that bit, writes the others)
+}
+
 void save_game_data(void) BANKED {
     ENABLE_RAM;
     volatile uint8_t *sram = SRAM_BASE_ADDR;
+    uint8_t look = sram[LOOK_OFS] & LOOK_BIT;
 
     sram[0] = SAVE_MAGIC_0;
     sram[1] = SAVE_MAGIC_1;
@@ -378,7 +402,7 @@ void save_game_data(void) BANKED {
 
     sram[5 + V10_SAVE_LEVELS * 2 + 0] = setting_music_enabled;
     sram[5 + V10_SAVE_LEVELS * 2 + 1] = setting_sfx_enabled;
-    sram[5 + V10_SAVE_LEVELS * 2 + 2] = (uint8_t)(setting_dmg_gradient | (setting_dmg_30fps << 1) | (setting_bg_shades << 2) | (setting_bg_stripes << 3) | (setting_flip_ab << 5) | (setting_bold_spikes << 6));
+    sram[5 + V10_SAVE_LEVELS * 2 + 2] = (uint8_t)(setting_dmg_gradient | (setting_dmg_30fps << 1) | (setting_bg_shades << 2) | (setting_bg_stripes << 3) | (setting_flip_ab << 5) | (setting_bold_spikes << 6) | look);
     sram[5 + V10_SAVE_LEVELS * 2 + 3] = setting_show_bg_enabled;
     sram[5 + V10_SAVE_LEVELS * 2 + 4] = setting_parallax_enabled;
     sram[5 + V10_SAVE_LEVELS * 2 + 5] = setting_effects_enabled;

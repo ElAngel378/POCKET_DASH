@@ -54,6 +54,7 @@ typedef struct {
 #include "sgb.h"
 #include "sgb_menu.h"
 #include "sgb_border.h"
+#include "dmg_look.h"
 
 static const char * const toggle_labels[] = { "OFF", "ON" };
 static const char * const ship_cam_labels[] = { "A", "B" };
@@ -69,6 +70,7 @@ static const char * const checkpoints_labels[] = { "OFF", "AUTO" };
 #define SHOW_BG_STA 2u      // a still background (no parallax)
 // (in scratch_buf, which nothing else uses here: WRAM is full)
 #define ui_show_bg scratch_buf[0]
+#define ui_look    scratch_buf[2]   // DMG LOOK: 1 on (dmg_look.h)
 #define ui_bg_mode scratch_buf[1]   // BG MODE: 0 A .. 3 D, bg_modes
 // The background boxes' shades (0 the old ones, more contrast; 1 GDA's, brighter) and the stripes
 // instead of a flat box of sky behind spikes and other objects (CGB: STRIPES_A they move with the
@@ -79,6 +81,7 @@ static void ui_load(void) {
     ui_show_bg = !setting_show_bg_enabled ? SHOW_BG_OFF : setting_parallax_enabled ? SHOW_BG_ON : SHOW_BG_STA;
     // (bg_modes the other way. Not a search through it: SDCC 4.5 compared setting_bg_stripes with
     // itself there, and every mode without shades showed as D)
+    ui_look = (dmg_look_on() == 1u);
     ui_bg_mode = setting_bg_shades ? 1u : (setting_bg_stripes == STRIPES_A) ? 2u : (setting_bg_stripes == STRIPES_B) ? 3u : 0u;
 }
 
@@ -140,12 +143,21 @@ static const SettingItem settings_list[] = {
     { "SHIP CAM",     SETTING_TYPE_TOGGLE, &setting_old_ship_cam,     0, 1, ship_cam_labels, on_setting_change },
     { "CHECKPOINT",   SETTING_TYPE_TOGGLE, &setting_auto_checkpoints, 0, 1, checkpoints_labels, on_setting_change },
     { "FLIP A/B",     SETTING_TYPE_TOGGLE, &setting_flip_ab,          0, 1, toggle_labels, on_setting_change },
+    { "DMG LOOK",     SETTING_TYPE_ACTION, &ui_look,                  0, 1, toggle_labels, NULL },  // A: the other one, and a restart
     { "WIPE SAVE",    SETTING_TYPE_ACTION, NULL,                      0, 0, NULL, NULL }   // opens the wipe box
 };
 // GRADIENT, 30 FPS and BOLD SPIKES (rows 2 .. 4) only exist on DMG
 #define HIDE_GRADIENT ((_cpu == CGB_TYPE || sgb_present) ? 3u : 0u)
-#define SET_ITEM(i) ((uint8_t)((i) + (((i) >= 2u) ? HIDE_GRADIENT : 0u)))
-#define NUM_SETTINGS ((uint8_t)(sizeof(settings_list) / sizeof(settings_list[0]) - HIDE_GRADIENT))
+// DMG LOOK (the last but one) only where there is a choice, not on a plain DMG
+#define LOOK_ROW ((uint8_t)(sizeof(settings_list) / sizeof(settings_list[0]) - 2u))
+#define HIDE_LOOK ((dmg_look_on() == 0xFFu) ? 1u : 0u)
+static uint8_t set_item(uint8_t i) {
+    if (i >= 2u) i += HIDE_GRADIENT;
+    if (i >= LOOK_ROW) i += HIDE_LOOK;
+    return i;
+}
+#define SET_ITEM(i) set_item(i)
+#define NUM_SETTINGS ((uint8_t)(sizeof(settings_list) / sizeof(settings_list[0]) - HIDE_GRADIENT - HIDE_LOOK))
 #define VISIBLE_ROWS 5
 
 static void reset_audio_full(void) {
@@ -204,7 +216,7 @@ static void render_setting_row(uint8_t visible_row, uint8_t item_idx) {
 
     if (_cpu == CGB_TYPE) {
         VBK_REG = 1;
-        fill_bkg_rect(ROW_X, row_y, ROW_COLS, 1, item->type == SETTING_TYPE_ACTION ? PAL_RED : PAL_BOARD);
+        fill_bkg_rect(ROW_X, row_y, ROW_COLS, 1, !item->val_ptr ? PAL_RED : PAL_BOARD);
         VBK_REG = 0;
     }
     set_bkg_tiles(ROW_X, row_y, ROW_COLS, 1, line);
@@ -291,7 +303,9 @@ static uint8_t wb_wipe(uint8_t sel) {
         clear_all_level_saves();
         wb_text(6, 2, "PROGRESS #WIPED#");
     } else {
+        if (dmg_look_on() == 1u) dmg_look_save(0);
         clear_settings();
+        if (dmg_look_on() == 1u) return 1;   // (back to the colours: a restart)
         ui_load();
         wb_text(6, 3, "MEMORY #WIPED#");
     }
@@ -446,14 +460,19 @@ GameState update_settings_state(void) BANKED {
         if (pressed & (J_LEFT | J_RIGHT | J_A)) {
             const SettingItem *item = &settings_list[SET_ITEM(current_sel)];
             if (item->type == SETTING_TYPE_ACTION) {
+                if ((pressed & J_A) && item->val_ptr) {
+                    ui_look ^= 1u;
+                    render_setting_row((uint8_t)(current_sel - scroll_offset), current_sel);
+                    dmg_look_save(ui_look);
+                    leave_settings();
+                    dmg_look_restart();
+                }
                 if (pressed & J_A) {
                     uint8_t r = wipe_box();
                     if (r == 2u) wiped = 1;
                     if (r == 1u) {
                         leave_settings();
-                        disable_interrupts();
-                        NR52_REG = 0;
-                        reset();   // boots again, without a save
+                        dmg_look_restart();   // boots again, without a save
                     }
                     render_all_settings(current_sel, scroll_offset);
                     prev_joy = joypad();

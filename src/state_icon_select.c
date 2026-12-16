@@ -129,7 +129,7 @@ static void refresh_preview_palette(void) {
 static uint8_t cursor_prop(uint8_t section) {
     // CGB palette 0/1, DMG OBP0/OBP1
     if (section == active_section) return 0;
-    return (_cpu == CGB_TYPE) ? 1 : S_PALETTE;
+    return (_cpu == CGB_TYPE) ? 1 : (S_PALETTE | 1);   // (| 1: dmg_look.h)
 }
 
 static void place_brackets(uint8_t oam, uint8_t x, uint8_t y, uint8_t size, uint8_t prop) {

@@ -26,6 +26,7 @@ BANKREF_EXTERN(chr_gb)   // base level tile sheet (src/graphics/tileset.c)
 #include "fade.h"
 #include "sgb.h"
 #include "sgb_border.h"
+#include "dmg_look.h"
 #include "death_effect.h"
 #include "save_manager.h"
 #include "icon_catalog.h"
@@ -618,6 +619,7 @@ static void reload_level_state(uint8_t idx) {
     cached_collision_col = 0xFFFF;
     move_bkg(0, (uint8_t)cam_py);
     BGP_REG = bg_pals[dmg_shown_bg_idx(target_bg_idx)];
+    DMG_LOOK_SYNC();
     if (_cpu == CGB_TYPE) {
         famidash_reset_bg_palettes(idx);
     } else {
@@ -944,6 +946,7 @@ static uint8_t pause_menu(uint8_t idx) {
         BGP_REG = saved_bgp;
         OBP0_REG = saved_obp0;
         OBP1_REG = saved_obp1;
+        DMG_LOOK_SYNC();
         dmg_pause_colours(0);
     }
 
@@ -1312,6 +1315,7 @@ static void practice_respawn(uint8_t idx) {
         BGP_REG = bg_pals[apply_idx];
         OBP0_REG = (apply_idx == 3) ? DMG_OBP_ON_BLACK : BGP_REG;
         OBP1_REG = dmg_player_obp(apply_idx);
+        DMG_LOOK_SYNC();
         sgb_set_sky((uint8_t)cp->bg_palettes[0]);   // (DMG leaves the CGB palette copy unused: the sky id)
         sgb_flush();
     }
@@ -2186,6 +2190,7 @@ void play_level(uint8_t idx) BANKED {
             if (debug_ly > debug_max_ly) debug_max_ly = debug_ly;
         }
 #endif
+        if (DMG_LOOK_GBC()) dmg_look_oam();
         PROF_MARK(9);   // waiting for VBlank
         if (!fps_present) continue;
         bg_wait_vbl();

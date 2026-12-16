@@ -1,6 +1,7 @@
 #include <gb/gb.h>
 #include <gb/cgb.h>
 #include <stdint.h>
+#include "dmg_look.h"
 #include "bg_stream.h"
 #include "bg_parallax.h"
 #include "famidash_bg.h"
@@ -469,9 +470,17 @@ void bg_parallax_vbl_isr(void) {
     uint8_t *map = (LCDC_REG & LCDCF_BG9C00) ? (uint8_t *)0x9C00 : (uint8_t *)0x9800;
     if (bg_dmg_pal_pending) {
         bg_dmg_pal_pending = 0;
+        // (the DMG look on a GBC: palettes to write, only when the shades change)
+        uint8_t gbc = GBC_HARDWARE() && (BGP_REG != bg_dmg_bgp || OBP0_REG != bg_dmg_obp0 || OBP1_REG != bg_dmg_obp1);
         BGP_REG = bg_dmg_bgp;
         OBP0_REG = bg_dmg_obp0;
         OBP1_REG = bg_dmg_obp1;
+        if (gbc) {
+            uint8_t prev_b = _current_bank;
+            SWITCH_ROM(BANK(dmg_look));
+            dmg_look_write();
+            SWITCH_ROM(prev_b);
+        }
     }
     uint8_t ly = LY_REG;
     // The interrupted code may be in the middle of a VRAM bank-1 write.

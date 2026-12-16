@@ -8,6 +8,7 @@
 #include "sgb.h"
 #include "sgb_border.h"
 #include "sgb_menu.h"
+#include "dmg_look.h"
 #include "assets.h"
 #include "save_manager.h"
 #include "graphics/sgb_border_data.h"
@@ -84,6 +85,17 @@ static uint8_t put_number(uint8_t n, uint8_t x) {
     return x + 8u;
 }
 
+// DMG LOOK: the SGB keeps its greys, so it has to cover the GB's screen itself: 2 black, 0 as it is
+static void mask(uint8_t mode) {
+    uint8_t pkt[16];
+    if (sgb_in_level < SGB_DMG_TOTAL) return;
+    if (sgb_gap) delay((uint16_t)sgb_gap * 17u);
+    memset(pkt, 0, sizeof pkt);
+    pkt[0] = (uint8_t)((SGB_MASK_EN << 3) | 1u);
+    pkt[1] = mode;
+    sgb_send_packet(pkt);
+}
+
 static void show(uint8_t level, uint8_t all) {
     uint8_t lcdc = LCDC_REG, bgp = BGP_REG, scx = SCX_REG, scy = SCY_REG, ie = IE_REG, pct, coins = 0;
     if (level == SGB_BORDER_TOTAL) {
@@ -101,6 +113,7 @@ static void show(uint8_t level, uint8_t all) {
     if (pct > 100u) pct = 100u;
 
     IE_REG = ie & TIM_IFLAG;   // the music goes on; no handler changes the screen
+    mask(2);
     if (sgb_gap) { delay((uint16_t)sgb_gap * 17u); sgb_gap = 0; }
     display_off();
     uint8_t *map = (uint8_t *)0x9800u, t = 0;
@@ -130,6 +143,7 @@ static void show(uint8_t level, uint8_t all) {
     sgb_gap = 1;       // (the menus' fade in then waits for a VBlank before it changes the shades)
     BGP_REG = 0xFFu;   // the SGB shows the last picture while the LCD is off: black, not the border's tiles
     delay(40);
+    mask(0);
     display_off();
     memset((uint8_t *)0x8800u, 0, 0x1400u);
     BGP_REG = bgp;
@@ -141,11 +155,12 @@ static void show(uint8_t level, uint8_t all) {
 }
 
 void sgb_border_load(void) BANKED {
-    if (sgb_present) show(SGB_BORDER_TOTAL, 1);
+    if (sgb_present || sgb_in_level == SGB_DMG_TOTAL) show(SGB_BORDER_TOTAL, 1);
 }
 
 void sgb_border_show(uint8_t level) BANKED {
-    if (!sgb_present) return;
+    if (sgb_in_level >= SGB_DMG_TOTAL) sgb_in_level = (level == SGB_BORDER_TOTAL) ? SGB_DMG_TOTAL : SGB_DMG_LEVEL;
+    else if (!sgb_present) return;
     if (sgb_in_level == 1u) sgb_menu_black();   // (again after a level complete: its colours are still on)
     show(level, 0);
 }

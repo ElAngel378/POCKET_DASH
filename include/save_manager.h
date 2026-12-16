@@ -33,6 +33,8 @@ void clear_all_level_saves(void) BANKED;
 void clear_settings(void) BANKED;
 void clear_whole_save(void) BANKED;
 void save_game_data(void) BANKED;
+uint8_t dmg_look_saved(void) BANKED;         // DMG LOOK (dmg_look.h): not 0 when it is on
+void dmg_look_save(uint8_t on) BANKED;
 void record_level_progress(uint8_t level_idx, uint8_t pct, uint8_t is_practice) BANKED;
 void record_level_coins(uint8_t level_idx, uint8_t coins) BANKED;
 void record_level_progress_from_cam(uint8_t level_idx, uint16_t cam_x, uint16_t max_x, uint8_t is_practice) BANKED;

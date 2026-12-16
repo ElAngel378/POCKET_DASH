@@ -158,7 +158,7 @@ void restore_death_tiles(void) BANKED {
 }
 
 void draw_pause_menu_sprites(uint8_t selected_btn) BANKED {
-    uint8_t prop_txt = (_cpu == CGB_TYPE) ? S_PAL(7) : S_PALETTE;
+    uint8_t prop_txt = (_cpu == CGB_TYPE) ? S_PAL(7) : (S_PALETTE | 1);   // (| 1: dmg_look.h)
     uint8_t prop_play = (_cpu == CGB_TYPE) ? S_PAL(6) : 0;
     uint8_t prop_misc = (_cpu == CGB_TYPE) ? S_PAL(5) : 0;
     // CGB: the bottom sprites have the dark green palettes; the Menu / Restart circles sit 4 px

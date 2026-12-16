@@ -2,6 +2,7 @@
 // Music: the Furnace songs (include/music.h)
 
 #include <gb/gb.h>
+#include "dmg_look.h"
 #include "music.h"
 #include "furplayer.h"
 #include "settings.h"
@@ -60,7 +61,7 @@ void sound_init(void) BANKED {
     NR50_REG = 0x77;
     fur_zalt = 0x11;
     fur_gamb = 0;
-    if (_cpu == CGB_TYPE) {
+    if (GBC_HARDWARE()) {   // (the DMG look too: the sound chip is the same)
         NR21_REG = 0xC0;
         NR23_REG = 0xFF;
         // the first way that really ends at 7 (measured 2026-11-30): (09, 11, 08) on hardware,

@@ -72,6 +72,8 @@ $(TEMPDIR)/fade.o $(TEMPDIR)/menu_icon_cut.o $(TEMPDIR)/sgb.o $(TEMPDIR)/sgb_lis
 # the SGB's own menu graphics (tools/sgb_art.py: by hand, it needs Pillow)
 $(TEMPDIR)/sgb_title.o: src/graphics/sgb_title_art.h
 $(TEMPDIR)/sgb_lists.o: src/graphics/sgb_lists_art.h
+# DMG LOOK
+$(TEMPDIR)/dmg_look.o $(TEMPDIR)/main.o $(TEMPDIR)/sgb.o $(TEMPDIR)/sgb_border.o $(TEMPDIR)/fade.o $(TEMPDIR)/gameplay.o $(TEMPDIR)/bg_parallax_phases.o $(TEMPDIR)/music_select.o $(TEMPDIR)/state_settings.o: include/dmg_look.h include/save_manager.h
 # the SGB border (tools/sgb_border.py: by hand too)
 $(TEMPDIR)/sgb_border.o: src/graphics/sgb_border_data.h include/sgb_menu.h
 $(TEMPDIR)/sgb_border.o $(TEMPDIR)/gameplay.o $(TEMPDIR)/main.o $(TEMPDIR)/sgb.o $(TEMPDIR)/state_settings.o: include/sgb_border.h

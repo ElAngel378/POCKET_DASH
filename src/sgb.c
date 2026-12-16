@@ -7,6 +7,7 @@
 #include "sgb.h"
 #include "sgb_menu.h"
 #include "sgb_border.h"
+#include "dmg_look.h"
 #include "famidash_bg.h"
 #include "save_manager.h"
 #include "fade.h"
@@ -88,6 +89,25 @@ void sgb_init(void) BANKED {
   if (_cpu == CGB_TYPE) return;   // a GBC / GBA is no SGB (and has its own colors)
   sgb_present = sgb_check();
   if (!sgb_present) return;
+  if (dmg_look_saved()) {
+    // greys for good, in all four palettes (a restart from the colours leaves its own ones, and their
+    // areas); from here on the game takes it for a DMG, only the border stays
+    uint8_t pkt[16];
+    delay(100);
+    for (uint8_t i = 0; i < 2u; i++) {
+      memset(pkt, 0, sizeof pkt);
+      pkt[0] = (uint8_t)((i ? (SGB_PAL_23 << 3) : (SGB_PAL_01 << 3)) | 1u);
+      pkt[1] = 0xFF; pkt[2] = 0x7F;             // 31, 31, 31 (colour 0: shared)
+      pkt[3] = pkt[9] = 0xB5; pkt[4] = pkt[10] = 0x56;    // 21
+      pkt[5] = pkt[11] = 0x4A; pkt[6] = pkt[12] = 0x29;   // 10, then 0
+      sgb_send_packet(pkt);
+      delay(100);
+    }
+    sgb_gap = 0;
+    sgb_present = 0;
+    sgb_in_level = SGB_DMG_TOTAL;
+    return;
+  }
   sgb_menu_load();   // the menus' colours, black until the first one fades in
 }
 
@@ -231,6 +251,7 @@ void dmg_pause_colours(uint8_t on) BANKED {
     BGP_REG = dim_dmg_byte(BGP_REG, 1);
     OBP0_REG = 0x90;
     OBP1_REG = 0x1C;
+    DMG_LOOK_SYNC();
     return;
   }
   if (on) {
@@ -248,6 +269,7 @@ void dmg_pause_colours(uint8_t on) BANKED {
 }
 
 void sgb_leave_level(void) BANKED {
+  if (sgb_in_level == SGB_DMG_LEVEL) { sgb_border_show(SGB_BORDER_TOTAL); return; }
   sgb_dark_sky = 0;
   sgb_menu_black();   // the menu's own come with its fade in
   sgb_border_show(SGB_BORDER_TOTAL);

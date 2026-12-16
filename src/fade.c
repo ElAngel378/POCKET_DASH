@@ -5,6 +5,7 @@
 #include "famidash_bg.h"
 #include "collision.h"
 #include "sgb_menu.h"
+#include "dmg_look.h"
 
 // CGB palette RAM ignores writes (and reads 0xFF) while the LCD draws a line (mode 3). GBDK's
 // set_bkg_palette / set_sprite_palette write without checking: called late in a frame they
@@ -110,12 +111,14 @@ void fade_set_dmg_palettes(uint8_t bgp, uint8_t obp0, uint8_t obp1) BANKED {
     BGP_REG = bgp;
     OBP0_REG = obp0;
     OBP1_REG = obp1;
+    DMG_LOOK_SYNC();
 }
 
 void fade_restore_dmg_palettes(void) {
     BGP_REG = shadow_bgp;
     OBP0_REG = shadow_obp0;
     OBP1_REG = shadow_obp1;
+    DMG_LOOK_SYNC();
 }
 
 // Takes the palettes a state set directly (set_*_palette, BGP/OBP registers) as the fade target,
@@ -154,6 +157,7 @@ void fade_set_black(void) BANKED {
         BGP_REG = 0xFF;
         OBP0_REG = 0xFF;
         OBP1_REG = 0xFF;
+        DMG_LOOK_SYNC();
     }
 }
 
@@ -237,6 +241,7 @@ void fade_to_black(uint8_t delay_frames) BANKED {
             BGP_REG = dim_dmg_byte(shadow_bgp, (uint8_t)step);
             OBP0_REG = dim_dmg_byte(shadow_obp0, (uint8_t)step);
             OBP1_REG = dim_dmg_byte(shadow_obp1, (uint8_t)step);
+            DMG_LOOK_SYNC();
             for (f = 1; f < delay_frames; f++) wait_vbl_done();
         }
     }
@@ -259,6 +264,7 @@ void fade_from_black(uint8_t delay_frames) BANKED {
             BGP_REG = dim_dmg_byte(shadow_bgp, step);
             OBP0_REG = dim_dmg_byte(shadow_obp0, step);
             OBP1_REG = dim_dmg_byte(shadow_obp1, step);
+            DMG_LOOK_SYNC();
             for (f = 1; f < delay_frames; f++) wait_vbl_done();
             if (step == 0) break;
         }

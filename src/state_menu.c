@@ -2051,7 +2051,7 @@ void help_text_row(uint8_t p, uint8_t r, uint8_t *tiles, uint8_t *attrs) BANKED;
 #define HP_DMGI_ORB    (HP_T_DMGI + 0u)    // the yellow orb (sp_draw.c DMG_ICON_ORB_YELLOW)
 #define HP_DMGI_PAD    (HP_T_DMGI + 6u)    // the yellow pad
 #define HP_T_DMGP   92u   // DMG: the page's portal as DMG gameplay paints it (18 tiles)
-#define HP_DMG_OBJ  S_PALETTE   // DMG: the objects' colours in OBP1 (outline black)
+#define HP_DMG_OBJ  (S_PALETTE | 1)   // DMG: the objects' colours in OBP1 (outline black)
 
 // the page's icon: through mc_art_load (bank 0), into scratch_buf
 static void hp_icon_tiles(const uint8_t *src) {

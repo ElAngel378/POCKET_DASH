@@ -237,8 +237,8 @@ static void setup_arrow_sprites(void) {
     // Progress bar end caps
     move_sprite(8, 32, 112); set_sprite_tile(8, 4); set_sprite_prop(8, 1 | S_PALETTE);
     move_sprite(9, 136, 112); set_sprite_tile(9, 6); set_sprite_prop(9, 1 | S_PALETTE);
-    move_sprite(10, 32, 128); set_sprite_tile(10, 4); set_sprite_prop(10, 2 | S_PALETTE);
-    move_sprite(11, 136, 128); set_sprite_tile(11, 6); set_sprite_prop(11, 2 | S_PALETTE);
+    move_sprite(10, 32, 128); set_sprite_tile(10, 4); set_sprite_prop(10, ((_cpu == CGB_TYPE) ? 2 : 1) | S_PALETTE);
+    move_sprite(11, 136, 128); set_sprite_tile(11, 6); set_sprite_prop(11, ((_cpu == CGB_TYPE) ? 2 : 1) | S_PALETTE);
 
     // Difficulty face: tiles TL, TR, BL, BR; CGB palettes 3 (top row) / 4 (bottom row)
     for (uint8_t i = 0; i < 4; i++) {
