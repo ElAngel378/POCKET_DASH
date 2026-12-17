@@ -1504,20 +1504,18 @@ void mj_write_column(uint16_t map_col, uint8_t reversed, uint8_t map_hi) BANKED 
     VBK_REG = 0;
 }
 
-// Map row `row` (all 16 ring positions, the columns loaded_r maps them to) into the BG map at
-// map_hi << 8. CGB, display on.
-void mj_build_row(uint8_t row, uint16_t loaded_r, const uint8_t* map, uint16_t map_w, uint8_t map_bank, uint8_t reversed, uint8_t map_hi) BANKED {
-    uint8_t *base = (uint8_t *)((uint16_t)map_hi << 8) + ((uint16_t)(row & 15u) << 6);
-    for (uint8_t half = 0; half < 2; half++) {
-        build_row_slots((uint8_t)(half << 3), BG_RJ_SLOTS, row, loaded_r, map, map_w, map_bank, reversed);
-        uint8_t *d = base + (uint8_t)(half << 4);
-        for (uint8_t b = 0; b < 2; b++) {
-            VBK_REG = b;
-            mjw_src = b ? row_attrs[0] : row_tiles[0]; mjw_dst = d; mjw_n = 2;
-            mj_write_run_asm();
-            mjw_src = b ? row_attrs[1] : row_tiles[1]; mjw_dst = d + 32; mjw_n = 2;
-            mj_write_run_asm();
-        }
+// Map row `row` (part 0..3: 4 of the 16 ring positions, the columns loaded_r maps them to) into the
+// BG map at map_hi << 8. CGB, display on. (All 16 in one step took ~75 lines: a dropped frame each
+// time the view moved up or down near a portal.)
+void mj_build_row(uint8_t row, uint8_t part, uint16_t loaded_r, const uint8_t* map, uint16_t map_w, uint8_t map_bank, uint8_t reversed, uint8_t map_hi) BANKED {
+    uint8_t *d = (uint8_t *)((uint16_t)map_hi << 8) + ((uint16_t)(row & 15u) << 6) + (uint8_t)(part << 3);
+    build_row_slots((uint8_t)(part << 2), 4, row, loaded_r, map, map_w, map_bank, reversed);
+    for (uint8_t b = 0; b < 2; b++) {
+        VBK_REG = b;
+        mjw_src = b ? row_attrs[0] : row_tiles[0]; mjw_dst = d; mjw_n = 1;
+        mj_write_run_asm();
+        mjw_src = b ? row_attrs[1] : row_tiles[1]; mjw_dst = d + 32; mjw_n = 1;
+        mj_write_run_asm();
     }
     VBK_REG = 0;
 }

@@ -242,8 +242,8 @@ uint8_t view_rev;   // the orientation on screen (player.reversed: the one the g
 // scroll. Elsewhere (DMG) mirror_reload() redraws everything with the display off.
 #define OBJ_MIRROR_PORTAL 126
 #define OBJ_MIRROR_EXIT   121
-#define MJ_LY_LIMIT 96u        // build a row only before this line
-#define MJ_LY_LIMIT_MIXED 72u  // the same with palettes per quarter (up to ~70 lines)
+#define MJ_LY_LIMIT 106u       // build a part (4 cells) of a row only before this line (~20 lines)
+#define MJ_LY_LIMIT_MIXED 100u // the same with palettes per quarter
 // A step must end before VBlank with the music interrupt's worst case (~20 lines) on top: the
 // limits 120-134 (2026-11-13) ended busy frames at line ~140 and dropped one frame in ten near a
 // portal, and every dropped frame skips a parallax step
@@ -262,7 +262,7 @@ static uint8_t mj_map_hi;      // its address >> 8 (0x98 / 0x9C)
 static uint16_t mj_next;       // next map column to build into it
 static uint8_t mj_row_pending; // map row to write into it (the band moved), 0xFF: none
 static uint8_t mj_far;         // a mirror portal ahead that is not loaded yet (checked every 8th frame)
-static uint8_t mj_part;        // parts of column mj_next worked out (mj_prepare_column)
+static uint8_t mj_part;        // parts of column mj_next worked out (mj_prepare_column), or of the row built
 static uint8_t mj_wait;        // frames player.reversed != view_rev
 static uint8_t mj_frame;       // bg_vbl_frames when this game loop iteration started
 // the view is closing or closed (fade.c): its map gets sky only
@@ -1090,7 +1090,7 @@ static void mirror_job(uint16_t px) {
     // that runs into VBlank costs a frame, the wrong view lasted ten in a busy part of a level)
     if (needed) limit = part_limit = write_limit = MJ_LY_RUSH;
     // the view fully closed (only the sky and the HUD on screen): parts a little later still
-    if (mirror_fx_state == MIRROR_FX_CLOSED) limit = part_limit = MJ_LY_CLOSED;
+    if (mirror_fx_state == MIRROR_FX_CLOSED) part_limit = MJ_LY_CLOSED;
     while (bg_vbl_frames == mj_frame) {
         if (mj_active == 2) {
             if (mj_row_pending == 0xFF) {
@@ -1101,8 +1101,11 @@ static void mirror_job(uint16_t px) {
             mj_active = 1;
         } else if (mj_row_pending != 0xFF) {
             if (LY_REG >= limit) break;
-            mj_build_row(mj_row_pending, mj_next ? mj_next - 1u : 0, level_map, level_map_w, level_map_bank, mj_target, mj_map_hi);
-            mj_row_pending = 0xFF;
+            mj_build_row(mj_row_pending, mj_part, mj_next ? mj_next - 1u : 0, level_map, level_map_w, level_map_bank, mj_target, mj_map_hi);
+            if (++mj_part == 4u) {
+                mj_part = 0;
+                mj_row_pending = 0xFF;
+            }
         } else if (mj_next < end) {
             if (LY_REG >= part_limit) break;
             if (!mj_prepare_column(mj_next, level_map, level_map_bank, mj_target, mj_part)) break;

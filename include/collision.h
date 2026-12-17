@@ -110,7 +110,7 @@ void bg_map_reflect(void) BANKED;
 uint8_t mj_prepare_column(uint16_t map_col, const uint8_t* map, uint8_t map_bank, uint8_t reversed, uint8_t part) BANKED;
 void mj_write_column(uint16_t map_col, uint8_t reversed, uint8_t map_hi) BANKED;
 extern uint8_t bm_mixed;   // the level has cells with a palette per quarter: its columns take longer
-void mj_build_row(uint8_t row, uint16_t loaded_r, const uint8_t* map, uint16_t map_w, uint8_t map_bank, uint8_t reversed, uint8_t map_hi) BANKED;
+void mj_build_row(uint8_t row, uint8_t part, uint16_t loaded_r, const uint8_t* map, uint16_t map_w, uint8_t map_bank, uint8_t reversed, uint8_t map_hi) BANKED;
 // Saw animation (see mt_renderer.c): call before waiting for VBlank, the VBlank handler uploads
 void saw_anim_request(void) BANKED;
 void saw_set_reversed(uint8_t reversed) BANKED;   // DMG mirror portal (mt_renderer.c)

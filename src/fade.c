@@ -294,6 +294,9 @@ typedef struct {
 // k / CU_FRAMES of 11 columns on the left and 10 on the right are covered
 #define CU_FRAMES 14u
 #define CU (*(curtain_t *)step_bkg)
+// (tables: the divisions took ~8 lines of the frame)
+static const uint8_t cu_left[CU_FRAMES + 1u] = {0, 1, 2, 3, 4, 4, 5, 6, 7, 8, 8, 9, 10, 11, 11};
+static const uint8_t cu_right[CU_FRAMES + 1u] = {0, 1, 2, 3, 3, 4, 5, 5, 6, 7, 8, 8, 9, 10, 10};
 // the fade's own, in the place of the sprite palette it leaves alone (the HUD's)
 #define DZ_F (((uint8_t *)step_spr)[56])    // frames so far
 #define DZ_T (((uint8_t *)step_spr)[57])    // eighths of the step being worked out
@@ -489,8 +492,8 @@ static void cu_frame(uint8_t scx) {
         // then the opening narrows from both sides on time
         uint8_t k = CU.k;
         if (k < CU_FRAMES) CU.k = ++k;
-        uint8_t l = (uint8_t)(s + (uint8_t)((uint8_t)(k * 11u + (CU_FRAMES - 1u)) / CU_FRAMES));
-        uint8_t r = (uint8_t)(s + 21u - (uint8_t)((uint8_t)(k * 10u + (CU_FRAMES - 1u)) / CU_FRAMES));
+        uint8_t l = (uint8_t)(s + cu_left[k]);
+        uint8_t r = (uint8_t)(s + 21u - cu_right[k]);
         while (n < 3u && CU.open_l != CU.open_r) {
             if ((int8_t)(CU.open_l - l) < 0) CU.x[n++] = (uint8_t)(CU.open_l++ & 31u);
             else if ((int8_t)(CU.open_r - r) > 0) CU.x[n++] = (uint8_t)(--CU.open_r & 31u);
@@ -569,12 +572,14 @@ static void dz_mix_asm(palette_color_t *dst, const palette_color_t *src) __naked
         jr      Z, 3$
         srl     b
         rr      c                       ; bc = colour >> 2
+        ld      a, b
+        and     a, #0x1C                ; (before the sum: it clears the carry. Green lost 8, a purple flash)
+        ld      b, a
         ld      a, c
         and     a, #0xE7
         add     a, e
         ld      e, a
         ld      a, b
-        and     a, #0x1C
         adc     a, d
         ld      d, a                    ; + a quarter
     3$:
