@@ -1,6 +1,7 @@
 #pragma bank 12
 
 #include "player.h"
+#include "stats.h"
 #include "collision.h"
 #include "bg_stream.h"
 #include "debug_mode.h"
@@ -901,6 +902,7 @@ uint8_t player_update(
                 int16_t jf = mini ? MINI_JUMP_FORCE : JUMP_FORCE;
                 p->vel_y.w = (p->gravity_flipped) ? -jf : jf;
                 p->on_ground = 0;
+                stat_jumps++;
                 was_on_ground = 2;      // jumped from the ground (cube_turn_update)
             } else if (p->mode == MODE_BALL && !p->ball_switched) {
                 p->gravity_flipped = !p->gravity_flipped;
@@ -908,6 +910,7 @@ uint8_t player_update(
                 p->vel_y.w = (p->gravity_flipped) ? -sv : sv;
                 p->on_ground = 0;
                 p->ball_switched = 1;
+                stat_jumps++;
             }
         }
     }
@@ -918,6 +921,7 @@ uint8_t player_update(
     if (p->mode == MODE_UFO && (joy & J_A) && !(p->last_joy & J_A) && !p->ufo_orbed) {
         int16_t jv = mini ? MINI_UFO_JUMP_VEL : UFO_JUMP_VEL;
         p->vel_y.w = (p->gravity_flipped) ? -jv : jv;
+        stat_jumps++;
         p->on_ground = 0;
     }
     p->ufo_orbed = 0;

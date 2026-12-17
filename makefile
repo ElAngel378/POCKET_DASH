@@ -81,6 +81,10 @@ $(TEMPDIR)/sgb_border.o $(TEMPDIR)/gameplay.o $(TEMPDIR)/main.o $(TEMPDIR)/sgb.o
 $(TEMPDIR)/death_effect.o $(TEMPDIR)/sample_player.o $(TEMPDIR)/gameplay.o $(TEMPDIR)/state_play_level.o $(TEMPDIR)/state_level_complete.o $(TEMPDIR)/state_settings.o $(TEMPDIR)/furplayer.o $(TEMPDIR)/furplayer_core.o $(TEMPDIR)/music_select.o $(TEMPDIR)/state_music_test.o $(TEMPDIR)/furnace_songs.o $(TEMPDIR)/collision.o $(TEMPDIR)/sp_draw.o $(TEMPDIR)/main.o: include/furnace_songs.h include/music.h include/furplayer.h
 $(TEMPDIR)/save_manager.o $(TEMPDIR)/state_settings.o: include/settings.h
 $(TEMPDIR)/state_menu.o $(TEMPDIR)/state_level_complete.o $(TEMPDIR)/icon_pages.o $(TEMPDIR)/scratch.o: include/scratch.h
+# statistics, the trail, the new best text
+$(TEMPDIR)/stats.o $(TEMPDIR)/stats_page.o $(TEMPDIR)/save_manager.o $(TEMPDIR)/player.o $(TEMPDIR)/percent_hud.o $(TEMPDIR)/gameplay.o $(TEMPDIR)/state_new_menu_select.o $(TEMPDIR)/state_level_select.o: include/stats.h include/stats_rec.h
+$(TEMPDIR)/new_best.o: src/graphics/new_best_gfx.h
+$(TEMPDIR)/new_best.o $(TEMPDIR)/trail.o $(TEMPDIR)/percent_hud.o $(TEMPDIR)/gameplay.o $(TEMPDIR)/death_effect.o: include/trail.h include/percent_hud.h include/death_effect.h include/player.h
 # level maps (INCBIN): any changed map rebuilds the small level wrappers
 $(TEMPDIR)/level_%.o: $(wildcard levels/level_data/*.bin)
 

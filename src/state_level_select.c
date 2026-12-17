@@ -2,7 +2,7 @@
 // The extra levels (the wrench in the main menu): a GD-style list on the hanging table of the
 // settings (settings_bg.c, this bank). A row per level: its difficulty face (sprites), its name on
 // up to two lines and the best normal-mode percent, the rows lighter and darker by turns.
-// UP/DOWN move, A plays, B goes back.
+// UP/DOWN move, A plays, SELECT shows the statistics, B goes back.
 
 #include "states.h"
 #include "gameplay.h"
@@ -14,6 +14,7 @@
 #include "sgb.h"
 #include "sgb_art.h"
 #include "save_manager.h"
+#include "stats.h"
 #include "settings_bg.h"
 #include "scratch.h"
 #include <gb/gb.h>
@@ -364,12 +365,14 @@ GameState update_level_select_state(void) BANKED {
             for (uint8_t s = 0; s < 40; s++) hide_sprite(s);
             return STATE_PLAY_LEVEL;
         }
-        if (pressed & J_B) {
+        if (pressed & (J_B | J_SELECT)) {
             fade_capture_current();
             fade_to_black(2);
             HIDE_SPRITES;
             for (uint8_t s = 0; s < 40; s++) hide_sprite(s);
-            return STATE_MENU;
+            if (pressed & J_B) return STATE_MENU;
+            stats_page(selected);
+            return STATE_NEW_MENU_SELECT;
         }
     }
 }

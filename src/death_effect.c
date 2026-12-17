@@ -1,4 +1,4 @@
-#pragma bank 12
+#pragma bank 228
 
 #include "death_effect.h"
 #include "music.h"
@@ -7,6 +7,7 @@
 #include "settings.h"
 #include "end_fx_discs.h"
 #include "fade.h"
+#include "percent_hud.h"
 #include "bg_stream.h"   // mj_out
 
 // Practice mode: the crash takes the noise channel from the music this long, then the
@@ -198,7 +199,7 @@ uint8_t play_death_animation(uint8_t screen_x, uint8_t screen_y, uint8_t scroll_
             move_bkg((uint8_t)scroll_px, (uint8_t)cam_py);
         }
 
-        uint8_t oam_idx = 0;
+        uint8_t oam_idx = new_best ? new_best_draw(frame) : 0;   // "NEW BEST" over the effect
 
         // expanding circle, frames 0..23
         if (frame < 24) {
@@ -257,11 +258,24 @@ uint8_t play_death_animation(uint8_t screen_x, uint8_t screen_y, uint8_t scroll_
         wait_vbl_done();
     }
 
+    // a new best stays a bit longer (a new press of A goes on)
+    if (new_best) {
+        for (uint8_t frame = 38; frame < NEW_BEST_FRAMES; frame++) {
+            uint8_t pad = joypad();
+            if ((pad & (J_A | J_START)) && !(prev_pad & (J_A | J_START))) break;
+            prev_pad = pad;
+            uint8_t i = new_best_draw(frame);
+            while (i < 40u) shadow_OAM[i++].y = 0;
+            wait_vbl_done();
+        }
+    }
+
     for (uint8_t i = 0; i < 40; i++) {
         shadow_OAM[i].y = 0;
     }
     move_bkg((uint8_t)scroll_px, (uint8_t)cam_py);
     wait_vbl_done();
+    if (new_best) new_best_draw(NEW_BEST_END);
     return removes;
 }
 

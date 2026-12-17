@@ -24,4 +24,11 @@ void attempt_text_start(uint8_t show, uint16_t scroll_x, uint16_t cam_y) BANKED;
 void attempt_text_hide(void) BANKED;
 uint8_t attempt_text_draw(uint8_t oam, uint16_t scroll_x, uint16_t cam_y) BANKED;
 
+// A death: saves the run and shows it, "NEW BEST NN%" over the death effect included
+uint8_t death_show(uint8_t idx, uint8_t x, uint8_t y, uint8_t scx, uint8_t practice) BANKED;
+extern uint8_t new_best;                      // the new best percent, 0: none
+uint8_t new_best_draw(uint8_t f) BANKED;      // (death_effect.c)
+#define NEW_BEST_END 0xFFu                     // f once the sprites are gone: its palette back
+#define NEW_BEST_FRAMES 84                    // how long it stays, the death effect's frames included
+
 #endif

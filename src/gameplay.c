@@ -48,6 +48,8 @@ static void apply_custom_player_palette(void) {
 #include "pause_buttons.h"
 #include "debug_mode.h"
 #include "percent_hud.h"
+#include "trail.h"
+#include "stats.h"
 #include "bg_parallax.h"
 #include "cube_icon_frames.h"
 #include "mini_cube_frames.h"
@@ -179,8 +181,8 @@ static uint16_t level_map_h;
 static uint8_t level_tiles_bank;
 uint8_t level_map_bank;
 
-static uint16_t cam_px;
-static uint16_t cam_py;
+uint16_t cam_px;
+uint16_t cam_py;
 static uint16_t cam_py_max;
 uint16_t loaded_r;
 
@@ -201,7 +203,7 @@ static uint8_t col_job_slot;
 static uint8_t col_job_issued;  // slice handed to the VBlank handler, not yet acknowledged
 static uint8_t row0_job_issued;
 uint16_t col_job_col;    // column being / last written (columns up to loaded_r are wanted)
-static uint16_t max_scroll_px;
+uint16_t max_scroll_px;
 
 // No column or row job: the ring holds the columns up to loaded_r and the band's rows
 static void stream_jobs_reset(void) {
@@ -1353,34 +1355,14 @@ static void practice_respawn(uint8_t idx) {
 static void handle_death(uint8_t idx, uint8_t sprite_x_final, int16_t final_py, uint16_t scroll_px) {
     music_gate_off();   // the music runs freely until the loop starts again (practice: it keeps playing)
     mirror_fx_cancel();
-    uint8_t best = saved_level_progress(level_save_slot[idx], 0);
-    record_level_progress_from_cam(level_save_slot[idx], cam_px, max_scroll_px, practice_mode);
-    uint8_t removes = 0;
-    if (setting_effects_enabled) {
-        removes = play_death_animation(sprite_x_final, (uint8_t)final_py, (uint8_t)scroll_px, (uint8_t)cam_py, practice_mode);
-    } else {
-        if (setting_sfx_enabled) {
-            NR41_REG = 0x00;
-            NR42_REG = 0xF2;
-            NR43_REG = 0x43;
-            NR44_REG = 0x80;
-        }
-        for (uint8_t i = 0; i < 40; i++) shadow_OAM[i].y = 0;
-        move_bkg((uint8_t)scroll_px, (uint8_t)cam_py);
-        wait_vbl_done();
-    }
+    uint8_t removes = death_show(idx, sprite_x_final, (uint8_t)final_py, (uint8_t)scroll_px, practice_mode);
     while (removes > 0) {
         practice_remove_checkpoint();
         removes--;
     }
-    NR52_REG = 0x80;
-    NR51_REG = 0xFF;
-    NR50_REG = 0x77;
     if (practice_mode && practice_has_checkpoint()) {
         practice_respawn(idx);
     } else {
-        // a new best: the SGB border shows it (through the screen, whose tiles load again now)
-        if (saved_level_progress(level_save_slot[idx], 0) != best) sgb_border_show(idx);
         reload_level_state(idx);
     }
 }
@@ -2190,6 +2172,8 @@ void play_level(uint8_t idx) BANKED {
             if (debug_ly > debug_max_ly) debug_max_ly = debug_ly;
         }
 #endif
+        // the trail last: only the slots nothing else needs, and only with time left in the frame
+        if (LY_REG < TRAIL_LY && fps_present) previous_oam_index = trail_draw(previous_oam_index, sprite_x_final, (uint8_t)final_py, (uint8_t)cam_py);
         if (DMG_LOOK_GBC()) dmg_look_oam();
         PROF_MARK(9);   // waiting for VBlank
         if (!fps_present) continue;
@@ -2206,6 +2190,7 @@ void play_level(uint8_t idx) BANKED {
 
     music_gate_off();
     bg_parallax_isr_stop();
+    stats_flush(level_save_slot[idx]);
     if (lc_pending) {
         // Level complete: the level stays on screen (sprites included) and the song keeps
         // playing into STATE_LEVEL_COMPLETE until it finishes

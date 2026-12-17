@@ -2,6 +2,7 @@
 
 #include "save_manager.h"
 #include <gb/gb.h>
+#include "stats.h"
 
 BANKREF(save_manager)
 
@@ -119,10 +120,12 @@ static void clear_v13_slots(volatile uint8_t *sram) {
     sram[V13_OFS + V13_DATA_LEN] = V13_CHECKSUM(sram);
 }
 
-// Every slot that is only in SRAM: all 0
+// Every slot that is only in SRAM, and the statistics (stats.h): all 0
 static void clear_extra_slots(volatile uint8_t *sram) {
     for (uint8_t k = 0; k < V11_MORE * 3; k++) sram[V11_NORMAL_OFS + k] = 0;
     clear_v13_slots(sram);
+    volatile uint8_t *p = sram + STATS_OFS;
+    for (uint16_t k = STATS_LEN; k; k--) *p++ = 0;
 }
 
 // A save older than version 12: Clubstep's slot 20 (version 11) to 15, Madness's progress there

@@ -11,6 +11,7 @@
 #include "sgb_art.h"
 #include "menu_select_bg.h"
 #include "save_manager.h"
+#include "stats.h"
 #include "scratch.h"
 #include <gb/gb.h>
 #include <gb/cgb.h>
@@ -698,7 +699,7 @@ GameState update_new_menu_select_state(void) BANKED {
             HIDE_SPRITES;
             for (uint8_t s = 0; s < 40; s++) hide_sprite(s);
             return STATE_PLAY_LEVEL;
-        } else if (pressed & J_B) {
+        } else if (pressed & (J_B | J_SELECT)) {   // SELECT: the "i", the statistics
             if (_cpu == CGB_TYPE) fade_set_bkg_palette(0, 8, cgb_menu_pals);
             fade_to_black(2);
             disable_interrupts();
@@ -709,7 +710,9 @@ GameState update_new_menu_select_state(void) BANKED {
             HIDE_SPRITES;
             for (uint8_t s = 0; s < 40; s++) hide_sprite(s);
             SCX_REG = 0;
-            return STATE_MENU;
+            if (pressed & J_B) return STATE_MENU;
+            stats_page(selected);
+            return STATE_NEW_MENU_SELECT;
         }
 
         // Spring animation update

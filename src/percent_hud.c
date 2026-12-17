@@ -7,6 +7,12 @@
 #include "debug_mode.h"
 #include "pause_buttons.h"
 #include "sgb.h"
+#include "stats.h"
+#include "trail.h"
+#include "death_effect.h"
+#include "save_manager.h"
+#include "assets.h"
+#include "sgb_border.h"
 
 extern const unsigned char FontPusab[];
 
@@ -49,6 +55,8 @@ static const uint8_t att_font[ATT_GLYPHS] = {
     3, 4, 5, 6, 7, 8, 9, 10, 11, 12               // 0-9
 };
 static const uint8_t att_word[7] = { ATT_A, ATT_T, ATT_T, ATT_E, ATT_M, ATT_P, ATT_T };
+
+extern uint16_t cam_px, cam_py, max_scroll_px;   // gameplay.c
 
 uint16_t attempt_count;
 static uint8_t att_glyph[ATT_MAX_CHARS];   // 0xFF: space
@@ -93,6 +101,8 @@ void attempt_text_load_tiles(void) BANKED {
 // runs to PLAYER_SCREEN_X before the screen scrolls.
 void attempt_text_start(uint8_t show, uint16_t scroll_x, uint16_t cam_y) BANKED {
     if (attempt_count < 9999u) attempt_count++;
+    stat_attempts++;
+    trail_reset();
     if (!show) { attempt_text_hide(); return; }
     uint8_t n = 0;
     for (; n < 7; n++) att_glyph[n] = att_word[n];
@@ -207,4 +217,34 @@ void percent_hud_update(uint16_t cam_px) BANKED {
     }
     put(s++, x, GLYPH_PERCENT);
     while (s < 4) shadow_OAM[s++].y = 0;
+}
+
+// The player died at (x, y) on screen: saves the run, shows the death effect (or not: INST RESPWN) and
+// a new best. Returns play_death_animation's checkpoints to remove.
+uint8_t death_show(uint8_t idx, uint8_t x, uint8_t y, uint8_t scx, uint8_t practice) BANKED {
+    uint8_t slot = level_save_slot[idx], removes = 0;
+    uint8_t best = saved_level_progress(slot, 0);
+    record_level_progress_from_cam(slot, cam_px, max_scroll_px, practice);
+    stats_flush(slot);
+    new_best = saved_level_progress(slot, 0);
+    if (new_best == best) new_best = 0;
+    if (setting_effects_enabled) {
+        removes = play_death_animation(x, y, scx, (uint8_t)cam_py, practice);
+    } else {
+        if (setting_sfx_enabled) {
+            NR41_REG = 0x00;
+            NR42_REG = 0xF2;
+            NR43_REG = 0x43;
+            NR44_REG = 0x80;
+        }
+        for (uint8_t i = 0; i < 40; i++) shadow_OAM[i].y = 0;
+        move_bkg(scx, (uint8_t)cam_py);
+        wait_vbl_done();
+    }
+    NR52_REG = 0x80;
+    NR51_REG = 0xFF;
+    NR50_REG = 0x77;
+    // the SGB border shows a new best too (through the screen, whose tiles load again now)
+    if (new_best) sgb_border_show(idx);
+    return removes;
 }
