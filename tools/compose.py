@@ -103,6 +103,16 @@ def untransform_img(img, w, h, fl):
     return out
 
 
+class Look(tuple):
+    """A cell's look as a dict key: its hash (hundreds of pixels) is worked out once"""
+    def __hash__(self):
+        try:
+            return self.hashed
+        except AttributeError:
+            self.hashed = tuple.__hash__(self)
+            return self.hashed
+
+
 class Composer:
     def __init__(self):
         import level_objects as LO
@@ -118,6 +128,7 @@ class Composer:
         self.split = {}
         self.deco1 = {}
         self.bolds = {}
+        self.quarters_of = {}         # quarter()'s results
         self.paint = {}               # the last make(): cell -> its painted pixels
         entries = list(GO.FAMIDASH.items()) + list(GO.FAMIDASH_ALT.items())
         self.exact_col = {}           # objects in a cell -> the collision of the metatile they are
@@ -210,8 +221,11 @@ class Composer:
 
     def quarter(self, cgb, key, tf, oq, frame=0):
         """raw_quarter, with the DMG's light grey decorations"""
-        px = self.raw_quarter(cgb, key, tf, oq, frame)
-        return GO.dmg_flat(px) if px and px != GROUND and not cgb and key in GO.DMG_FLAT else px
+        k = (cgb, key, tf, oq, frame)
+        if k not in self.quarters_of:
+            px = self.raw_quarter(cgb, key, tf, oq, frame)
+            self.quarters_of[k] = GO.dmg_flat(px) if px and px != GROUND and not cgb and key in GO.DMG_FLAT else px
+        return self.quarters_of[k]
 
     def bold_quarter(self, key, tf, oq):
         """quarter() on the DMG with BOLD SPIKES on (gd_objects.py dmg_bold)"""
@@ -691,6 +705,11 @@ class Composer:
         todo = []       # the cells with fading objects (never painted)
         flat = set()    # cells with nothing but the DMG's flat grey decoration
         plain = {}      # cell -> its look without paint: (key, spin, is a metatile of the level's own)
+        looks = {}
+
+        def one(k):
+            """The first Look equal to k: as keys, the same object compares at once"""
+            return looks.setdefault(k, k)
         for cx, cy, parts in novel:
             col, w = self.collision(parts, lookup)
             if w:
@@ -700,7 +719,7 @@ class Composer:
             # CGB: without the orb rings its sprites draw
             cp = [p for p in parts if p[0] != "fd_orb_ring" or (cx * 16 + p[1], cy * 16 + p[2]) not in self.rings]
             pal = self.palette(cp) if cp else 0
-            k = (tuple(self.spin_look(cp)), tuple(self.look(0, parts)), pal, col)
+            k = one(Look((tuple(self.spin_look(cp)), tuple(self.look(0, parts)), pal, col)))
             rest = [p for p in parts if p[0] not in GO.FADE]
             crest = [p for p in cp if p[0] not in GO.FADE]
             spin = self.spin_keys(cp)
@@ -848,7 +867,7 @@ class Composer:
                     for at, v in o.items():
                         if at not in merged or merged[at][0] < px.z:
                             merged[at] = (px.z, v)
-                    kd = (k[0], self.painted(k[1], {at: v for at, (_, v) in merged.items()}), k[2], k[3])
+                    kd = one(Look((k[0], self.painted(k[1], {at: v for at, (_, v) in merged.items()}), k[2], k[3])))
                     new[c] = merged
                     if wide:
                         d = delta.setdefault(c[0], Counter())

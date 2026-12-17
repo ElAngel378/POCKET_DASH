@@ -89,7 +89,28 @@ def get_map_dimensions(tmx_path):
         width += level_objects.GO.END_WALL_COLS   # the end wall the build adds
     return width, height
 
-def export_binary_map(tmx_path, out_bin_path):
+def compiled_level(tmx_path):
+    """(grid, novel, bold, sgb) of tools/level_objects.py compile_tmx, None: not a level made of objects
+    (a job of tools/build_cache.py)"""
+    import level_objects
+    if not level_objects.is_object_tmx(ET.parse(tmx_path).getroot()):
+        return None
+    novel, bold, sgb = {}, {}, {}
+    return level_objects.compile_tmx(Path(tmx_path), novel, bold, sgb), novel, bold, sgb
+
+def compile_levels(tmx_files):
+    """{TMX: its compiled_level}"""
+    import build_cache
+    gfx = REPO_ROOT / "levels" / "chr_data"
+    tools = build_cache.tool_key("level_objects", [
+        *(REPO_ROOT / "include").glob("famidash_metatiles*.c"), REPO_ROOT / "include" / "famidash_sprites.h",
+        SRC_DIR / "player.c", SPRITES_DIR / "famidash_sprites.c", *(gfx / "game_art").glob("*.png"),
+        *(gfx / "game_art").glob("*.chr"), *(REPO_ROOT / "levels" / "objects").rglob("*.chr"),
+        *(gfx / "objects" / "art").glob("*.png")])
+    jobs = [(p.stem.lower() + build_cache.digest(p.read_bytes()), compiled_level, (p,)) for p in tmx_files]
+    return dict(zip(tmx_files, build_cache.run_all("level", tools, jobs)))
+
+def export_binary_map(tmx_path, out_bin_path, compiled=None):
     tree = ET.parse(tmx_path)
     root = tree.getroot()
 
@@ -98,10 +119,11 @@ def export_binary_map(tmx_path, out_bin_path):
 
     import level_objects
     novel, bold, sgb = {}, {}, {}
-    if level_objects.is_object_tmx(root):
+    compiled = compiled or compiled_level(tmx_path)
+    if compiled:
         # a level made of objects (tools/level_objects.py): their Famidash metatiles, and metatiles
         # of its own for the cells Famidash has none for (tools/compose.py)
-        grid = level_objects.compile_tmx(Path(tmx_path), novel, bold, sgb)
+        grid, novel, bold, sgb = compiled
         width += level_objects.GO.END_WALL_COLS   # its end wall
     else:
         grid = old_format_grid(root, tmx_path, width, height)
@@ -481,6 +503,7 @@ def build_all():
     sys.path.insert(0, str(REPO_ROOT / "tools"))
     from tmx2sprites import extract_portals
 
+    compiled = compile_levels(tmx_files)
     for idx, tmx_path in enumerate(tmx_files):
         stem = tmx_path.stem.lower()
         ident = make_c_ident(stem)
@@ -493,7 +516,7 @@ def build_all():
         print(f"\n[{idx+1}/{len(tmx_files)}] Processing {title} ({stem})...")
 
         out_bin = LEVEL_DATA_DIR / f"{ident}.bin"
-        export_binary_map(tmx_path, out_bin)
+        export_binary_map(tmx_path, out_bin, compiled[tmx_path])
         width, height = get_map_dimensions(tmx_path)
         if width > MAP_MAX_COLS:
             raise SystemExit(f"{stem}: {width} columns, the maximum is {MAP_MAX_COLS}")
@@ -576,6 +599,9 @@ def build_all():
 
     # The sky and ground each level shows in Tiled, coloured by its triggers
     subprocess.run([sys.executable, "tools/level_previews.py"], cwd=str(REPO_ROOT), check=True)
+
+    import build_cache
+    build_cache.clean()
 
     print("\n=== Level Pipeline Completed Successfully! ===")
 

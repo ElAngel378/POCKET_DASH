@@ -9,6 +9,7 @@ In Tiled, press F6 (Project > Commands) to redraw the open level's; every build 
 TMX's two image layers point at them, and a level with neither is left alone. The sky scrolls 1:1 with the map here, so a colour change is where its trigger is; a
 fade's length assumes normal speed.
 """
+import pickle
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -17,6 +18,7 @@ from pathlib import Path
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_cache
 import level_colours as LC
 import tmx2sprites as T
 from gd_objects import ROWS_BELOW
@@ -98,6 +100,17 @@ def paint(master, spans):
     return out
 
 
+def drawn(path, tools):
+    """The level's two pictures are still the ones this level and these tools made?"""
+    made = build_cache.load(build_cache.DIR / "preview" / path.stem)
+    return made is not None and made == pictures(path, tools)
+
+
+def pictures(path, tools):
+    return [build_cache.digest(tools, path.read_bytes())] + [
+        build_cache.digest(f.read_bytes()) if f.exists() else None for f in (OUT / (path.stem + "_bg.png"), OUT / (path.stem + "_ground.png"))]
+
+
 def preview(path, parallax, ground):
     name = path.stem
     root = ET.parse(path).getroot()
@@ -139,11 +152,13 @@ def point_layers(path, name, height):
 
 
 def main(names=None):
+    tools = build_cache.tool_key("level_previews", (GFX / "game_art").glob("*_preview.png"))
     parallax, ground = master(GFX / "game_art" / "parallax_preview.png"), master(GFX / "game_art" / "ground_preview.png")
     for folder in TMX_DIRS:
         for path in sorted(folder.glob("*.tmx")):
-            if not names or path.stem in names:
+            if (not names or path.stem in names) and not drawn(path, tools):
                 preview(path, parallax, ground)
+                build_cache.store(build_cache.DIR / "preview" / path.stem, pickle.dumps(pictures(path, tools)))
 
 
 if __name__ == "__main__":

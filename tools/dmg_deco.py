@@ -42,6 +42,9 @@ class Colour(int):
         c.sgb = sgb
         return c
 
+    def __getnewargs__(self):       # (copied between processes: tools/build_cache.py)
+        return int(self), self.sgb
+
 
 # SGB tile colours: the bright colour (the player's), black, white (0: the sky)
 BRIGHT, BLACK, WHITE = 1, 2, 3

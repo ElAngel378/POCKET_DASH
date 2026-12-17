@@ -14,12 +14,14 @@ saws (CGB: VRAM bank 1; DMG: their own slots, see build_bg_tiles.py), CGB's grou
 import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import build_bg_tiles as BG
 import gd_objects as GO
 
+OBJECT_ART = ROOT / "levels" / "chr_data" / "objects" / "art"
 RING = 16              # map columns in the VRAM ring (mt_renderer.c)
 TRANSPARENT = 12       # sheet tile: empty (CGB: the parallax)
 SPIN_BASE = 28         # the spinning objects' tiles: BG slots from here (CGB, bg_stream.c)
@@ -562,20 +564,41 @@ class Stream:
         b1 = set()
         tiles = {v: {px for px in self.mq[v] if px is not None and len(px) != SPIN_FRAMES} for v in used}
 
-        def demand(bank):
-            out, count = [], {}
-            for c, col in enumerate(grid):
-                if c >= RING:
-                    for k in self._keys(grid[c - RING], tiles, b1, bank):
-                        count[k] -= 1
-                        if not count[k]:
-                            del count[k]
-                for k in self._keys(col, tiles, b1, bank):
-                    count[k] = count.get(k, 0) + 1
-                out.append(len(count) + (0 if bank else still[c]))
-            return out
+        # demand[bank][c]: the different tiles columns c - RING + 1 .. c show from that bank. Columns as
+        # bits: at[v] those showing look v, over[bank][tile] those whose ring has the tile in that bank
+        every = (1 << len(grid)) - 1
+        at, users_of = {}, {}
+        for c, col in enumerate(grid):
+            for v in set(col):
+                at[v] = at.get(v, 0) | 1 << c
+        for v, pxs in tiles.items():
+            for px in pxs:
+                users_of.setdefault(px, []).append(v)
+        over, demand = ({}, {}), (list(still), [0] * len(grid))
+
+        def recount(px):
+            """The tile's looks changed bank"""
+            for bank in (0, 1):
+                bits = 0
+                for v in users_of[px]:
+                    if (v in b1) == bool(bank):
+                        bits |= at[v]
+                shift = 1
+                while shift < RING:
+                    bits |= bits << shift
+                    shift *= 2
+                bits &= every
+                old = over[bank].get(px, 0)
+                over[bank][px] = bits
+                for changed, step in ((bits & ~old, 1), (old & ~bits, -1)):
+                    while changed:
+                        low = changed & -changed
+                        demand[bank][low.bit_length() - 1] += step
+                        changed ^= low
+        for px in users_of:
+            recount(px)
         for _ in range(2000):
-            d0 = demand(0)
+            d0 = demand[0]
             worst = max(range(len(d0)), key=lambda c: d0[c] - S0[c])
             if d0[worst] <= S0[worst]:
                 break
@@ -589,14 +612,14 @@ class Stream:
             if best is None or not any(users[px] == 1 for px in tiles[best]):
                 break
             b1.add(best)
-            if max(demand(1)) > S1:
+            for px in tiles[best]:
+                recount(px)
+            if max(demand[1]) > S1:
                 b1.discard(best)
                 good.discard(best)
+                for px in tiles[best]:
+                    recount(px)
         return b1
-
-    @staticmethod
-    def _keys(col, tiles, b1, bank):
-        return {px for v in set(col) for px in tiles[v] if (v in b1) == bool(bank)}
 
     def allocate(self):
         """records[c]: [(pool tile, slot)] to apply before column c is drawn. A tile that left the
@@ -1086,6 +1109,44 @@ def test_slots(slots):
     return slots[:int(n)] if n else slots
 
 
+_art = []
+
+
+def level_stream(name, cols, cgb, slots, novel, bank1_slots, bold):
+    """One level on one platform, what write() needs of it (a job of tools/build_cache.py)"""
+    if not _art:
+        _art.extend((Art(), _fd_palettes()))
+    art, fd_pal = _art
+    st = Stream(art, name, cols, cgb, slots, novel, SPIN_MAX, bank1_slots)
+    bold_n = 0
+    if not cgb:
+        bold_n = st.pool_first(bold)
+        assert bold_n < 256, "%s: %d tiles change with BOLD SPIKES" % (name, bold_n)   # (a byte: bg_stream.c)
+    st.simulate(cols)
+    st.stripes = stripe_tiles(st, novel, fd_pal)
+    if cgb:
+        # only the sky outside the objects (outside_masks; a tile shown both ways: where
+        # every use has open sky), on the odd columns; no such pixel: no stripes
+        om = outside_masks(st, art)
+        st.smask = {}
+        for t in list(st.stripes):
+            m = ODD_COLUMNS
+            for x in om.get(t, {0}):
+                m &= x
+            m &= sky_bits(st.pool[t][0] if len(st.pool[t]) == SPIN_FRAMES else st.pool[t])
+            if m:
+                st.smask[t] = m
+                if m == ODD_COLUMNS & sky_bits(st.pool[t][0] if len(st.pool[t]) == SPIN_FRAMES else st.pool[t]):
+                    st.stripes[t] |= STRIPE_FULL
+            else:
+                del st.stripes[t]
+    starts, start_cols = [], []
+    recs = record_bytes(st, starts, start_cols)
+    return SimpleNamespace(pool=st.pool, index=st.index, stripes=st.stripes, smask=st.smask, blocks=st.blocks,
+                           segments=st.spin_segments() if cgb and st.blocks else [], pal_start=st.pal_start,
+                           bold_n=bold_n, recs=recs, starts=starts, start_cols=start_cols, snaps=snapshot_bytes(st))
+
+
 def write(pools):
     """pools: (level name, metatile columns, CGB slots, DMG slots, its own metatiles, VRAM bank 1 slots,
     the DMG tiles that change with BOLD SPIKES: tile -> bold tile, the DMG tiles' SGB versions) in game_levels order.
@@ -1094,8 +1155,17 @@ def write(pools):
     any number of them) and bg_stream_tables.h. Returns {level: {id: palette byte}} of the ids that
     start in VRAM bank 1 (their palette table entries, build_bg_tiles.py)."""
     import re
-    art = Art()
-    fd_pal = _fd_palettes()
+    import build_cache
+    game_art = ROOT / "levels" / "chr_data" / "game_art"
+    tools = build_cache.tool_key("bg_stream", [BG.PNG, *(ROOT / "include").glob("famidash_metatiles*.c"),
+                                               *game_art.glob("*.png"), *(OBJECT_ART.glob("*.png"))])
+    # (a cell's hidden look is shown in the column of the cell itself: its tiles are needed there)
+    shown = {pool[0]: [list(c) + [pool[4][m]["hide"] for m in sorted(set(c))
+                                  if m in pool[4] and pool[4][m].get("hide") is not None] for c in pool[1]] for pool in pools}
+    jobs = [(name, shown[name], cgb, test_slots(slots), novel, bank1_slots, bold if not cgb else {})
+            for name, _, cgb_slots, dmg_slots, novel, bank1_slots, bold, _ in pools
+            for cgb, slots in ((1, cgb_slots), (0, dmg_slots))]
+    streams = iter(build_cache.run_all("stream", tools, [(repr(j), level_stream, j) for j in jobs]))
     gfx = ROOT / "src" / "graphics"
     files = {}
     space = bytearray()    # the tile space
@@ -1107,46 +1177,21 @@ def write(pools):
     bank1 = {}             # level -> {id: its palette byte at the start} of the ids in VRAM bank 1 there
     snaps = {}             # (level, platform) -> (snapshot_bytes, record starts, their columns)
     piece_at = {}          # (level, platform) -> each record piece's first byte in the records
-    for name, cols, cgb_slots, dmg_slots, novel, bank1_slots, bold, sgb in pools:
+    for name, _, _, _, _, _, bold, sgb in pools:
         parts, arrays = {}, []
-        # (a cell's hidden look is shown in the column of the cell itself: its tiles are needed there)
-        cols = [list(c) + [novel[m]["hide"] for m in sorted(set(c))
-                           if m in novel and novel[m].get("hide") is not None] for c in cols]
         L = ["/* Generated by tools/bg_stream.py - do not edit */", "#pragma bank %d", "#include <gbdk/platform.h>",
              "#include <stdint.h>", "", "BANKREF(bs_%s)" % name, "", BS_SKIP_TYPE, ""]
         size = 0
-        for cgb, slots in ((1, cgb_slots), (0, dmg_slots)):
-            st = Stream(art, name, cols, cgb, test_slots(slots), novel, SPIN_MAX, bank1_slots)
-            if not cgb:
-                bold_n = st.pool_first(bold)
-                assert bold_n < 256, "%s: %d tiles change with BOLD SPIKES" % (name, bold_n)   # (a byte: bg_stream.c)
-            st.simulate(cols)
-            st.stripes = stripe_tiles(st, novel, fd_pal)
-            if cgb:
-                # only the sky outside the objects (outside_masks; a tile shown both ways: where
-                # every use has open sky), on the odd columns; no such pixel: no stripes
-                om = outside_masks(st, art)
-                st.smask = {}
-                for t in list(st.stripes):
-                    m = ODD_COLUMNS
-                    for x in om.get(t, {0}):
-                        m &= x
-                    m &= sky_bits(st.pool[t][0] if len(st.pool[t]) == SPIN_FRAMES else st.pool[t])
-                    if m:
-                        st.smask[t] = m
-                        if m == ODD_COLUMNS & sky_bits(st.pool[t][0] if len(st.pool[t]) == SPIN_FRAMES else st.pool[t]):
-                            st.stripes[t] |= STRIPE_FULL
-                    else:
-                        del st.stripes[t]
+        for cgb in (1, 0):
+            st = next(streams)
             if cgb:
                 bank1[name] = {m: v for m, v in st.pal_start.items() if v & BANK1_PAL}
             # DMG: all the tiles, then all of them mirrored (runs of tiles copy in one go)
             tiles = b"".join(tile_bytes(px[0] if len(px) == SPIN_FRAMES else px) for px in st.pool)
             if not cgb:
                 tiles += b"".join(tile_bytes(flipped(px)) for px in st.pool)
-            starts, start_cols = [], []
-            recs = record_bytes(st, starts, start_cols)
-            snaps[(name, "cgb" if cgb else "dmg")] = (snapshot_bytes(st), starts, start_cols)
+            recs, starts, bold_n = st.recs, st.starts, st.bold_n
+            snaps[(name, "cgb" if cgb else "dmg")] = (st.snaps, starts, st.start_cols)
             tag = "cgb" if cgb else "dmg"
             first[(name, tag)] = len(space) // 16
             space += tiles
@@ -1180,7 +1225,7 @@ def write(pools):
                 # stretch's first column (0xFFFF: none), then per block its first slot, its tiles'
                 # number, its first tile in the space. Blocks of SPIN_CHUNK tiles together go in one
                 # VBlank: 0x80 in the number at the last one of a VBlank, 0x40 at the very last one
-                segs = st.spin_segments()
+                segs = st.segments
                 data = bytearray()
                 for i, (_, now) in enumerate(segs):
                     nxt = segs[i + 1][0] if i + 1 < len(segs) else 0xFFFF

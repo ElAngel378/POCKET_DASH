@@ -29,6 +29,7 @@ TOOLS = ROOT / ".tools"
 TEMP = ROOT / "temp"
 BIN = ROOT / "bin"
 STATE = TEMP / "build_state.json"
+COMPILED = TEMP / "cache" / "objects"     # every object file made lately, by what it was made from
 LOG = ROOT / "build_error.log"
 GBDK_VERSION = "4.5.0"
 GBDK_URL = "https://github.com/gbdk-2020/gbdk-2020/releases/download/%s/%%s" % GBDK_VERSION
@@ -253,15 +254,37 @@ def compile_all(lcc, flags, jobs):
     deps = Deps()
     todo, objects = [], []
     version = str(lcc)
+    COMPILED.mkdir(parents=True, exist_ok=True)
+
+    def kept(src, key):
+        return COMPILED / ("%s_%s.o" % (src.stem, key))
     for src in sources():
         obj = TEMP / (src.stem + ".o")
         objects.append(obj)
         key = deps.key(src, version + " ".join(flags))
         if state.get(src.name) != key or not obj.exists():
             todo.append((src, obj, key))
+        elif not kept(src, key).exists():
+            shutil.copyfile(obj, kept(src, key))
     if not todo:
         say("Code: nothing to compile.")
         return objects, False
+    # compiled before (a change taken back, another branch): the biggest files take minutes
+    again = []
+    for src, obj, key in todo:
+        if kept(src, key).exists():
+            shutil.copyfile(kept(src, key), obj)
+            os.utime(kept(src, key))
+            state[src.name] = key
+        else:
+            again.append((src, obj, key))
+    if len(again) < len(todo):
+        say("Code: %d files as compiled before." % (len(todo) - len(again)))
+        STATE.write_text(json.dumps(state))
+    # the code before the generated data, the biggest first: the longest ones never wait for a turn
+    todo = sorted(again, key=lambda t: (t[0].parent != ROOT / "src", -t[0].stat().st_size))
+    if not todo:
+        return objects, True
 
     say("Compiling %d file%s (the first time takes a few minutes)..." % (len(todo), "" if len(todo) == 1 else "s"))
 
@@ -277,6 +300,7 @@ def compile_all(lcc, flags, jobs):
                 STATE.write_text(json.dumps(state))
                 fail_with("Compiling %s" % src.name, r.stdout + r.stderr)
             state[src.name] = key
+            shutil.copyfile(obj, kept(src, key))
             done += 1
             if done % 25 == 0 or done == len(todo):
                 say("  %d / %d" % (done, len(todo)))
