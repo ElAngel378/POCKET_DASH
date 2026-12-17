@@ -1,4 +1,4 @@
-"""The gold letters and digits of "NEW BEST NN%" (src/new_best.c), in the style of the logo and of
+"""The gold letters of "NEW BEST" (src/new_best.c; the number is in the HUD's font), in the style of the logo and of
 "LEVEL COMPLETE!" (levels/chr_data/game_art/lvl_complete.chr, which the E comes from).
 
     python tools/make_new_best_gfx.py
@@ -25,26 +25,7 @@ SHAPES = {
     "S": ["..oooooooooo.."] * 2 + ["oooo.........."] * 3 + [A] * 3 + ["..........oooo"] * 3 + ["...ooooooooooo"]
          + ["...ooooooooo.."] * 2,
 }
-a, lr, le, ri, cut = "o" * 12, "oooo....oooo", "oooo........", "........oooo", "..oooooooo.."
-DIGITS = [
-    [cut] * 2 + [lr] * 9 + [a] + [cut] * 2,
-    ["...ooo"] * 2 + ["oooooo"] * 3 + ["..oooo"] * 7 + ["....oo"] * 2,
-    [cut] * 2 + [ri] * 3 + ["..oooooooooo", a, "oooooooooo.."] + [le] * 3 + [a] + ["..oooooooooo"] * 2,
-    [cut] * 2 + [ri] * 3 + ["...ooooooo.."] * 2 + ["...ooooooooo"] + [ri] * 3 + [a] + [cut] * 2,
-    ["..oo....oo.."] * 2 + [lr] * 4 + [a] * 2 + [ri] * 4 + ["..........oo"] * 2,
-    ["..oooooooooo"] * 2 + [le] * 3 + ["oooooooooo..", a, a] + [ri] * 3 + ["..oooooooooo"] + [cut] * 2,
-    [cut] * 2 + [le] * 3 + ["oooooooooo..", a, a] + [lr] * 3 + [a] + [cut] * 2,
-    [a] * 2 + [ri] * 2 + [".......ooooo", "......ooooo.", ".....ooooo.."] + ["....oooo...."] * 5 + ["......oo...."] * 2,
-    [cut] * 2 + [lr] * 3 + [cut] * 2 + [a] + [lr] * 3 + [a] + [cut] * 2,
-    [cut] * 2 + [lr] * 3 + [a, a, "..oooooooooo"] + [ri] * 3 + ["..oooooooooo"] + [cut] * 2,
-]
-PERCENT = ["..oo......oo..", "oooooo....oo..", "oooooo..oooo..", "oooooo..oooo..", "oooooo.oooo...", "..oo...oooo...",
-           "......oooo....", ".....oooo.....", "....oooo...oo.", "...oooo.oooooo", "...oooo.oooooo", "..oooo..oooooo",
-           "..oo....oooooo", "..oo......oo.."]
-for i, d in enumerate(DIGITS):
-    SHAPES[str(i)] = d
-SHAPES["%"] = PERCENT
-ORDER = "NEWBST0123456789%"
+ORDER = "NEWBST"
 
 
 def shade(rows):

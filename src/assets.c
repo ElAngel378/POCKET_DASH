@@ -558,7 +558,7 @@ const uint8_t level_difficulty[] = {
   3u, // level_ultiatedestruction
   9u, // level_everymadness
   9u, // level_demonpark
-  6u, // level_thelightningroad
+  9u, // level_thelightningroad
   8u, // level_test
   8u, // level_test2
 };

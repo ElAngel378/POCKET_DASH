@@ -74,13 +74,13 @@ extern const uint8_t bs_test_dmg_recs[];
 BANKREF_EXTERN(bs_test2)
 extern const uint8_t bs_test2_cgb_recs[];
 extern const uint8_t bs_test2_dmg_recs[];
-#define BS_TILE_BANK 148
+#define BS_TILE_BANK 147
 #define BS_SPIN_FRAMES 3
 // per level: its spinning tiles (CGB): the list of their blocks (first tile in the space), any
-static const uint16_t bs_spin_first[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17606, 22588, 30074, 36864, 0, 0, 0, 0, 0, 0, 0, 49104, 0 };
+static const uint16_t bs_spin_first[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17606, 22588, 30074, 36864, 0, 0, 0, 0, 0, 0, 0, 49948, 0 };
 static const uint8_t bs_spin_count[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0 };
 // per level: its STRIPES masks (CGB): first tile in the space (8 bytes a pool tile)
-static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { 150, 1268, 2198, 3255, 4591, 5812, 6832, 8212, 10806, 14336, 17630, 22658, 30135, 36921, 42130, 42844, 43913, 44778, 45481, 46561, 47893, 49152, 50312 };
+static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { 150, 1268, 2198, 3255, 4591, 5812, 6832, 8212, 10806, 14336, 17630, 22658, 30135, 36921, 42130, 42844, 43913, 44778, 45481, 46561, 47936, 49949, 51109 };
 // per level: the CGB data, then the DMG data (DMG: the tiles, then the same tiles mirrored)
 static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
     0, 225,
@@ -103,16 +103,16 @@ static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
     44730, 44802,
     45320, 45562,
     46480, 46602,
-    47830, 47925,
-    48837, 49274,
-    50290, 50323,
+    47830, 47989,
+    49681, 50071,
+    51087, 51120,
 };
 // per level: its DMG tiles with thicker spike borders (BOLD SPIKES; the pool's first ones): first tile
 // in the space, number (then the same mirrored)
-static const uint16_t bs_bold_first[BS_LEVEL_COUNT] = { 665, 1687, 2646, 3864, 5172, 6261, 7363, 9285, 12244, 15607, 18884, 25314, 32317, 39614, 42395, 43371, 44308, 45040, 45976, 47166, 48359, 49760, 50391 };
+static const uint16_t bs_bold_first[BS_LEVEL_COUNT] = { 665, 1687, 2646, 3864, 5172, 6261, 7363, 9285, 12244, 15607, 18884, 25314, 32317, 39614, 42395, 43371, 44308, 45040, 45976, 47166, 48813, 50557, 51188 };
 static const uint8_t bs_bold_count[BS_LEVEL_COUNT] = { 15, 16, 22, 20, 17, 20, 21, 67, 200, 48, 33, 60, 60, 119, 24, 20, 28, 21, 45, 50, 22, 22, 6 };
 // per level: its tiles on the SGB, as the DMG's: first tile in the space
-static const uint16_t bs_sgb_first[BS_LEVEL_COUNT] = { 695, 1719, 2690, 3904, 5206, 6301, 7405, 9419, 12644, 15703, 18950, 25434, 32437, 39852, 42443, 43411, 44364, 45082, 46066, 47266, 48403, 49804, 50403 };
+static const uint16_t bs_sgb_first[BS_LEVEL_COUNT] = { 695, 1719, 2690, 3904, 5206, 6301, 7405, 9419, 12644, 15703, 18950, 25434, 32437, 39852, 42443, 43411, 44364, 45082, 46066, 47266, 48857, 50601, 51200 };
 // per level: the CGB, then the DMG saved stream states (tools/bg_stream.py snapshot_bytes)
 typedef struct { uint16_t k, col; const uint8_t *rp, *sp; uint8_t rbank, sbank; } BsSkip;
 extern const BsSkip bs_stereomadness_cgb_skips[];
@@ -215,29 +215,29 @@ static const uint8_t * const bs_recs[BS_LEVEL_COUNT * 2] = {
 // per level: its fading cells (tools/compose.py): first metatile, how many; each one's hidden look is that many further
 static const uint8_t bs_fade[BS_LEVEL_COUNT * 2] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 2, 138, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 3 };
 static const uint8_t bs_banks[BS_LEVEL_COUNT] = {
-    219,   // stereomadness
-    219,   // backontrack
-    219,   // polargeist
-    219,   // dryout
-    218,   // baseafterbase
-    218,   // cantletgo
-    218,   // jumper
-    217,   // timemachine
-    216,   // cycles
-    213,   // xstep
-    211,   // clutterfunk
-    209,   // theoryofeverything
-    204,   // electromanadventures
-    200,   // clubstep
-    143,   // bestautomaticlvl
-    143,   // leveleasy
-    143,   // subzero
-    143,   // ultiatedestruction
-    143,   // everymadness
-    142,   // demonpark
-    142,   // thelightningroad
-    142,   // test
-    142,   // test2
+    218,   // stereomadness
+    218,   // backontrack
+    218,   // polargeist
+    218,   // dryout
+    217,   // baseafterbase
+    217,   // cantletgo
+    217,   // jumper
+    216,   // timemachine
+    215,   // cycles
+    212,   // xstep
+    210,   // clutterfunk
+    208,   // theoryofeverything
+    203,   // electromanadventures
+    146,   // clubstep
+    141,   // bestautomaticlvl
+    141,   // leveleasy
+    141,   // subzero
+    141,   // ultiatedestruction
+    141,   // everymadness
+    140,   // demonpark
+    140,   // thelightningroad
+    140,   // test
+    140,   // test2
 };
 
 #endif
