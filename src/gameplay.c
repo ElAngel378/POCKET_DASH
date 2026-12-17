@@ -2173,7 +2173,7 @@ void play_level(uint8_t idx) BANKED {
         }
 #endif
         // the trail last: only the slots nothing else needs, and only with time left in the frame
-        if (LY_REG < TRAIL_LY && fps_present) previous_oam_index = trail_draw(previous_oam_index, sprite_x_final, (uint8_t)final_py, (uint8_t)cam_py);
+        if (setting_trail && LY_REG < TRAIL_LY && fps_present) previous_oam_index = trail_draw(previous_oam_index, sprite_x_final, (uint8_t)final_py, (uint8_t)cam_py);
         if (DMG_LOOK_GBC()) dmg_look_oam();
         PROF_MARK(9);   // waiting for VBlank
         if (!fps_present) continue;

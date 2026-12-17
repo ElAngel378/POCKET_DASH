@@ -139,6 +139,7 @@ static const SettingItem settings_list[] = {
     { "BG MODE",      SETTING_TYPE_CHOICE, &ui_bg_mode,               0, 3, bg_mode_labels, on_bg_mode_change },
     { "INST RESPWN",  SETTING_TYPE_TOGGLE, &setting_effects_enabled,  0, 1, inst_respawn_labels, on_setting_change },
     { "SHOW %",       SETTING_TYPE_TOGGLE, &setting_show_percent,     0, 1, toggle_labels, on_setting_change },
+    { "TRAIL",        SETTING_TYPE_TOGGLE, &setting_trail,            0, 1, toggle_labels, on_setting_change },
     { "CUBE CAM",     SETTING_TYPE_CHOICE, &setting_cube_cam,         0, 2, cube_cam_labels, on_setting_change },
     { "SHIP CAM",     SETTING_TYPE_TOGGLE, &setting_old_ship_cam,     0, 1, ship_cam_labels, on_setting_change },
     { "CHECKPOINT",   SETTING_TYPE_TOGGLE, &setting_auto_checkpoints, 0, 1, checkpoints_labels, on_setting_change },

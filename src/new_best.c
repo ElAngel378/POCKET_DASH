@@ -9,6 +9,7 @@
 #include "percent_hud.h"
 #include "fade.h"
 #include "sgb.h"
+#include "graphics/gbc_palettes.h"
 #include "graphics/new_best_gfx.h"
 
 #define NB_TILE    36
@@ -17,6 +18,8 @@
 #define NB_NUMBER  24           // the number comes when the effect's circle has gone (OAM is full until then)
 #define NB_Y       38           // OAM y of NEW
 #define NB_LINE    15
+#define NB_PAL_NUMBER 5         // GBC sprite palettes
+#define NB_PAL_WORDS  6
 #define NB_DROP    7            // frames they take to fall in
 
 uint8_t new_best;
@@ -38,6 +41,7 @@ static void nb_load(uint8_t slot, uint8_t g) {
     for (uint8_t i = 0; i < 64u; i += 2u) {
         uint8_t lo = *s++, hi = *s++;
         if (_cpu != CGB_TYPE) {
+            if (g >= NB_LETTERS) lo &= (uint8_t)~hi;   // the number: all light / white
             uint8_t x = lo ^ hi;
             // GB: black edge, light, dark grey. SGB: black, white, the player's colour
             if (sgb_present) { lo = hi; hi = x; }
@@ -54,7 +58,7 @@ static uint8_t nb_text(uint8_t o, uint8_t y, const uint8_t *g, uint8_t n, uint8_
     uint8_t w = 0, i;
     for (i = 0; i < n; i++) w += nb_width[g[i]];
     uint8_t x = (uint8_t)(88u - (w >> 1));
-    uint8_t prop = (_cpu == CGB_TYPE) ? 7 : 0;
+    uint8_t prop = (_cpu != CGB_TYPE) ? 0 : first ? NB_PAL_NUMBER : NB_PAL_WORDS;
     OAM_item_t *s = &shadow_OAM[o];
     for (i = 0; i < n; i++) {
         uint8_t t = (uint8_t)(NB_TILE + ((first ? first + i : g[i]) << 2));
@@ -71,22 +75,24 @@ static uint8_t nb_fall(uint8_t y, uint8_t f) {
     return (f < NB_DROP) ? (uint8_t)(y + nb_drop[f]) : y;
 }
 
-// The % display's palette (it is not shown during the effect): gold, or its own again (gbc_palettes.c)
-static void nb_palette(uint8_t gold) {
+// Gold for the words, white for the number, or the level's own again: nothing else is on screen
+// during the effect but the player's palette
+static void nb_palettes(uint8_t on) {
+    static const palette_color_t colors[8] = {
+        RGB8(255, 255, 255), RGB8(0, 0, 0), RGB8(255, 255, 255), RGB8(150, 200, 255),
+        RGB8(255, 255, 255), RGB8(0, 0, 0), RGB8(255, 240, 120), RGB8(230, 150, 30)
+    };
     if (_cpu != CGB_TYPE) return;
-    palette_color_t pal[4];
-    pal[0] = RGB8(255, 255, 255);
-    pal[1] = RGB8(0, 0, 0);
-    pal[2] = gold ? RGB8(255, 240, 120) : RGB8(180, 215, 255);
-    pal[3] = gold ? RGB8(230, 150, 30) : RGB8(255, 255, 255);
-    fade_set_sprite_palette(7, 1, pal);
+    palette_color_t pal[8];   // fade_set_sprite_palette is banked: a RAM copy
+    for (uint8_t i = 0; i < 8u; i++) pal[i] = on ? colors[i] : gbc_sprite_palettes[NB_PAL_NUMBER * 4 + i];
+    fade_set_sprite_palette(NB_PAL_NUMBER, 2, pal);
 }
 
 // Frame f of it, in the first OAM slots (drawn over the effect). Returns the next free slot
 uint8_t new_best_draw(uint8_t f) BANKED {
     uint8_t g[4], n = nb_chars(g);
-    if (f == 0) nb_palette(1);
-    if (f == NEW_BEST_END) { nb_palette(0); return 0; }
+    if (f == 0) nb_palettes(1);
+    if (f == NEW_BEST_END) { nb_palettes(0); return 0; }
     if (f < NB_LETTERS) { nb_load(f, f); return 0; }
     if (f < NB_LOAD && f - NB_LETTERS < n) nb_load(f, g[f - NB_LETTERS]);
     uint8_t y = nb_fall(NB_Y, f - NB_LETTERS);

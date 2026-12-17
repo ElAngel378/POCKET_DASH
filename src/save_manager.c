@@ -95,6 +95,7 @@ uint8_t setting_show_bg_enabled = 1;
 uint8_t setting_parallax_enabled = 1;
 uint8_t setting_effects_enabled = 1;
 uint8_t setting_show_percent    = 1;
+uint8_t setting_trail           = 1;   // saved the other way round in bit 1 of the effects byte
 uint8_t setting_old_ship_cam    = 0;
 uint8_t setting_cube_cam        = 0;   // saved in the version 10 byte (once FURNACE)
 uint8_t setting_auto_checkpoints = 1;
@@ -186,6 +187,7 @@ static void default_settings(void) {
     setting_parallax_enabled = 1;
     setting_effects_enabled = 1;
     setting_show_percent    = 1;
+    setting_trail           = 1;
     setting_old_ship_cam    = 0;
     setting_cube_cam        = 0;
     setting_auto_checkpoints = 1;
@@ -264,7 +266,8 @@ void init_save_system(void) BANKED {
                 setting_bold_spikes      = (sram[5 + V10_SAVE_LEVELS * 2 + 2] >> 6) & 1u;
                 setting_show_bg_enabled  = sram[5 + V10_SAVE_LEVELS * 2 + 3] ? 1 : 0;
                 setting_parallax_enabled = sram[5 + V10_SAVE_LEVELS * 2 + 4] ? 1 : 0;
-                setting_effects_enabled  = sram[5 + V10_SAVE_LEVELS * 2 + 5] ? 1 : 0;
+                setting_effects_enabled  = sram[5 + V10_SAVE_LEVELS * 2 + 5] & 1u;
+                setting_trail            = (sram[5 + V10_SAVE_LEVELS * 2 + 5] & 2u) ? 0 : 1;
                 setting_show_percent     = v5 ? (sram[V5_SHOW_PCT_OFS] ? 1 : 0) : 1;
                 setting_old_ship_cam     = v6 ? (sram[V6_SHIP_CAM_OFS] ? 1 : 0) : 0;
                 setting_cube_cam         = v10 ? sram[V10_FURNACE_OFS] : 0;
@@ -408,7 +411,7 @@ void save_game_data(void) BANKED {
     sram[5 + V10_SAVE_LEVELS * 2 + 2] = (uint8_t)(setting_dmg_gradient | (setting_dmg_30fps << 1) | (setting_bg_shades << 2) | (setting_bg_stripes << 3) | (setting_flip_ab << 5) | (setting_bold_spikes << 6) | look);
     sram[5 + V10_SAVE_LEVELS * 2 + 3] = setting_show_bg_enabled;
     sram[5 + V10_SAVE_LEVELS * 2 + 4] = setting_parallax_enabled;
-    sram[5 + V10_SAVE_LEVELS * 2 + 5] = setting_effects_enabled;
+    sram[5 + V10_SAVE_LEVELS * 2 + 5] = (uint8_t)(setting_effects_enabled | (setting_trail ? 0u : 2u));
 
     for (uint8_t i = 0; i < V10_SAVE_LEVELS; i++) {
         sram[V4_COINS_OFS + i] = level_coins[i];

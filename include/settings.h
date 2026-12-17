@@ -12,6 +12,7 @@ extern uint8_t setting_show_bg_enabled;
 extern uint8_t setting_parallax_enabled;
 extern uint8_t setting_effects_enabled;   // the death animation and the screen shakes (menu: INST RESPWN, the other way round)
 extern uint8_t setting_show_percent;
+extern uint8_t setting_trail;          // TRAIL: the squares the player leaves behind (trail.h)
 extern uint8_t setting_old_ship_cam;   // ship camera: 0 = corridor, 1 = the cube dead zone
 extern uint8_t setting_cube_cam;       // CUBE CAM: 0 = A (wide dead zone, the default), 1 = B, 2 = C (narrow zones, distance easing curves)
 extern uint8_t setting_auto_checkpoints;  // practice: places checkpoints by itself (menu: CHECKPOINTS)

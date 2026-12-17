@@ -13,7 +13,7 @@
 extern uint8_t view_rev;
 
 #define TRAIL_N     8u
-#define TRAIL_LIFE  (_cpu == CGB_TYPE ? 18u : 14u)      // frames; under 7 (trail_put) a single pixel
+#define TRAIL_LIFE  (_cpu == CGB_TYPE ? 20u : 16u)      // frames; under 7 (trail_put) a single pixel
 #define TRAIL_EVERY (_cpu == CGB_TYPE ? 3u : 4u)        // frames between two
 #define BURST       3u      // more at a landing
 #define TRAIL_SPEED 2u      // px a frame on screen
@@ -149,9 +149,9 @@ uint8_t trail_draw(uint8_t oam, uint8_t px, uint8_t py, uint8_t cam_y) BANKED {
             if (fly) y += (uint8_t)(top + bottom) >> 1;
             else if (player.gravity_flipped) y += top;
             else y += bottom - 2u;
-            uint8_t x = (uint8_t)(px + 8u - 3u);
-            if (view_rev) x += 15u;
-            else x--;
+            // it starts 3 px inside the player, behind it (drawn last): it comes out of it
+            uint8_t x = (uint8_t)(px + 8u + TRAIL_SPEED);
+            if (view_rev) x += 3u;
             while (n--) {
                 add(x, y);
                 if (player.gravity_flipped && !fly) y += 3u; else y -= 3u;
