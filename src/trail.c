@@ -146,12 +146,13 @@ uint8_t trail_draw(uint8_t oam, uint8_t px, uint8_t py, uint8_t cam_y) BANKED {
             // the upper one with the gravity turned; the ship's: its back, in the middle
             uint8_t bottom = player.mini ? MINI_BOX_BOTTOM : 16u, top = player.mini ? MINI_BOX_TOP : 0u;
             uint8_t y = (uint8_t)(py + 16u - 3u + cam_y);
-            if (fly) y += (uint8_t)(top + bottom) >> 1;
-            else if (player.gravity_flipped) y += top;
-            else y += bottom - 2u;
-            // it starts 3 px inside the player, behind it (drawn last): it comes out of it
-            uint8_t x = (uint8_t)(px + 8u + TRAIL_SPEED);
-            if (view_rev) x += 3u;
+            if (fly) y += ((uint8_t)(top + bottom) >> 1) - 1u;
+            else if (player.gravity_flipped) y += top + 1u;
+            else y += bottom - 3u;
+            // it starts 1 px inside the player (3 in the mirrored view), behind it (drawn last): it comes out of it
+            uint8_t x = (uint8_t)(px + 6u + TRAIL_SPEED);
+            if (view_rev) x += 5u;
+            else if (player.mini) x += 2u;     // (narrower)
             while (n--) {
                 add(x, y);
                 if (player.gravity_flipped && !fly) y += 3u; else y -= 3u;
