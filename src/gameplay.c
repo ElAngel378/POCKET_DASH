@@ -334,7 +334,7 @@ static uint8_t cube_mirror;  // bit 0 gravity_flipped, bit 1 view_rev: the ship 
 static uint8_t cube_img_mir; // cube_mirror the frame shown was chosen in
 static uint8_t cube_req_mir; // ... and the one being copied
 static uint8_t cube_req_cut; // the level end's frame the one being copied is cut for (end_wall.c), 0: whole
-static uint8_t ship_tilt;    // ship image shown (eased towards the flight direction)
+uint8_t ship_tilt;           // ship image shown (eased towards the flight direction; trail.c)
 static uint8_t ufo_tilt;     // ... and the UFO's
 
 // image (0..23) of a step: no division on the SM83

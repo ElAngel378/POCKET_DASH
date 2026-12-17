@@ -1,4 +1,4 @@
-#pragma bank 12
+#pragma bank 255
 // The player's trail: squares of the player's second colour (the death effect's tiles, always loaded)
 // from its lower back corner while the cube or the ball is on the ground, a few at once when it
 // lands, and all the time from the ship and the UFO. They drift back and up, and get smaller.
@@ -11,6 +11,7 @@
 #include "fade.h"
 
 extern uint8_t view_rev;
+extern uint8_t ship_tilt;    // gameplay.c: 0 nose down .. 15 level .. 30 nose up
 
 #define TRAIL_N     8u
 #define TRAIL_LIFE  (_cpu == CGB_TYPE ? 20u : 16u)      // frames; under 7 (trail_put) a single pixel
@@ -123,6 +124,11 @@ static void add(uint8_t x, uint8_t y) {
     p->rise = (r & 4u) ? 1u : 3u;
 }
 
+// The ship's engine in its image, by ship_tilt / 4 (nose down .. up): the row of a square at its
+// middle, and the columns it is further in. Full size (cube_icon_frames), mini
+static const uint8_t ship_row[2][8] = { { 4, 7, 8, 10, 11, 12, 12, 13 }, { 3, 3, 4, 5, 5, 5, 6, 6 } };
+static const uint8_t ship_col[2][8] = { { 0, 0, 0, 0, 1, 2, 3, 4 }, { 0, 0, 0, 0, 0, 0, 1, 1 } };
+
 uint8_t trail_draw(uint8_t oam, uint8_t px, uint8_t py, uint8_t cam_y) BANKED {
     // the view turned round (mirror portal), or its curtain is over the sprites
     if (tr_rev != view_rev || mirror_fx_state) {
@@ -143,7 +149,7 @@ uint8_t trail_draw(uint8_t oam, uint8_t px, uint8_t py, uint8_t cam_y) BANKED {
         }
         if (n) {
             // the square is at (3, 3) of its tile. The lower back corner of the box (mini: 8 x 7, 4 down),
-            // the upper one with the gravity turned; the ship's: its back, in the middle
+            // the upper one with the gravity turned; the UFO's: its back, in the middle
             uint8_t bottom = player.mini ? MINI_BOX_BOTTOM : 16u, top = player.mini ? MINI_BOX_TOP : 0u;
             uint8_t y = (uint8_t)(py + 16u - 3u + cam_y);
             if (fly) y += ((uint8_t)(top + bottom) >> 1) - 1u;
@@ -153,6 +159,20 @@ uint8_t trail_draw(uint8_t oam, uint8_t px, uint8_t py, uint8_t cam_y) BANKED {
             uint8_t x = (uint8_t)(px + 6u + TRAIL_SPEED);
             if (view_rev) x += 5u;
             else if (player.mini) x += 2u;     // (narrower)
+            if (player.mode == MODE_SHIP) {
+                // its engine, wherever the tilt has it (the images are drawn as in gameplay.c)
+                uint8_t k = ship_tilt >> 2;
+                uint8_t m = player.mini ? 1u : 0u;
+                const uint8_t *t = m ? ship_row[1] : ship_row[0];
+                uint8_t v = t[k];
+                y = (uint8_t)(py + cam_y);
+                if (player.gravity_flipped) y += (m ? 22u : 24u) - v;
+                else y += (m ? 16u : 14u) + v;
+                t = m ? ship_col[1] : ship_col[0];
+                v = t[k];
+                if (view_rev) x = (uint8_t)(px + (m ? 16u : 17u) - v);
+                else x = (uint8_t)(px + (m ? 8u : 7u) + v);
+            }
             while (n--) {
                 add(x, y);
                 if (player.gravity_flipped && !fly) y += 3u; else y -= 3u;
