@@ -16,7 +16,8 @@ BANKREF(state_icon_select)
 // Icon select (garage), laid out like the Geometry Dash one (tools/build_icon_select_gfx.py):
 // cube preview, gamemode badges, the icon box and the colour swatch box (primary, secondary).
 // Select switches the cursor between the two boxes. Up/Down moves between rows, Left/Right
-// along a row (past the end: the next / previous page of 12). B / Start saves and leaves.
+// along a row (past the end: the same row of the next / previous page of 12); held, they repeat.
+// B / Start saves and leaves.
 // Badges can't be selected yet (only the cube has icons). DMG: the colour rows are the 4
 // shades (selected_dmg_*), and the preview shows the cube in them. SGB: the primary colour is
 // one of the CGB ones, its row turns (7 of the 12 at a time, the chosen one in the middle: more
@@ -31,6 +32,11 @@ BANKREF(state_icon_select)
 #define SPR_FRAME   1
 
 #define ICONS_PER_ROW 6
+
+// A held direction repeats after REPEAT_DELAY frames, then every REPEAT_RATE
+#define J_DIRS (J_UP | J_DOWN | J_LEFT | J_RIGHT)
+#define REPEAT_DELAY 16
+#define REPEAT_RATE  5
 
 // OAM: 0..3 icon cursor, 4..7 gamemode cursor, 8 primary swatch, 9 secondary swatch
 #define OAM_ICON  0
@@ -210,6 +216,7 @@ GameState update_icon_select_state(void) BANKED {
     fade_from_black(2);
 
     uint8_t prev_joy = joypad();
+    uint8_t held = 0, hold_timer = 0;   // the direction pressed last
 
     while (1) {
         wait_vbl_done();
@@ -218,6 +225,15 @@ GameState update_icon_select_state(void) BANKED {
         uint8_t joy = joypad();
         uint8_t pressed = joy & ~prev_joy;
         prev_joy = joy;
+        if (pressed & J_DIRS) {
+            held = pressed & J_DIRS;
+            hold_timer = 0;
+        } else if (joy & held) {
+            if (++hold_timer == REPEAT_DELAY) {
+                hold_timer = REPEAT_DELAY - REPEAT_RATE;
+                pressed |= joy & held;
+            }
+        } else held = 0;
         uint8_t moved = 0, recolour = 0;
 
         // the selected icon's row on its page: 0 top, 1 bottom
@@ -254,9 +270,20 @@ GameState update_icon_select_state(void) BANKED {
                 if (right && selected_tab < NUM_GAMEMODE_TABS - 1) { selected_tab++; moved = 1; }
                 else if (!right && selected_tab > 0) { selected_tab--; moved = 1; }
             } else if (active_section == SECTION_ICON) {
-                if (right && sel_slot < NUM_CUBE_ICONS - 1) { sel_slot++; moved = 1; }
-                else if (!right && sel_slot > 0) { sel_slot--; moved = 1; }
-                if (moved) refresh_preview_tiles();
+                uint8_t col = sel_slot % ICONS_PER_ROW;
+                uint8_t to = sel_slot;
+                if (right) {
+                    if (col < ICONS_PER_ROW - 1) to++;
+                    else to += ICONS_PER_PAGE - (ICONS_PER_ROW - 1);   // next page, same row
+                } else {
+                    if (col) to--;
+                    else if (shown_page) to -= ICONS_PER_PAGE - (ICONS_PER_ROW - 1);
+                }
+                if (to != sel_slot && to < NUM_CUBE_ICONS) {
+                    sel_slot = to;
+                    refresh_preview_tiles();
+                    moved = 1;
+                }
             } else if (sgb_present && active_section == SECTION_COLOR_PRIMARY) {
                 if (right) selected_color_primary = (selected_color_primary < NUM_PALETTE_COLORS - 1) ? selected_color_primary + 1 : 0;
                 else selected_color_primary = selected_color_primary ? selected_color_primary - 1 : NUM_PALETTE_COLORS - 1;
