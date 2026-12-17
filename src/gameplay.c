@@ -2173,11 +2173,14 @@ void play_level(uint8_t idx) BANKED {
         }
 #endif
         // the trail last: only the slots nothing else needs, and only with time left in the frame
-        if (setting_trail && LY_REG < TRAIL_LY && fps_present) previous_oam_index = trail_draw(previous_oam_index, sprite_x_final, (uint8_t)final_py, (uint8_t)cam_py);
+        // (a late one, in its second VBlank period, has none)
+        uint8_t vb = bg_vbl_frames;
+        if (setting_trail && vb == mj_frame && LY_REG < TRAIL_LY && fps_present) previous_oam_index = trail_draw(previous_oam_index, sprite_x_final, (uint8_t)final_py, (uint8_t)cam_py);
         if (DMG_LOOK_GBC()) dmg_look_oam();
         PROF_MARK(9);   // waiting for VBlank
         if (!fps_present) continue;
-        bg_wait_vbl();
+        // (the VBlank came while the trail was drawn, a music tick in it: it showed this frame, go on)
+        if (bg_vbl_frames == vb) bg_wait_vbl();
         PROF_MARK(10);  // after VBlank: DMG scroll / VRAM writes, saw animation
         if (dmg_mirror_due && !died) {
             dmg_mirror_due = 0;
