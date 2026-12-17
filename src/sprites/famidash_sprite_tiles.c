@@ -6,6 +6,7 @@
 #include "famidash_sprites.h"
 #include "collision.h"
 #include "save_manager.h"
+#include "look.h"
 
 void mini_cube_icon_load(uint8_t icon) BANKED;   // src/graphics/mini_cube_icons.c (generated)
 
@@ -58,7 +59,7 @@ void load_gameplay_sprite_tiles(void) BANKED {
     } else {
         load_dmg_coin_tiles();
     }
-    mini_cube_icon_load(selected_icon);   // the player's mini cube (bank 0 VRAM on CGB too)
+    mini_cube_icon_load(look_icon);   // the player's mini cube (bank 0 VRAM on CGB too)
 }
 
 void reload_bg_shared_sprite_tiles(void) BANKED {

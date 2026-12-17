@@ -20,7 +20,7 @@ attribute map:
     pal 0  greys: page, gamemode badges, icon box, colour box frame
     pal 1  preview cube (cols 8..11, rows 1..4): secondary, page, primary, black
     pal 2  green (back arrow, green corner blocks)   pal 3  cyan corner blocks
-    pal 4..7  colour swatches, three colours each (cols 4..15, rows 15..16)
+    pal 4..7  colour swatches, three colours each (cols 3..14, rows 15..16); "?" (random) in col 16
 The icon box (cols 2..17, rows 8..13) shows a page of 12 icons: its tiles are per page
 (PAGE_TILE_BASE.., loaded at runtime), with a dot per page under the icons.
 
@@ -43,7 +43,7 @@ MENU_SELECT = ROOT / "src" / "graphics" / "menu_select_bg.c"
 
 NUM_ICONS = 46
 ICONS_PER_PAGE = 12
-NUM_PAGES = (NUM_ICONS + ICONS_PER_PAGE - 1) // ICONS_PER_PAGE
+NUM_PAGES = (NUM_ICONS + 1 + ICONS_PER_PAGE - 1) // ICONS_PER_PAGE   # (+ 1: the random icon)
 GRID_C0, GRID_R0, GRID_W, GRID_H = 2, 8, 16, 6   # the icon box: per page tiles
 PAGE_TILE_BASE = 16
 PAGES_BANK = 64
@@ -68,7 +68,28 @@ PREVIEW_TILE_BASE = 0                           # tiles 0..15
 SLOT_X0, SLOT_Y0, SLOT_PITCH = 22, 69, 20       # icon grid: 2 rows x 6 slots
 DOTS_Y = 106                                    # page dots under the icons
 BADGE_X0, BADGE_Y, BADGE_PITCH = 18, 46, 18     # gamemode badges (16x16)
-SWATCH_COL, SWATCH_ROWS = 4, (15, 16)
+SWATCH_COL, SWATCH_ROWS = 3, (15, 16)
+DMG_SWATCH_COL = 8
+RANDOM_COL, DMG_RANDOM_COL, SGB_RANDOM_COL = 16, 13, 15
+
+# The random icon (o outside, k outline, p primary, s secondary) and its swatch (shades)
+RANDOM_ICON = ["oooooooooooooooo",
+               "okkkkkkkkkkkkkko",
+               "okppppppppppppko",
+               "okppppkkkkppppko",
+               "okpppksssskpppko",
+               "okppksskksskppko",
+               "okppksskksskppko",
+               "okpppkkkssskppko",
+               "okppppksskkpppko",
+               "okppppksskppppko",
+               "okpppppkkpppppko",
+               "okppppksskppppko",
+               "okppppksskppppko",
+               "okpppppkkpppppko",
+               "okkkkkkkkkkkkkko",
+               "oooooooooooooooo"]
+RANDOM_SWATCH = ["22222222", "22000022", "22022002", "22222002", "22200022", "22222222", "22200222", "22222222"]
 
 
 def menu_select_tiles():
@@ -114,7 +135,7 @@ def main():
                     (0x15 if left else 0x17 if right else 0x16)
                 put_tile(c, r, ms_tile(t), boxmap, 0)
     box(2, 8, 17, 13)       # icon grid
-    box(3, 14, 16, 17)      # colour swatches
+    box(2, 14, 17, 17)      # colour swatches
 
     # line under the preview: solid in the middle, dotted towards the ends
     for x in range(16, 144):
@@ -161,17 +182,17 @@ def main():
     def icon(i):
         img, y0 = (icon0, 0) if i == 0 else (fd, (i - 1) * 16)
         return [[role[img.getpixel((x, y0 + y))] for x in range(16)] for y in range(16)]
-    icons = [icon(i) for i in range(NUM_ICONS)]
+    icons = [icon(i) for i in range(NUM_ICONS)] + [RANDOM_ICON]
     grid = {'o': 2, 'k': 3, 'p': 1, 's': 0}
 
     def draw_page(P, page):
         for slot in range(ICONS_PER_PAGE):
             sx, sy = SLOT_X0 + (slot % 6) * SLOT_PITCH, SLOT_Y0 + (slot // 6) * SLOT_PITCH
             i = page * ICONS_PER_PAGE + slot
-            if i < NUM_ICONS:
+            if i <= NUM_ICONS:
                 for y in range(16):
                     for x in range(16):
-                        P[sy + y][sx + x] = grid[icons[ICON_ORDER[i]][y][x]]
+                        P[sy + y][sx + x] = grid[icons[(ICON_ORDER + [NUM_ICONS])[i]][y][x]]
             else:   # empty slot: faint rounded outline
                 for y in range(1, 15):
                     for x in range(1, 15):
@@ -198,6 +219,7 @@ def main():
     for r in SWATCH_ROWS:
         for j in range(12):
             put_tile(SWATCH_COL + j, r, swatch(j % 3 + 1, 0), {0: 0, 1: 1, 2: 2, 3: 3}, 4 + j // 3)
+        put_tile(RANDOM_COL, r, [[int(v) for v in l] for l in RANDOM_SWATCH], {0: 0, 1: 1, 2: 2, 3: 3}, 0)
 
     # tiles
     def enc(px):
@@ -265,7 +287,8 @@ def main():
     # colour 1 = cursor colour, 3 = black edge
     bracket =["31111100", "11111300", "11333000", "11300000", "11300000", "13000000", "00000000", "00000000"]
     frame = ["31111113", "13333331", "13000031", "13000031", "13000031", "13000031", "13333331", "31111113"]
-    spr = [enc([[int(ch) for ch in r] for r in t]) for t in (bracket, frame)]
+    thin = ["01111110"] + ["10000001"] * 6 + ["01111110"]   # ... on the "?"
+    spr = [enc([[int(ch) for ch in r] for r in t]) for t in (bracket, frame, thin)]
 
     # write
     def carr(data, per=16):
@@ -286,7 +309,11 @@ def main():
 #define ICON_SELECT_DMG_SWATCH_BASE {dmg_swatch_base}
 #define ICON_SELECT_DMG_BOX_TILE {dmg_swatch_base + 4}
 #define ICON_SELECT_SWATCH_COL {SWATCH_COL}
-#define ICON_SELECT_DMG_SWATCH_COL {SWATCH_COL + 4}   // DMG: the 4 shades, white .. black
+#define ICON_SELECT_DMG_SWATCH_COL {DMG_SWATCH_COL}   // DMG: the 4 shades, white .. black
+#define ICON_SELECT_RANDOM_COL {RANDOM_COL}   // the "?" of the colour rows
+#define ICON_SELECT_DMG_RANDOM_COL {DMG_RANDOM_COL}
+#define ICON_SELECT_SGB_RANDOM_COL {SGB_RANDOM_COL}
+#define ICON_SELECT_RANDOM_TILE {mp[SWATCH_ROWS[0]][RANDOM_COL]}
 #define ICON_SELECT_SWATCH_ROW0 {SWATCH_ROWS[0]}
 #define ICON_SELECT_SLOT_X0 {SLOT_X0}
 #define ICON_SELECT_SLOT_Y0 {SLOT_Y0}
@@ -341,6 +368,7 @@ const uint8_t icon_select_spr_tiles[{len(spr) * 16}] = {{
 #include <gb/cgb.h>
 
 #define NUM_CUBE_ICONS {NUM_ICONS}
+#define RANDOM_ICON_SLOT {NUM_ICONS}   // after the icons, in the box and in the previews
 #define ICONS_PER_PAGE {ICONS_PER_PAGE}
 // the icon box order (slot -> icon) and its inverse (icon -> slot)
 #define ICON_ORDER {{ {', '.join(map(str, ICON_ORDER))} }}
@@ -393,7 +421,7 @@ palette_color_t icon_color(uint8_t idx) BANKED {{
 #include <gb/gb.h>
 #include "icon_catalog.h"
 
-static const uint8_t icon_preview_tiles[NUM_CUBE_ICONS][PREVIEW_TILE_COUNT * 16] = {{
+static const uint8_t icon_preview_tiles[NUM_CUBE_ICONS + 1][PREVIEW_TILE_COUNT * 16] = {{
 {prevs}
 }};
 

@@ -10,6 +10,7 @@
 #include "fade.h"
 #include "sgb.h"
 #include "sgb_menu.h"
+#include "look.h"
 
 BANKREF(state_icon_select)
 
@@ -18,6 +19,8 @@ BANKREF(state_icon_select)
 // Select switches the cursor between the two boxes. Up/Down moves between rows, Left/Right
 // along a row (past the end: the same row of the next / previous page of 12); held, they repeat.
 // B / Start saves and leaves.
+// The "?" after the last icon and at the end of the colour rows: a random one every attempt (look.c).
+// With a random colour the preview goes through them (look_1, look_2: the colours it shows).
 // Badges can't be selected yet (only the cube has icons). DMG: the colour rows are the 4
 // shades (selected_dmg_*), and the preview shows the cube in them. SGB: the primary colour is
 // one of the CGB ones, its row turns (7 of the 12 at a time, the chosen one in the middle: more
@@ -30,6 +33,7 @@ BANKREF(state_icon_select)
 
 #define SPR_BRACKET 0
 #define SPR_FRAME   1
+#define SPR_THIN    2   // on the "?"
 
 #define ICONS_PER_ROW 6
 
@@ -37,6 +41,7 @@ BANKREF(state_icon_select)
 #define J_DIRS (J_UP | J_DOWN | J_LEFT | J_RIGHT)
 #define REPEAT_DELAY 16
 #define REPEAT_RATE  5
+#define RANDOM_RATE  24   // frames between two colours of a random one
 
 // OAM: 0..3 icon cursor, 4..7 gamemode cursor, 8 primary swatch, 9 secondary swatch
 #define OAM_ICON  0
@@ -68,29 +73,43 @@ static uint8_t slot_page(uint8_t slot) {
 
 // Preview of the selected icon, and its page in the icon box when that changed
 static void refresh_preview_tiles(void) {
-    selected_icon = icon_order[sel_slot];
+    selected_icon = (sel_slot == RANDOM_ICON_SLOT) ? LOOK_RANDOM : icon_order[sel_slot];
+    uint8_t ic = (sel_slot == RANDOM_ICON_SLOT) ? RANDOM_ICON_SLOT : selected_icon;   // the preview
     uint8_t page = slot_page(sel_slot);
     if (page != shown_page) {
         shown_page = page;
         icon_page_load(page);
     }
     // preview colours 0 secondary, 1 page, 2 primary, 3 black; DMG: as the shades chosen
-    if (_cpu == CGB_TYPE) icon_preview_load(selected_icon, 0, 1, 2, 3);
-    else icon_preview_load(selected_icon, selected_dmg_secondary, 1, sgb_present ? 2 : selected_dmg_primary, 3);
+    if (_cpu == CGB_TYPE) icon_preview_load(ic, 0, 1, 2, 3);
+    else icon_preview_load(ic, look_2, 1, sgb_present ? 2 : look_1, 3);
+}
+
+// The choice of a colour row here: CGB a colour, DMG a shade (SGB's primary: a colour)
+static uint8_t row_value(uint8_t primary) {
+    if (_cpu == CGB_TYPE || (primary && sgb_present)) return primary ? selected_color_primary : selected_color_secondary;
+    return primary ? selected_dmg_primary : selected_dmg_secondary;
+}
+
+// The column of the rows' "?"
+static uint8_t random_col(void) {
+    if (_cpu == CGB_TYPE) return ICON_SELECT_RANDOM_COL;
+    return sgb_present ? ICON_SELECT_SGB_RANDOM_COL : ICON_SELECT_DMG_RANDOM_COL;
 }
 
 // Colour cursor column of a row: CGB the colour, DMG the shade
 static uint8_t swatch_col(uint8_t primary) {
-    if (_cpu == CGB_TYPE)
-        return (uint8_t)(ICON_SELECT_SWATCH_COL + (primary ? selected_color_primary : selected_color_secondary));
+    uint8_t v = row_value(primary);
+    if (v == LOOK_RANDOM) return random_col();
+    if (_cpu == CGB_TYPE) return (uint8_t)(ICON_SELECT_SWATCH_COL + v);
     if (primary && sgb_present) return SGB_ROW_COL + 3;
-    return (uint8_t)(ICON_SELECT_DMG_SWATCH_COL + (primary ? selected_dmg_primary : selected_dmg_secondary));
+    return (uint8_t)(ICON_SELECT_DMG_SWATCH_COL + v);
 }
 
 static void preview_palette(palette_color_t *p) {
-    p[0] = icon_palette_colors[selected_color_secondary];
+    p[0] = icon_palette_colors[look_2];
     p[1] = PAGE_GREY;
-    p[2] = icon_palette_colors[selected_color_primary];
+    p[2] = icon_palette_colors[look_1];
     p[3] = RGB8(0, 0, 0);
 }
 
@@ -158,11 +177,11 @@ static void update_cursor_sprites(void) {
                    (uint8_t)(ICON_SELECT_BADGE_X0 + selected_tab * ICON_SELECT_BADGE_PITCH),
                    ICON_SELECT_BADGE_Y, 16, cursor_prop(SECTION_GAMEMODE));
 
-    set_sprite_tile(OAM_COL1, SPR_FRAME);
+    set_sprite_tile(OAM_COL1, (row_value(1) == LOOK_RANDOM) ? SPR_THIN : SPR_FRAME);
     set_sprite_prop(OAM_COL1, cursor_prop(SECTION_COLOR_PRIMARY));
     move_sprite(OAM_COL1, (uint8_t)(swatch_col(1) * 8 + 8),
                 (uint8_t)(ICON_SELECT_SWATCH_ROW0 * 8 + 16));
-    set_sprite_tile(OAM_COL2, SPR_FRAME);
+    set_sprite_tile(OAM_COL2, (row_value(0) == LOOK_RANDOM) ? SPR_THIN : SPR_FRAME);
     set_sprite_prop(OAM_COL2, cursor_prop(SECTION_COLOR_SECONDARY));
     move_sprite(OAM_COL2, (uint8_t)(swatch_col(0) * 8 + 8),
                 (uint8_t)((ICON_SELECT_SWATCH_ROW0 + 1) * 8 + 16));
@@ -178,11 +197,15 @@ GameState update_icon_select_state(void) BANKED {
     SPRITES_8x8;
     for (uint8_t s = 0; s < 40; s++) hide_sprite(s);
 
-    if (selected_icon >= NUM_CUBE_ICONS) selected_icon = 0;
-    sel_slot = icon_slot[selected_icon];
+    if (selected_icon == LOOK_RANDOM) sel_slot = RANDOM_ICON_SLOT;
+    else {
+        if (selected_icon >= NUM_CUBE_ICONS) selected_icon = 0;
+        sel_slot = icon_slot[selected_icon];
+    }
     if (active_section == SECTION_GAMEMODE) active_section = SECTION_ICON;
-    if (selected_color_primary >= NUM_PALETTE_COLORS) selected_color_primary = 0;
-    if (selected_color_secondary >= NUM_PALETTE_COLORS) selected_color_secondary = 1;
+    if (selected_color_primary >= NUM_PALETTE_COLORS && selected_color_primary != LOOK_RANDOM) selected_color_primary = 0;
+    if (selected_color_secondary >= NUM_PALETTE_COLORS && selected_color_secondary != LOOK_RANDOM) selected_color_secondary = 1;
+    look_menu(0);
 
     set_bkg_data(0, ICON_SELECT_BG_TILE_COUNT, icon_select_bg_tiles);
     set_sprite_data(0, ICON_SELECT_SPR_TILE_COUNT, icon_select_spr_tiles);
@@ -201,6 +224,10 @@ GameState update_icon_select_state(void) BANKED {
             set_bkg_tile_xy(col, ICON_SELECT_SWATCH_ROW0, t);
             set_bkg_tile_xy(col, ICON_SELECT_SWATCH_ROW0 + 1, t);
         }
+        for (uint8_t r = ICON_SELECT_SWATCH_ROW0; r < ICON_SELECT_SWATCH_ROW0 + 2; r++) {
+            set_bkg_tile_xy(ICON_SELECT_RANDOM_COL, r, ICON_SELECT_DMG_BOX_TILE);
+            set_bkg_tile_xy(random_col(), r, ICON_SELECT_RANDOM_TILE);
+        }
         if (sgb_present) sgb_swatches(SGB_ROW_TILE, SGB_ROW_COL, ICON_SELECT_SWATCH_ROW0);
     }
 
@@ -208,7 +235,7 @@ GameState update_icon_select_state(void) BANKED {
     refresh_preview_tiles();
     update_cursor_sprites();
     set_palettes();
-    sgb_menu(SGB_M_ICON, selected_color_primary);
+    sgb_menu(SGB_M_ICON, look_1);
 
     SHOW_BKG;
     SHOW_SPRITES;
@@ -217,6 +244,7 @@ GameState update_icon_select_state(void) BANKED {
 
     uint8_t prev_joy = joypad();
     uint8_t held = 0, hold_timer = 0;   // the direction pressed last
+    uint8_t random_timer = 0;
 
     while (1) {
         wait_vbl_done();
@@ -255,7 +283,7 @@ GameState update_icon_select_state(void) BANKED {
             }
         } else if (pressed & J_DOWN) {
             if (active_section == SECTION_ICON) {
-                if (!icon_row && sel_slot + ICONS_PER_ROW < NUM_CUBE_ICONS) {
+                if (!icon_row && sel_slot + ICONS_PER_ROW <= RANDOM_ICON_SLOT) {
                     sel_slot += ICONS_PER_ROW;
                     refresh_preview_tiles();
                     moved = 1;
@@ -279,22 +307,28 @@ GameState update_icon_select_state(void) BANKED {
                     if (col) to--;
                     else if (shown_page) to -= ICONS_PER_PAGE - (ICONS_PER_ROW - 1);
                 }
-                if (to != sel_slot && to < NUM_CUBE_ICONS) {
+                if (to != sel_slot && to <= RANDOM_ICON_SLOT) {
                     sel_slot = to;
                     refresh_preview_tiles();
                     moved = 1;
                 }
             } else if (sgb_present && active_section == SECTION_COLOR_PRIMARY) {
-                if (right) selected_color_primary = (selected_color_primary < NUM_PALETTE_COLORS - 1) ? selected_color_primary + 1 : 0;
-                else selected_color_primary = selected_color_primary ? selected_color_primary - 1 : NUM_PALETTE_COLORS - 1;
-                sgb_menu(SGB_M_ICON, selected_color_primary);
+                // all the way round, the "?" between the last and the first
+                uint8_t v = selected_color_primary;
+                if (right) v = (v == LOOK_RANDOM) ? 0 : (v < NUM_PALETTE_COLORS - 1) ? (uint8_t)(v + 1) : LOOK_RANDOM;
+                else v = (v == LOOK_RANDOM) ? (uint8_t)(NUM_PALETTE_COLORS - 1) : v ? (uint8_t)(v - 1) : LOOK_RANDOM;
+                selected_color_primary = v;
+                look_menu(0);
+                sgb_menu(SGB_M_ICON, look_1);
+                random_timer = 0;
+                moved = 1;
             } else {
                 // CGB: the colour, DMG: the shade (plain values: SDCC got the pointer version wrong)
                 uint8_t prim = (active_section == SECTION_COLOR_PRIMARY);
                 uint8_t cgb = (_cpu == CGB_TYPE);
-                uint8_t v = cgb ? (prim ? selected_color_primary : selected_color_secondary)
-                                : (prim ? selected_dmg_primary : selected_dmg_secondary);
-                uint8_t last = cgb ? (uint8_t)(NUM_PALETTE_COLORS - 1) : 3;
+                uint8_t v = row_value(prim);
+                uint8_t last = cgb ? (uint8_t)NUM_PALETTE_COLORS : 4;   // the "?"
+                if (v == LOOK_RANDOM) v = last;
                 if (pressed & J_RIGHT) {
                     if (v < last) { v++; moved = 1; }
                 } else if (v) {
@@ -302,8 +336,11 @@ GameState update_icon_select_state(void) BANKED {
                 }
                 if (moved) {
                     recolour = 1;
+                    if (v == last) v = LOOK_RANDOM;
                     if (cgb) { if (prim) selected_color_primary = v; else selected_color_secondary = v; }
                     else { if (prim) selected_dmg_primary = v; else selected_dmg_secondary = v; }
+                    look_menu(0);
+                    random_timer = 0;
                 }
             }
         }
@@ -311,6 +348,15 @@ GameState update_icon_select_state(void) BANKED {
         if (moved) {
             if (recolour) refresh_preview_palette();
             update_cursor_sprites();
+        }
+
+        // a random colour: the preview goes through them
+        if ((row_value(1) == LOOK_RANDOM || row_value(0) == LOOK_RANDOM) && ++random_timer >= RANDOM_RATE) {
+            random_timer = 0;
+            uint8_t was = look_1;
+            look_menu(1);
+            if (sgb_present && look_1 != was) sgb_menu(SGB_M_ICON, look_1);
+            if (!sgb_present || row_value(0) == LOOK_RANDOM) refresh_preview_palette();
         }
 
         if (pressed & J_A) save_game_data();

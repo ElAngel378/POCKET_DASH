@@ -81,6 +81,8 @@ $(TEMPDIR)/sgb_border.o $(TEMPDIR)/gameplay.o $(TEMPDIR)/main.o $(TEMPDIR)/sgb.o
 $(TEMPDIR)/death_effect.o $(TEMPDIR)/sample_player.o $(TEMPDIR)/gameplay.o $(TEMPDIR)/state_play_level.o $(TEMPDIR)/state_level_complete.o $(TEMPDIR)/state_settings.o $(TEMPDIR)/furplayer.o $(TEMPDIR)/furplayer_core.o $(TEMPDIR)/music_select.o $(TEMPDIR)/state_music_test.o $(TEMPDIR)/furnace_songs.o $(TEMPDIR)/collision.o $(TEMPDIR)/sp_draw.o $(TEMPDIR)/main.o: include/furnace_songs.h include/music.h include/furplayer.h
 $(TEMPDIR)/save_manager.o $(TEMPDIR)/state_settings.o: include/settings.h
 $(TEMPDIR)/state_menu.o $(TEMPDIR)/state_level_complete.o $(TEMPDIR)/icon_pages.o $(TEMPDIR)/scratch.o: include/scratch.h
+# the player's look
+$(TEMPDIR)/look.o $(TEMPDIR)/gameplay.o $(TEMPDIR)/famidash_sprite_tiles.o $(TEMPDIR)/sgb.o $(TEMPDIR)/save_manager.o $(TEMPDIR)/state_icon_select.o: include/look.h include/icon_catalog.h include/icon_select_bg.h
 # statistics, the trail, the new best text
 $(TEMPDIR)/stats.o $(TEMPDIR)/stats_page.o $(TEMPDIR)/save_manager.o $(TEMPDIR)/player.o $(TEMPDIR)/percent_hud.o $(TEMPDIR)/gameplay.o $(TEMPDIR)/state_new_menu_select.o $(TEMPDIR)/state_level_select.o: include/stats.h include/stats_rec.h
 $(TEMPDIR)/new_best.o: src/graphics/new_best_gfx.h

@@ -12,6 +12,7 @@
 #include "save_manager.h"
 #include "fade.h"
 #include "icon_catalog.h"
+#include "look.h"
 
 BANKREF(sgb)
 
@@ -130,7 +131,7 @@ void sgb_set_palette(uint16_t c0, uint16_t c1, uint16_t c2, uint16_t c3) BANKED 
 // The level's colours on the DMG theme bg_pals[1] (0x39: tile colour 3 -> shade 0, 0 -> 1, 1 -> 2,
 // 2 -> 3): white (outlines), sky, the bright colour (the player and the decorations: player 1's
 // colour from the icon kit), black. The SGB has its own tiles for them (bg_stream.c, sgb_level.c)
-#define BRIGHT icon_color(selected_color_primary)
+#define BRIGHT icon_color(look_1)
 
 // 1 if no channel of a is further from c's than r, g, b
 static uint8_t colour_near(palette_color_t a, palette_color_t c, uint8_t r, uint8_t g, uint8_t b) {

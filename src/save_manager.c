@@ -21,6 +21,7 @@ BANKREF(save_manager)
 
 #include "settings.h"
 #include "icon_catalog.h"
+#include "look.h"
 
 // (no initializers: they would take bank 0 ROM; init_save_system sets them at boot)
 uint8_t level_progress_normal[NUM_RAM_SAVE_LEVELS];
@@ -278,11 +279,11 @@ void init_save_system(void) BANKED {
                 selected_color_secondary = v8 ? sram[V8_COL2_OFS] : 1;
                 selected_dmg_primary     = v9 ? sram[V9_DMG1_OFS] : 2;
                 selected_dmg_secondary   = v9 ? sram[V9_DMG2_OFS] : 1;
-                if (selected_icon >= NUM_CUBE_ICONS) selected_icon = 0;
-                if (selected_dmg_primary > 3) selected_dmg_primary = 2;
-                if (selected_dmg_secondary > 3) selected_dmg_secondary = 1;
-                if (selected_color_primary >= 12) selected_color_primary = 0;
-                if (selected_color_secondary >= 12) selected_color_secondary = 1;
+                if (selected_icon >= NUM_CUBE_ICONS && selected_icon != LOOK_RANDOM) selected_icon = 0;
+                if (selected_dmg_primary > 3 && selected_dmg_primary != LOOK_RANDOM) selected_dmg_primary = 2;
+                if (selected_dmg_secondary > 3 && selected_dmg_secondary != LOOK_RANDOM) selected_dmg_secondary = 1;
+                if (selected_color_primary >= 12 && selected_color_primary != LOOK_RANDOM) selected_color_primary = 0;
+                if (selected_color_secondary >= 12 && selected_color_secondary != LOOK_RANDOM) selected_color_secondary = 1;
                 if (!v12) move_clubstep_slot(sram, v11);
                 if (!v11) clear_extra_slots(sram);
                 else if (!v13 || sram[V13_OFS + V13_DATA_LEN] != V13_CHECKSUM(sram)) clear_v13_slots(sram);

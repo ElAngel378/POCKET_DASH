@@ -17,6 +17,7 @@ extern uint8_t level_progress_practice[NUM_RAM_SAVE_LEVELS];
 // Famidash secret coins: bit 0/1/2 = coin 1/2/3 collected in a completed run
 extern uint8_t level_coins[NUM_RAM_SAVE_LEVELS];
 
+// The icon select menu's choices. LOOK_RANDOM (look.h): another one every attempt
 extern uint8_t selected_icon;
 extern uint8_t selected_color_primary;
 extern uint8_t selected_color_secondary;

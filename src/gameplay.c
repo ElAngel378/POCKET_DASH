@@ -32,19 +32,7 @@ BANKREF_EXTERN(chr_gb)   // base level tile sheet (src/graphics/tileset.c)
 #include "icon_catalog.h"
 #include "sp_draw.h"
 
-// Player colours from the icon select menu (sprite palette 0: 2 primary = the outer fill,
-// 1 secondary). The colour table is in bank 24: read it through the banked icon_color().
-static void apply_custom_player_palette(void) {
-    if (_cpu == CGB_TYPE) {
-        palette_color_t custom_pal[4];
-        custom_pal[0] = RGB8(255, 255, 255);
-        custom_pal[1] = icon_color(selected_color_secondary);
-        custom_pal[2] = icon_color(selected_color_primary);
-        custom_pal[3] = RGB8(0, 0, 0);
-        fade_set_sprite_palette(0, 1, custom_pal);
-        famidash_set_bg_accent(custom_pal[2], custom_pal[1]);   // the background decorations too
-    }
-}
+#include "look.h"
 #include "pause_buttons.h"
 #include "debug_mode.h"
 #include "percent_hud.h"
@@ -378,8 +366,8 @@ static const uint8_t *player_frame_src(uint8_t id) {
     if (id >= PL_UFO) return UFO_FRAME(id - PL_UFO);
     if (id >= PL_BALL) return BALL_FRAME(CUBE_IMG((uint8_t)(id - PL_BALL)));
     if (id >= PL_SHIP) return SHIP_FRAME(id - PL_SHIP);
-    if (selected_icon == 0) return CUBE_ICON0_FRAME(CUBE_IMG(id));
-    uint8_t j = (uint8_t)(selected_icon - 1u);
+    if (look_icon == 0) return CUBE_ICON0_FRAME(CUBE_IMG(id));
+    uint8_t j = (uint8_t)(look_icon - 1u);
     const uint8_t *base = cube_fd_frames_0;
     if (j >= CUBE_FD_PER_BANK) { j -= CUBE_FD_PER_BANK; base = cube_fd_frames_1; }
     if (j >= CUBE_FD_PER_BANK) { j -= CUBE_FD_PER_BANK; base = cube_fd_frames_2; }
@@ -390,18 +378,18 @@ static const uint8_t *player_frame_src(uint8_t id) {
 
 static uint8_t player_frame_bank(uint8_t id) {
     if (id >= PL_MINI_CUBE) return BANK(mini_cube_frames);
-    if (id >= PL_SHIP || selected_icon == 0) return BANK(cube_icon_frames);
-    if (selected_icon <= CUBE_FD_PER_BANK) return BANK(cube_fd_frames_0);
-    if (selected_icon <= 2 * CUBE_FD_PER_BANK) return BANK(cube_fd_frames_1);
-    if (selected_icon <= 3 * CUBE_FD_PER_BANK) return BANK(cube_fd_frames_2);
-    return (selected_icon <= 4 * CUBE_FD_PER_BANK) ? BANK(cube_fd_frames_3) : BANK(cube_fd_frames_4);
+    if (id >= PL_SHIP || look_icon == 0) return BANK(cube_icon_frames);
+    if (look_icon <= CUBE_FD_PER_BANK) return BANK(cube_fd_frames_0);
+    if (look_icon <= 2 * CUBE_FD_PER_BANK) return BANK(cube_fd_frames_1);
+    if (look_icon <= 3 * CUBE_FD_PER_BANK) return BANK(cube_fd_frames_2);
+    return (look_icon <= 4 * CUBE_FD_PER_BANK) ? BANK(cube_fd_frames_3) : BANK(cube_fd_frames_4);
 }
 
 // Display off, after load_gameplay_sprite_tiles and player init
 static void cube_icon_reset(void) {
     cube_req = 0xFF;
     bg_cube_pending = 0;
-    mini_cube_m = mini_cube_of_icon(selected_icon);
+    mini_cube_m = mini_cube_of_icon(look_icon);
     cube_mirror = cube_img_mir = CUBE_MIRROR();
     player_draw_dy_snap();
     cube_front = 0;
@@ -541,8 +529,8 @@ static uint8_t dmg_shown_bg_idx(uint8_t idx) {
 // SGB (always theme 1): black, the primary shade is its bright colour; sgb_dark_sky: white.
 static uint8_t dmg_player_obp(uint8_t idx) {
     uint8_t outline = (idx >= 2 || sgb_dark_sky) ? 0 : 3;
-    uint8_t primary = sgb_present ? 2u : selected_dmg_primary;
-    return (uint8_t)((outline << 6) | (primary << 4) | (selected_dmg_secondary << 2));
+    uint8_t primary = sgb_present ? 2u : look_1;
+    return (uint8_t)((outline << 6) | (primary << 4) | (look_2 << 2));
 }
 
 // Shared blank tile for SHOW BG off (solid areas instead of BG art).
@@ -567,6 +555,7 @@ static void reload_level_state(uint8_t idx) {
     NR50_REG = 0x77;
     disable_interrupts();
     DISPLAY_OFF;
+    look_new();
     bg_map_reset();
     view_rev = 0;
 
@@ -942,7 +931,7 @@ static uint8_t pause_menu(uint8_t idx) {
         fade_view_again();   // the pause dropped the fading cells' pending writes
         fade_restore_pause_box_palettes();
         set_sprite_palette(0, 8, gbc_sprite_palettes);
-        apply_custom_player_palette();
+        look_palette();
         flush_ground_row();
     } else {
         BGP_REG = saved_bgp;
@@ -1293,6 +1282,7 @@ static void practice_respawn(uint8_t idx) {
     band_cam_row = 0xFF;
 
     mirror_reload(idx, 0, 0);
+    look_new();
 
     uint16_t scroll_px = player.reversed
         ? (uint16_t)(-(int16_t)cam_px - MIRROR_PLAYER_SCREEN_X)
@@ -1310,7 +1300,7 @@ static void practice_respawn(uint8_t idx) {
         famidash_bg_set_now(cp->bg_palettes);
         set_bkg_palette(0, 8, shadow_bkg_palettes);
         fade_set_sprite_palette(0, 8, gbc_sprite_palettes);
-        apply_custom_player_palette();
+        look_palette();
     } else {
         apply_idx = target_bg_idx;
         if (reduce_flash && (apply_idx == 1 || apply_idx == 2)) apply_idx = 0;
@@ -1492,6 +1482,7 @@ void play_level(uint8_t idx) BANKED {
     player_init(&player, 0, 240);
     player.y_base = Y_BASE_MAX;
 
+    look_new();
     sgb_border_show(idx);   // (through the screen: before its tiles)
     DISPLAY_OFF;
     bg_map_reset();
@@ -1521,7 +1512,7 @@ void play_level(uint8_t idx) BANKED {
         load_menu_ground_tiles();
         famidash_reset_bg_palettes(idx);
         fade_set_sprite_palette(0, 8, gbc_sprite_palettes);
-        apply_custom_player_palette();
+        look_palette();
     }
     move_bkg(0, (uint8_t)cam_py);
     fill_scroll_bg(level_map, level_map_w, level_map_bank, 0);
