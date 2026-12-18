@@ -145,7 +145,13 @@ static const int8_t particle_trajectories[12][36][2] = {
 uint8_t play_death_animation(uint8_t screen_x, uint8_t screen_y, uint8_t scroll_px, uint8_t cam_py, uint8_t keep_music) BANKED {
     // cut the music (not in practice mode), crash noise on
     if (!keep_music) {
+        // A tick put off to the VBlank handler goes too: it played after the cut, over the crash, and
+        // with the timer stopped its notes never ended (heard with NEW BEST: saving it moves the time)
+        disable_interrupts();
         TAC_REG = 0x00;
+        IF_REG &= (uint8_t)~TIM_IFLAG;
+        music_vbl_ticks = 0;
+        enable_interrupts();
         NR52_REG = 0x00;
         NR52_REG = 0x80;
         NR51_REG = 0xFF;

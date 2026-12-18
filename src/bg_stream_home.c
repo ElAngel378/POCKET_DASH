@@ -241,8 +241,7 @@ void bs_flip_tiles(void) NONBANKED __naked {
         ld      d, #0x3F                ; bit_rev
     1$:
         .rept 16
-        ld      a, (hl)
-        ld      e, a
+        ld      e, (hl)
         ld      a, (de)
         ld      (hl+), a
         .endm

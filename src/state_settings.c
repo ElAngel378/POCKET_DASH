@@ -514,7 +514,6 @@ GameState update_settings_state(void) BANKED {
             page_load();
             if (current_sel != SEL_TITLE) current_sel = 0;
             scroll_offset = 0;
-            if (setting_sfx_enabled) play_sample_with_music(BANK_SFX_DATA, play_sound_data, PLAY_SOUND_LEN);
             render_title();
             render_all_settings(current_sel, scroll_offset);
             continue;

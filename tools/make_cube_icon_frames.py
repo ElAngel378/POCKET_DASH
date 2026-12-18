@@ -192,6 +192,29 @@ def ship_frames(spin=False):
     return [keep.get(k, gen[k]) for k in range(SHIP_FRAMES)]
 
 
+def dome_outline(f, rows=16):
+    """The UFO's glass dome in the outline's colour (3) instead of the secondary one (1), which is often
+    the sky's shade on GB: the dome was not seen. The dome: the 1s that touch see-through pixels, in
+    lines that reach the first 7 rows (the lights on the saucer do not), in the first `rows` rows."""
+    f = [list(r) for r in f]
+    h, w = len(f), len(f[0])
+
+    def near(y, x):
+        return [(b, a) for b in range(max(y - 1, 0), min(y + 2, h)) for a in range(max(x - 1, 0), min(x + 2, w))]
+    edge = {(y, x) for y in range(min(rows, h)) for x in range(w)
+            if f[y][x] == 1 and (y == 0 or any(f[b][a] == 0 for b, a in near(y, x)))}
+    todo, dome = [p for p in edge if p[0] < 7], set()
+    while todo:
+        p = todo.pop()
+        if p in dome:
+            continue
+        dome.add(p)
+        todo += [q for q in near(*p) if q in edge]
+    for y, x in dome:
+        f[y][x] = 3
+    return f
+
+
 def ufo_frames():
     """The UFO: frame k is tilted UFO_ANGLES[k] degrees clockwise (0: nose down, 2: level, 4: up).
     Famidash's UFO (bankicon00.chr $3E/$3F, mirrored), RotSprite of it in the others."""
@@ -201,7 +224,7 @@ def ufo_frames():
     level = [row + row[::-1] for row in half]
     frames = rotate(level, UFO_ANGLES, 8.0, 8.0)
     frames[UFO_ANGLES.index(0)] = level
-    return frames
+    return [dome_outline(f) for f in frames]
 
 
 def voted(img, angles, black=0.6, sub=4):
@@ -265,7 +288,7 @@ def mini_frames():
         return out
 
     return (voted(mini(61), MINI_SHIP_ANGLES) + turned(mini(62), MINI_BALL_ANGLES) +
-            turned(mini(9), MINI_UFO_ANGLES))
+            [dome_outline(f, 4) for f in turned(mini(9), MINI_UFO_ANGLES)])
 
 
 def default_cube():

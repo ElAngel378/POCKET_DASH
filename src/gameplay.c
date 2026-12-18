@@ -353,7 +353,9 @@ static uint8_t ufo_tilt;     // ... and the UFO's
 #define CUBE_IMG(st) ((uint8_t)((st) >= CUBE_ICON_FRAMES ? (st) - CUBE_ICON_FRAMES : (st)))
 #define CUBE_MIRROR() ((uint8_t)(player.gravity_flipped | (view_rev << 1)))
 // the image of a frame id (cube / ball steps 24 apart share one)
-#define PL_KEY(id) ((id) >= PL_MINI_SPIN ? (id) : (id) >= PL_MINI_CUBE + MINI_CUBE_FRAMES ? (uint8_t)((id) - MINI_CUBE_FRAMES) : (id) >= PL_UFO ? (id) : (id) >= PL_BALL ? (uint8_t)(PL_BALL + CUBE_IMG((uint8_t)((id) - PL_BALL)))                     : (id) >= PL_SHIP ? (id) : CUBE_IMG(id))
+// (the cube first: it is asked every frame)
+#define PL_KEY(id) ((id) < PL_SHIP ? CUBE_IMG(id) : (id) < PL_BALL ? (id) : (id) < PL_UFO ? (uint8_t)(PL_BALL + CUBE_IMG((uint8_t)((id) - PL_BALL))) \
+    : ((id) >= PL_MINI_CUBE + MINI_CUBE_FRAMES && (id) < PL_MINI_SPIN) ? (uint8_t)((id) - MINI_CUBE_FRAMES) : (id))
 
 static uint8_t cube_step(void) {
     uint8_t s = (uint8_t)(player.anim_frame << 1);
@@ -381,6 +383,16 @@ static uint8_t player_frame_id(void) {
 
 // Icons 1..45 (Famidash and custom, tools/make_cube_icon_frames.py): 24 frames like icon 0, 10 icons a bank
 static const uint8_t *player_frame_src(uint8_t id) {
+    if (id < PL_SHIP) {
+        if (look_icon == 0) return CUBE_ICON0_FRAME(CUBE_IMG(id));
+        uint8_t j = (uint8_t)(look_icon - 1u);
+        const uint8_t *base = cube_fd_frames_0;
+        if (j >= CUBE_FD_PER_BANK) { j -= CUBE_FD_PER_BANK; base = cube_fd_frames_1; }
+        if (j >= CUBE_FD_PER_BANK) { j -= CUBE_FD_PER_BANK; base = cube_fd_frames_2; }
+        if (j >= CUBE_FD_PER_BANK) { j -= CUBE_FD_PER_BANK; base = cube_fd_frames_3; }
+        if (j >= CUBE_FD_PER_BANK) { j -= CUBE_FD_PER_BANK; base = cube_fd_frames_4; }
+        return base + ((uint16_t)j * CUBE_FD_FRAMES + CUBE_IMG(id)) * 64u;
+    }
     if (id >= PL_MINI_SPIN) {
         uint8_t k = (uint8_t)(id - PL_MINI_SPIN);
         if (k >= 6u) k -= 6u;
@@ -401,20 +413,11 @@ static const uint8_t *player_frame_src(uint8_t id) {
         k = ship_spin_img[k];
         return (k >= SHIP_FRAME_COUNT) ? SHIP_SPIN_FRAME(k - SHIP_FRAME_COUNT) : SHIP_FRAME(k);
     }
-    if (id >= PL_SHIP) return SHIP_FRAME(id - PL_SHIP);
-    if (look_icon == 0) return CUBE_ICON0_FRAME(CUBE_IMG(id));
-    uint8_t j = (uint8_t)(look_icon - 1u);
-    const uint8_t *base = cube_fd_frames_0;
-    if (j >= CUBE_FD_PER_BANK) { j -= CUBE_FD_PER_BANK; base = cube_fd_frames_1; }
-    if (j >= CUBE_FD_PER_BANK) { j -= CUBE_FD_PER_BANK; base = cube_fd_frames_2; }
-    if (j >= CUBE_FD_PER_BANK) { j -= CUBE_FD_PER_BANK; base = cube_fd_frames_3; }
-    if (j >= CUBE_FD_PER_BANK) { j -= CUBE_FD_PER_BANK; base = cube_fd_frames_4; }
-    return base + ((uint16_t)j * CUBE_FD_FRAMES + CUBE_IMG(id)) * 64u;
+    return SHIP_FRAME(id - PL_SHIP);
 }
 
 static uint8_t player_frame_bank(uint8_t id) {
-    if (id >= PL_MINI_SPIN) return BANK(cube_icon_frames);
-    if (id >= PL_MINI_CUBE) return BANK(mini_cube_frames);
+    if (id >= PL_MINI_CUBE && id < PL_MINI_SPIN) return BANK(mini_cube_frames);
     if (id >= PL_SHIP || look_icon == 0) return BANK(cube_icon_frames);
     if (look_icon <= CUBE_FD_PER_BANK) return BANK(cube_fd_frames_0);
     if (look_icon <= 2 * CUBE_FD_PER_BANK) return BANK(cube_fd_frames_1);
@@ -522,7 +525,8 @@ static const metasprite_t *player_frame_metasprite(uint8_t want) {
     // cube / ball, second half turn: the image of the step - 24, flipped both ways (halves swapped)
     uint8_t tilted = PL_TILTED(show);
     uint8_t turn = tilted ? 0 : (show >= PL_BALL) ? (uint8_t)(show - PL_BALL) : show;
-    uint8_t flip = (turn >= CUBE_ICON_FRAMES || spin_half(show)) ? (S_FLIPX | S_FLIPY) : 0;
+    uint8_t flip = (turn >= CUBE_ICON_FRAMES) ? (S_FLIPX | S_FLIPY) : 0;
+    if (tilted && show >= PL_SHIP_SPIN && show < PL_BALL && spin_half(show)) flip = S_FLIPX | S_FLIPY;
     uint8_t l = flip ? (uint8_t)(t + 2) : t, r = flip ? t : (uint8_t)(t + 2);
     // still the image from before a flip of the drawing (its copy is a frame late): undo that
     // flip, so for this frame the player looks exactly as on the last one
@@ -1628,6 +1632,7 @@ void play_level(uint8_t idx) BANKED {
     // frames is shared, so a heavy picture no longer drops a frame.
     uint8_t fps30 = (setting_dmg_30fps && _cpu != CGB_TYPE && !sgb_present) ? 1u : 0u;
     uint8_t fps_half = 0, fps_base = 0;
+    uint8_t dmg_pal_idx = 0xFF;   // the theme the GB's palettes were last sent for
     while (1) {
         PROF_MARK(1);   // input, scrolling, object cache
         // one frame of music time per iteration: a dropped frame holds the music back too
@@ -1955,14 +1960,12 @@ void play_level(uint8_t idx) BANKED {
                 }
                 uint8_t show = player_frame_show(want);
                 uint8_t k = (uint8_t)(show - PL_MINI - first);
-                // the ship: its tilted images and its spin's, either may still be the one shown
-                uint8_t ok = (player.mode == MODE_SHIP)
-                    ? ((uint8_t)(show - PL_MINI_SPIN) < 12u || (uint8_t)(show - PL_MINI - MINI_SHIP_FIRST) < MINI_SHIP_FRAMES)
-                    : (show >= PL_MINI && k < n);
-                if (ok) {
+                // (the ship's spin starts: its tilted image may still be the one shown)
+                if (end_anim_state == END_ANIM_PULL && player.mode == MODE_SHIP && show < PL_MINI_SPIN) k = (uint8_t)(show - PL_MINI - MINI_SHIP_FIRST);
+                if (show >= PL_MINI && k < n) {
                     tile = (uint8_t)(cube_front << 2);
                     if (player.mode == MODE_UFO && ufo_tilt > UFO_FRAME_LEVEL) prop ^= S_FLIPX;
-                    if (spin_half(show)) prop ^= S_FLIPX | S_FLIPY;
+                    if (show >= PL_MINI_SPIN && spin_half(show)) prop ^= S_FLIPX | S_FLIPY;
                     // still the image from before a flip of the drawing (copied a frame late):
                     // undo that flip, like the big ship's
                     if (mirrored) {
@@ -2168,15 +2171,6 @@ void play_level(uint8_t idx) BANKED {
             apply_idx = 0;
         }
 
-        uint8_t final_bgp = bg_pals[apply_idx];
-        uint8_t final_obp0, final_obp1;
-
-        // DMG: OBP0 follows the background palette, except on a black background (idx 3, every
-        // shade -> black) where the player and objects keep their shades and only their black
-        // outline turns white, so they stay visible. OBP1: the player (dmg_player_obp).
-        final_obp0 = (_cpu != CGB_TYPE && apply_idx == 3) ? DMG_OBP_ON_BLACK : final_bgp;
-        final_obp1 = dmg_player_obp(apply_idx);
-
         uint8_t final_scx = (uint8_t)((int16_t)scroll_px + cur_shake_x);
         uint8_t final_scy = (uint8_t)((int16_t)cam_py + cur_shake_y);
 
@@ -2211,8 +2205,17 @@ void play_level(uint8_t idx) BANKED {
         // Same for the scroll registers and the DMG palettes
         if (fps_present) {
             if (_cpu != CGB_TYPE) {
-                request_bg_dmg_pals(final_bgp, final_obp0, final_obp1);
-                sgb_frame();
+                // DMG: OBP0 follows the background palette, except on a black background (idx 3, every
+                // shade -> black) where the player and objects keep their shades and only their black
+                // outline turns white, so they stay visible. OBP1: the player (dmg_player_obp).
+                // Only when the theme changes, and every 8th frame (what wrote them directly); SGB: the sky's
+                // triggers change the outline too
+                if (apply_idx != dmg_pal_idx || sgb_present || !(mj_frame & 7u)) {
+                    dmg_pal_idx = apply_idx;
+                    uint8_t bgp = bg_pals[apply_idx];
+                    request_bg_dmg_pals(bgp, (apply_idx == 3) ? DMG_OBP_ON_BLACK : bgp, dmg_player_obp(apply_idx));
+                }
+                if (sgb_present) sgb_frame();
             }
             request_bg_scroll(final_scx, final_scy);
         }
@@ -2232,8 +2235,22 @@ void play_level(uint8_t idx) BANKED {
         if (DMG_LOOK_GBC()) dmg_look_oam();
         PROF_MARK(9);   // waiting for VBlank
         if (!fps_present) continue;
+        // GB mirror portal: the display off as VBlank starts, before its handler (which then runs with
+        // it off). After it, it was mostly past line 152: a whole frame more until the next VBlank.
+        // The column / row parts it would have written: mirror_reflect writes them whole
+        if (dmg_mirror_due && !died) {
+            while (LY_REG < 143u && bg_vbl_frames == vb) {}
+            disable_interrupts();
+            if (LY_REG == 143u && bg_vbl_frames == vb) {
+                bg_cj_pending = bg_rj_pending = 0;
+                while (LY_REG == 143u) {}
+                LCDC_REG &= (uint8_t)~LCDCF_ON;
+            }
+            enable_interrupts();
+        }
         // (the VBlank came while the trail was drawn, a music tick in it: it showed this frame, go on)
-        if (bg_vbl_frames == vb) bg_wait_vbl();
+        // (the display off: a mirror portal, above. No VBlank would come)
+        if ((LCDC_REG & LCDCF_ON) && bg_vbl_frames == vb) bg_wait_vbl();
         PROF_MARK(10);  // after VBlank: DMG scroll / VRAM writes, saw animation
         if (dmg_mirror_due && !died) {
             dmg_mirror_due = 0;
@@ -2241,7 +2258,10 @@ void play_level(uint8_t idx) BANKED {
             PROF_MARK(10);
         }
 
-        if (died) handle_death(idx, sprite_x_final, final_py, scroll_px);
+        if (died) {
+            handle_death(idx, sprite_x_final, final_py, scroll_px);
+            dmg_pal_idx = 0xFF;   // (RANDOM: other shades)
+        }
     }
 
     music_gate_off();
