@@ -17,6 +17,7 @@ extern uint8_t setting_old_ship_cam;   // ship camera: 0 = corridor, 1 = the cub
 extern uint8_t setting_cube_cam;       // CUBE CAM: 0 = A (wide dead zone, the default), 1 = B, 2 = C (narrow zones, distance easing curves)
 extern uint8_t setting_auto_checkpoints;  // practice: places checkpoints by itself (menu: CHECKPOINTS)
 extern uint8_t setting_flip_ab;           // FLIP A/B: in levels B jumps and A places checkpoints
+extern uint8_t setting_music_fix;         // MUSIC FIX: the zombie step's middle write is always 09 (fur_zalt, music_select.c)
 extern uint8_t setting_bg_stripes;     // STRIPES: Famidash-style stripes in the see-through part of objects (CGB): 0 off,
                                        // STRIPES_A (the parallax stripes move with the panels), STRIPES_B (fixed columns)
 #define STRIPES_A 1u

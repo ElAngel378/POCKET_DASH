@@ -47,7 +47,14 @@ typedef struct {
     uint8_t max_val;
     const char * const *val_labels;
     void (*on_change)(uint8_t new_val);
+    uint8_t page;       // page (bits 0, 1) and where the row shows (SP_*)
 } SettingItem;
+
+// The pages: the title row shows the page's name (< AUDIO >); LEFT / RIGHT there, or SELECT
+// anywhere, turn the page
+#define SP_DMG_ONLY 4u      // GRADIENT, 30 FPS, BOLD SPIKES: on DMG only
+#define SP_LOOK     8u      // DMG LOOK: only where there is a choice, not on a plain DMG
+#define NUM_PAGES   3u
 
 #include "settings.h"
 #include "scratch.h"
@@ -129,39 +136,60 @@ static void on_setting_change(uint8_t new_val) {
     save_game_data();
 }
 
-static const SettingItem settings_list[] = {
-    { "MUSIC",        SETTING_TYPE_TOGGLE, &setting_music_enabled,    0, 1, toggle_labels, on_music_toggle },
-    { "SFX",          SETTING_TYPE_TOGGLE, &setting_sfx_enabled,      0, 1, toggle_labels, on_sfx_toggle },
-    { "GRADIENT",     SETTING_TYPE_TOGGLE, &setting_dmg_gradient,     0, 1, toggle_labels, on_setting_change },
-    { "30 FPS",       SETTING_TYPE_TOGGLE, &setting_dmg_30fps,        0, 1, toggle_labels, on_setting_change },
-    { "BOLD SPIKES",  SETTING_TYPE_TOGGLE, &setting_bold_spikes,      0, 1, toggle_labels, on_setting_change },
-    { "SHOW BG",      SETTING_TYPE_CHOICE, &ui_show_bg,               0, 2, show_bg_labels, on_show_bg_change },
-    { "BG MODE",      SETTING_TYPE_CHOICE, &ui_bg_mode,               0, 3, bg_mode_labels, on_bg_mode_change },
-    { "INST RESPWN",  SETTING_TYPE_TOGGLE, &setting_effects_enabled,  0, 1, inst_respawn_labels, on_setting_change },
-    { "SHOW %",       SETTING_TYPE_TOGGLE, &setting_show_percent,     0, 1, toggle_labels, on_setting_change },
-    { "TRAIL",        SETTING_TYPE_TOGGLE, &setting_trail,            0, 1, toggle_labels, on_setting_change },
-    { "CUBE CAM",     SETTING_TYPE_CHOICE, &setting_cube_cam,         0, 2, cube_cam_labels, on_setting_change },
-    { "SHIP CAM",     SETTING_TYPE_TOGGLE, &setting_old_ship_cam,     0, 1, ship_cam_labels, on_setting_change },
-    { "CHECKPOINT",   SETTING_TYPE_TOGGLE, &setting_auto_checkpoints, 0, 1, checkpoints_labels, on_setting_change },
-    { "FLIP A/B",     SETTING_TYPE_TOGGLE, &setting_flip_ab,          0, 1, toggle_labels, on_setting_change },
-    { "DMG LOOK",     SETTING_TYPE_ACTION, &ui_look,                  0, 1, toggle_labels, NULL },  // A: the other one, and a restart
-    { "WIPE SAVE",    SETTING_TYPE_ACTION, NULL,                      0, 0, NULL, NULL }   // opens the wipe box
-};
-// GRADIENT, 30 FPS and BOLD SPIKES (rows 2 .. 4) only exist on DMG
-#define HIDE_GRADIENT ((_cpu == CGB_TYPE || sgb_present) ? 3u : 0u)
-// DMG LOOK (the last but one) only where there is a choice, not on a plain DMG
-#define LOOK_ROW ((uint8_t)(sizeof(settings_list) / sizeof(settings_list[0]) - 2u))
-#define HIDE_LOOK ((dmg_look_on() == 0xFFu) ? 1u : 0u)
-static uint8_t set_item(uint8_t i) {
-    if (i >= 2u) i += HIDE_GRADIENT;
-    if (i >= LOOK_ROW) i += HIDE_LOOK;
-    return i;
+static void reset_audio_full(void);
+
+// MUSIC FIX: the sound chip is tested again with the new setting (sound_init); the menu music
+// starts again as the screen closes
+static void on_music_fix(uint8_t new_val) {
+    (void)new_val;
+    reset_audio_full();
+    sound_init();
+    save_game_data();
 }
-#define SET_ITEM(i) set_item(i)
-#define NUM_SETTINGS ((uint8_t)(sizeof(settings_list) / sizeof(settings_list[0]) - HIDE_GRADIENT - HIDE_LOOK))
+
+static const SettingItem settings_list[] = {
+    // AUDIO
+    { "MUSIC",        SETTING_TYPE_TOGGLE, &setting_music_enabled,    0, 1, toggle_labels, on_music_toggle, 0 },
+    { "SFX",          SETTING_TYPE_TOGGLE, &setting_sfx_enabled,      0, 1, toggle_labels, on_sfx_toggle, 0 },
+    { "MUSIC FIX",    SETTING_TYPE_TOGGLE, &setting_music_fix,        0, 1, toggle_labels, on_music_fix, 0 },
+    // VISUALS
+    { "GRADIENT",     SETTING_TYPE_TOGGLE, &setting_dmg_gradient,     0, 1, toggle_labels, on_setting_change, 1 | SP_DMG_ONLY },
+    { "30 FPS",       SETTING_TYPE_TOGGLE, &setting_dmg_30fps,        0, 1, toggle_labels, on_setting_change, 1 | SP_DMG_ONLY },
+    { "BOLD SPIKES",  SETTING_TYPE_TOGGLE, &setting_bold_spikes,      0, 1, toggle_labels, on_setting_change, 1 | SP_DMG_ONLY },
+    { "SHOW BG",      SETTING_TYPE_CHOICE, &ui_show_bg,               0, 2, show_bg_labels, on_show_bg_change, 1 },
+    { "BG MODE",      SETTING_TYPE_CHOICE, &ui_bg_mode,               0, 3, bg_mode_labels, on_bg_mode_change, 1 },
+    { "TRAIL",        SETTING_TYPE_TOGGLE, &setting_trail,            0, 1, toggle_labels, on_setting_change, 1 },
+    { "SHOW %",       SETTING_TYPE_TOGGLE, &setting_show_percent,     0, 1, toggle_labels, on_setting_change, 1 },
+    { "DMG LOOK",     SETTING_TYPE_ACTION, &ui_look,                  0, 1, toggle_labels, NULL, 1 | SP_LOOK },  // A: the other one, and a restart
+    // GAMEPLAY
+    { "INST RESPWN",  SETTING_TYPE_TOGGLE, &setting_effects_enabled,  0, 1, inst_respawn_labels, on_setting_change, 2 },
+    { "CUBE CAM",     SETTING_TYPE_CHOICE, &setting_cube_cam,         0, 2, cube_cam_labels, on_setting_change, 2 },
+    { "SHIP CAM",     SETTING_TYPE_TOGGLE, &setting_old_ship_cam,     0, 1, ship_cam_labels, on_setting_change, 2 },
+    { "CHECKPOINT",   SETTING_TYPE_TOGGLE, &setting_auto_checkpoints, 0, 1, checkpoints_labels, on_setting_change, 2 },
+    { "FLIP A/B",     SETTING_TYPE_TOGGLE, &setting_flip_ab,          0, 1, toggle_labels, on_setting_change, 2 },
+    { "WIPE SAVE",    SETTING_TYPE_ACTION, NULL,                      0, 0, NULL, NULL, 2 }   // opens the wipe box
+};
+#define NUM_ITEMS ((uint8_t)(sizeof(settings_list) / sizeof(settings_list[0])))
+static const char * const page_names[NUM_PAGES] = { "AUDIO", "VISUALS", "GAMEPLAY" };
+
+// The rows of the page shown: indexes into settings_list (scratch_buf, see ui_show_bg)
+#define page_items (scratch_buf + 8)
+#define ui_page    scratch_buf[3]
+#define ui_count   scratch_buf[4]
+static void page_load(void) {
+    uint8_t hide = ((_cpu == CGB_TYPE || sgb_present) ? SP_DMG_ONLY : 0u) | ((dmg_look_on() == 0xFFu) ? SP_LOOK : 0u);
+    uint8_t n = 0;
+    for (uint8_t i = 0; i < NUM_ITEMS; i++) {
+        uint8_t pg = settings_list[i].page;
+        if ((pg & 3u) == ui_page && !(pg & hide)) page_items[n++] = i;
+    }
+    ui_count = n;
+}
+#define SET_ITEM(i) (page_items[i])
+#define NUM_SETTINGS ui_count
 #define VISIBLE_ROWS 5
 
-static void reset_audio_full(void) {
+static void reset_audio_full(void) {  // (declared above)
     disable_interrupts();
     stop_sample();
     music_ready = 0;
@@ -195,14 +223,43 @@ static uint8_t text_tile(char c) {
     if (c == '%') return (uint8_t)(FONT_PUSAB_START + 1);
     if (c == '/') return (uint8_t)(FONT_PUSAB_START + 2);
     if (c == '>') return (uint8_t)(FONT_PUSAB_START + 40);
+    if (c == '<') return (uint8_t)(FONT_PUSAB_START + 39);
     return 0;   // the board
+}
+
+// The title row (settings_bg's row 3, columns 2..17: the frame's top, SETTINGS on palette 3 in
+// columns 6..13) as < NAME >: the name centred, the arrows two columns in from the corners
+#define TITLE_Y    3u
+#define TITLE_X    2u
+#define TITLE_COLS 16u
+static void render_title(void) {
+    uint8_t line[TITLE_COLS], attr[TITLE_COLS];
+    memset(line, 0x02, TITLE_COLS);   // the frame's top
+    memset(attr, 1, TITLE_COLS);
+    const char *n = page_names[ui_page];
+    uint8_t len = 0;
+    while (n[len]) len++;
+    uint8_t x = (uint8_t)((TITLE_COLS - len) >> 1);
+    for (; *n; n++) { attr[x] = 3; line[x++] = text_tile(*n); }
+    line[1] = text_tile('<'); attr[1] = 3;
+    line[TITLE_COLS - 2u] = text_tile('>'); attr[TITLE_COLS - 2u] = 3;
+    if (_cpu == CGB_TYPE) {
+        VBK_REG = 1;
+        set_bkg_tiles(TITLE_X, TITLE_Y, TITLE_COLS, 1, attr);
+        VBK_REG = 0;
+    }
+    set_bkg_tiles(TITLE_X, TITLE_Y, TITLE_COLS, 1, line);
 }
 
 static void render_setting_row(uint8_t visible_row, uint8_t item_idx) {
     uint8_t row_y = ROW_Y(visible_row);
-    const SettingItem *item = &settings_list[SET_ITEM(item_idx)];
     uint8_t line[ROW_COLS];
     memset(line, 0, ROW_COLS);
+    if (item_idx >= NUM_SETTINGS) {   // past the page's last row: the board
+        set_bkg_tiles(ROW_X, row_y, ROW_COLS, 1, line);
+        return;
+    }
+    const SettingItem *item = &settings_list[SET_ITEM(item_idx)];
 
     // the name at the left, the value at the right
     uint8_t x = 0;
@@ -223,9 +280,11 @@ static void render_setting_row(uint8_t visible_row, uint8_t item_idx) {
     set_bkg_tiles(ROW_X, row_y, ROW_COLS, 1, line);
 }
 
+#define SEL_TITLE 0xFFu
 static void render_all_settings(uint8_t current_sel, uint8_t scroll_offset) {
     for (uint8_t r = 0; r < VISIBLE_ROWS; r++) render_setting_row(r, (uint8_t)(scroll_offset + r));
-    move_sprite(0, 7u, (uint8_t)((ROW_Y(current_sel - scroll_offset) << 3) + 16u));
+    // SEL_TITLE: on the title row
+    move_sprite(0, 7u, (uint8_t)(((current_sel == SEL_TITLE ? TITLE_Y : ROW_Y(current_sel - scroll_offset)) << 3) + 16u));
 }
 
 // ---- WIPE SAVE's box: the window, the title's help box again (state_menu.c). UP / DOWN pick, START
@@ -425,9 +484,12 @@ GameState update_settings_state(void) BANKED {
 
     sgb_menu(SGB_M_SETTINGS, 0);
 
-    uint8_t current_sel = 0;
+    uint8_t current_sel = SEL_TITLE;   // on the page's name: LEFT / RIGHT turn the page
     uint8_t scroll_offset = 0;
     ui_load();
+    ui_page = 0;
+    page_load();
+    render_title();
     render_all_settings(current_sel, scroll_offset);
 
     SHOW_BKG;
@@ -445,11 +507,26 @@ GameState update_settings_state(void) BANKED {
         uint8_t pressed = joy & ~prev_joy;
         prev_joy = joy;
 
-        // Navigation Up / Down
+        // Turn the page: SELECT, or LEFT / RIGHT on the title row
+        if ((pressed & J_SELECT) || (current_sel == SEL_TITLE && (pressed & (J_LEFT | J_RIGHT)))) {
+            if (pressed & J_LEFT) ui_page = ui_page ? (uint8_t)(ui_page - 1u) : (uint8_t)(NUM_PAGES - 1u);
+            else ui_page = (ui_page < NUM_PAGES - 1u) ? (uint8_t)(ui_page + 1u) : 0u;
+            page_load();
+            if (current_sel != SEL_TITLE) current_sel = 0;
+            scroll_offset = 0;
+            if (setting_sfx_enabled) play_sample_with_music(BANK_SFX_DATA, play_sound_data, PLAY_SOUND_LEN);
+            render_title();
+            render_all_settings(current_sel, scroll_offset);
+            continue;
+        }
+
+        // Navigation Up / Down (the title row is above the first one)
         if (pressed & (J_UP | J_DOWN)) {
-            if (pressed & J_UP) current_sel = current_sel ? (uint8_t)(current_sel - 1u) : (uint8_t)(NUM_SETTINGS - 1u);
-            else current_sel = (current_sel < NUM_SETTINGS - 1u) ? (uint8_t)(current_sel + 1u) : 0u;
-            if (current_sel < scroll_offset) {
+            if (pressed & J_UP) current_sel = (current_sel == SEL_TITLE) ? (uint8_t)(NUM_SETTINGS - 1u) : current_sel ? (uint8_t)(current_sel - 1u) : SEL_TITLE;
+            else current_sel = (current_sel == SEL_TITLE) ? 0u : (current_sel < NUM_SETTINGS - 1u) ? (uint8_t)(current_sel + 1u) : SEL_TITLE;
+            if (current_sel == SEL_TITLE) {
+                // (the rows stay where they were)
+            } else if (current_sel < scroll_offset) {
                 scroll_offset = current_sel;
             } else if (current_sel >= scroll_offset + VISIBLE_ROWS) {
                 scroll_offset = (uint8_t)(current_sel - VISIBLE_ROWS + 1);
@@ -458,7 +535,7 @@ GameState update_settings_state(void) BANKED {
         }
 
         // Toggle / Action on Left / Right / A
-        if (pressed & (J_LEFT | J_RIGHT | J_A)) {
+        if (current_sel != SEL_TITLE && (pressed & (J_LEFT | J_RIGHT | J_A))) {
             const SettingItem *item = &settings_list[SET_ITEM(current_sel)];
             if (item->type == SETTING_TYPE_ACTION) {
                 if ((pressed & J_A) && item->val_ptr) {
@@ -520,65 +597,5 @@ void help_box_load(uint8_t first, palette_color_t *pals) BANKED {
         pals[i] = settings_bg_palettes[7 * 4 + i];
         pals[4 + i] = settings_bg_palettes[1 * 4 + i];
         pals[8 + i] = settings_bg_palettes[2 * 4 + i];
-    }
-}
-
-// How to play (state_menu.c): row r (0..7) of page p of its text band into tiles (20) and, for
-// CGB, attrs (20 palettes). Row 0: HOW TO PLAY, rows 1..6 the page's text, row 7 the page number.
-// Centred; in the text *green*, #yellow#, $blue$ (GD's highlighted words), a / b the jump and
-// the checkpoint button (FLIP A/B swaps them).
-#define HP_PAGES 8
-#define HP_PAL_TEXT  5
-#define HP_PAL_GREEN 6
-#define HP_PAL_GOLD  7
-#define HP_PAL_BLUE  2
-#define HP_PAL_HINT  1
-#define HP_LT    (101u + 11u)   // state_menu.c HB_LT, HB_ARROW (help_box_load)
-#define HP_GT    (101u + 12u)
-static const char * const hp_text[HP_PAGES][6] = {
-    { "", "*PRESS a* OR *UP*", "TO JUMP", "", "*HOLD* TO KEEP", "JUMPING" },
-    { "", "*HOLD* TO FLY UP", "", "*RELEASE* TO", "FLY DOWN", "" },
-    { "", "*PRESS* TO SWITCH", "GRAVITY", "", "", "" },
-    { "", "*PRESS* TO JUMP", "IN THE AIR", "", "", "" },
-    { "#JUMP ORBS# WORK", "WHEN YOU TOUCH THEM", "", "*PRESS* WHILE", "TOUCHING AN ORB", "TO USE IT" },
-    { "", "#JUMP PADS# LAUNCH", "YOU AS SOON AS", "YOU TOUCH THEM", "", "" },
-    { "*START* PAUSES", "", "PICK $PRACTICE MODE$", "IN THE PAUSE MENU", "TO PLAY WITH", "*CHECKPOINTS*" },
-    { "*b* PLACES A", "CHECKPOINT", "*DOWN* REMOVES", "THE LAST ONE", "AUTO CHECKPOINTS", "ARE IN SETTINGS" },
-};
-
-static uint8_t hp_char(char c) {
-    if (c == 'a') c = setting_flip_ab ? 'B' : 'A';
-    else if (c == 'b') c = setting_flip_ab ? 'A' : 'B';
-    if (c >= '0' && c <= '9') return (uint8_t)(FONT_PUSAB_START + 3 + (c - '0'));
-    if (c >= 'A' && c <= 'Z') return (uint8_t)(FONT_PUSAB_START + 13 + (c - 'A'));
-    if (c == '/') return (uint8_t)(FONT_PUSAB_START + 2);
-    if (c == '<') return HP_LT;
-    if (c == '>') return HP_GT;
-    return 0;   // the band's blank tile
-}
-
-void help_text_row(uint8_t p, uint8_t r, uint8_t *tiles, uint8_t *attrs) BANKED {
-    char hint[8] = { '<', ' ', (char)('1' + p), '/', (char)('0' + HP_PAGES), ' ', '>', 0 };
-    const char *str;
-    uint8_t pal = HP_PAL_TEXT;
-    if (r == 0u) str = "HOW TO PLAY";
-    else if (r < 7u) str = hp_text[p][r - 1u];
-    else { if (p == 0u) hint[0] = ' '; str = hint; pal = HP_PAL_HINT; }
-    uint8_t len = 0;
-    for (const char *c = str; *c; c++) if (*c != '*' && *c != '#' && *c != '$') len++;
-    memset(tiles, 0, 20);
-    memset(attrs, pal, 20);
-    uint8_t x = (uint8_t)((20u - len) >> 1);
-    uint8_t cur = pal;
-    for (; *str; str++) {
-        char c = *str;
-        if (c == '*' || c == '#' || c == '$') {
-            uint8_t m = (c == '*') ? HP_PAL_GREEN : (c == '#') ? HP_PAL_GOLD : HP_PAL_BLUE;
-            cur = (cur == m) ? pal : m;
-            continue;
-        }
-        tiles[x] = hp_char(c);
-        attrs[x] = cur;
-        x++;
     }
 }

@@ -76,6 +76,8 @@ void sound_init(void) BANKED {
         }
         NR22_REG = 0x00;    // DAC off: channel 2 stops
     }
+    // MUSIC FIX (settings): 09 whatever the probe found, for emulators the probe gets wrong
+    if (setting_music_fix) fur_zalt = 0x09;
     NR51_REG = 0xFF;
 }
 

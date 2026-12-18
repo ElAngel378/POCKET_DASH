@@ -104,6 +104,7 @@ uint8_t setting_bg_shades        = 0;   // saved in bit 2 of the gradient / 30 F
 uint8_t setting_bg_stripes       = 0;   // saved in bits 3, 4 of that byte (0 off, 1 A, 2 B)
 uint8_t setting_bold_spikes      = 0;   // saved in bit 6 of that byte
 uint8_t setting_flip_ab          = 0;   // saved in bit 5 of that byte
+uint8_t setting_music_fix        = 0;   // saved in bit 2 of the effects byte
 
 static uint8_t calc_checksum(const uint8_t *data, uint8_t len) {
     uint8_t sum = 0x5A;
@@ -196,6 +197,7 @@ static void default_settings(void) {
     setting_bg_stripes      = 0;
     setting_flip_ab         = 0;
     setting_bold_spikes     = 0;
+    setting_music_fix       = 0;
     selected_icon           = 0;
     selected_color_primary  = 0;
     selected_color_secondary = 1;
@@ -269,6 +271,7 @@ void init_save_system(void) BANKED {
                 setting_parallax_enabled = sram[5 + V10_SAVE_LEVELS * 2 + 4] ? 1 : 0;
                 setting_effects_enabled  = sram[5 + V10_SAVE_LEVELS * 2 + 5] & 1u;
                 setting_trail            = (sram[5 + V10_SAVE_LEVELS * 2 + 5] & 2u) ? 0 : 1;
+                setting_music_fix        = (sram[5 + V10_SAVE_LEVELS * 2 + 5] >> 2) & 1u;
                 setting_show_percent     = v5 ? (sram[V5_SHOW_PCT_OFS] ? 1 : 0) : 1;
                 setting_old_ship_cam     = v6 ? (sram[V6_SHIP_CAM_OFS] ? 1 : 0) : 0;
                 setting_cube_cam         = v10 ? sram[V10_FURNACE_OFS] : 0;
@@ -412,7 +415,7 @@ void save_game_data(void) BANKED {
     sram[5 + V10_SAVE_LEVELS * 2 + 2] = (uint8_t)(setting_dmg_gradient | (setting_dmg_30fps << 1) | (setting_bg_shades << 2) | (setting_bg_stripes << 3) | (setting_flip_ab << 5) | (setting_bold_spikes << 6) | look);
     sram[5 + V10_SAVE_LEVELS * 2 + 3] = setting_show_bg_enabled;
     sram[5 + V10_SAVE_LEVELS * 2 + 4] = setting_parallax_enabled;
-    sram[5 + V10_SAVE_LEVELS * 2 + 5] = (uint8_t)(setting_effects_enabled | (setting_trail ? 0u : 2u));
+    sram[5 + V10_SAVE_LEVELS * 2 + 5] = (uint8_t)(setting_effects_enabled | (setting_trail ? 0u : 2u) | (setting_music_fix << 2));
 
     for (uint8_t i = 0; i < V10_SAVE_LEVELS; i++) {
         sram[V4_COINS_OFS + i] = level_coins[i];

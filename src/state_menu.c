@@ -2039,7 +2039,7 @@ GameState update_credits_state(void) BANKED {
 #define HP_PAL_BLUE  2
 #define HP_PAL_HINT  1   // (the logo's: no logo here)
 
-void help_text_row(uint8_t p, uint8_t r, uint8_t *tiles, uint8_t *attrs) BANKED;   // state_settings.c
+void help_text_row(uint8_t p, uint8_t r, uint8_t *tiles, uint8_t *attrs) BANKED;   // help_text.c
 
 // Sprite tiles (8x16 pairs; BG and sprites only share tiles 128 and up here)
 #define HP_T_ICON   0u    // the page's icon
