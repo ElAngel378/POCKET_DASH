@@ -49,6 +49,12 @@ extern const uint8_t cube_fd_frames_4[];
 #define MINI_BALL_FIRST 5
 #define MINI_UFO_FIRST 13
 #define MINI_FRAME_COUNT 16
+// The spin into the end wall, after the mini frames: the ship 60, 75, 90, 105, 120 degrees
+// clockwise, the mini ship (like a mini frame) 60, 90, 120
+#define SHIP_SPIN_COUNT 5
+#define SHIP_SPIN_FRAME(k) (cube_icon_frames + ((uint16_t)100 + (k)) * 64u)
+#define MINI_SPIN_COUNT 3
+#define MINI_SPIN_FRAME(k) (cube_icon_frames + ((uint16_t)105 + (k)) * 64u)
 #define MINI_FRAME(k) (cube_icon_frames + ((uint16_t)84 + (k)) * 64u)
 
 // |vel_y| (8.8) from which the ship tilts one more step: the frame for its flight direction. An

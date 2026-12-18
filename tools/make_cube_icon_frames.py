@@ -37,7 +37,12 @@ of their 8x8 images in sprite_tiles.png (pairs 61, 62, 9: the top halves): the s
 ball 0, 22.5 .. 157.5 (like a cube icon, the other half turn flipped both ways), the UFO level, 8 and
 15 degrees nose down (drawn mirrored for nose up). Made when missing or with --regen.
 
-src/graphics/cube_icon_frames.c (bank 61: icon 0, ship, ball, UFO, mini frames) and cube_fd_frames_0.c /
+levels/chr_data/game_art/ship_spin_frames.png: the ship 60, 75, 90, 105, 120 degrees clockwise (16x16), and
+mini_spin_frames.png: the mini ship 60, 90, 120 (8x8): with the frames above (flipped both ways for
+the other half turn) a whole turn, the ship's spin into the end wall (GDA's). RotSprite of the level
+one; made when missing or with --regen.
+
+src/graphics/cube_icon_frames.c (bank 61: icon 0, ship, ball, UFO, mini frames, then the spin ones) and cube_fd_frames_0.c /
 cube_fd_frames_1.c .. cube_fd_frames_4.c (banks 62 / 63 / 66 / 67 / 68: 10 icons each, the last 5), nothing
 else in their banks, not even
 code (GDMA needs 16 byte aligned data): per frame 4 sprite tiles, left 8x16 pair then right pair
@@ -87,6 +92,10 @@ UFO_PNG = ROOT / "levels" / "chr_data" / "game_art" / "ufo_frames.png"
 UFO_ANGLES = [15, 8, 0, -8, -15]   # frame k: degrees clockwise (nose down .. level .. up)
 UFO_FRAMES = len(UFO_ANGLES)
 MINI_PNG = ROOT / "levels" / "chr_data" / "game_art" / "mini_frames.png"
+SHIP_SPIN_PNG = ROOT / "levels" / "chr_data" / "game_art" / "ship_spin_frames.png"
+MINI_SPIN_PNG = ROOT / "levels" / "chr_data" / "game_art" / "mini_spin_frames.png"
+SHIP_SPIN_ANGLES = [60, 75, 90, 105, 120]
+MINI_SPIN_ANGLES = [60, 90, 120]
 MINI_SHIP_ANGLES = [30, 15, 0, -15, -30]
 MINI_BALL_ANGLES = [22.5 * k for k in range(8)]
 MINI_UFO_ANGLES = [0, 8, 15]
@@ -161,10 +170,10 @@ def between(f):
     return clean_outline(rotate(f, [STEP])[0])
 
 
-def ship_frames():
+def ship_frames(spin=False):
     """The ship: frame k is tilted 45 - 3k degrees clockwise (0: nose steep down, 15: level, 30:
     steep up). The hand-drawn frames of sprite_tiles.png (pairs 18.. of tiles 36..63) at their
-    angles, RotSprite of the level one in between."""
+    angles, RotSprite of the level one in between. spin: SHIP_SPIN_ANGLES instead, RotSprite."""
     st = Image.open(ROOT / "levels" / "chr_data" / "game_art" / "sprite_tiles.png").convert("L")
     idx = lambda v: min(range(4), key=lambda i: abs(v - SHADE[i]))
 
@@ -176,6 +185,8 @@ def ship_frames():
                 for x in range(8):
                     g[y][half * 8 + x] = idx(st.getpixel(((pr % 16) * 8 + x, (pr // 16) * 16 + y)))
         return g
+    if spin:
+        return rotate(hand(3), SHIP_SPIN_ANGLES, 8.0, 8.5)
     gen = rotate(hand(3), [45 - 3 * k for k in range(SHIP_FRAMES)], 8.0, 8.5)
     keep = {SHIP_IDX(a): hand(f) for f, a in HAND_SHIP.items()}
     return [keep.get(k, gen[k]) for k in range(SHIP_FRAMES)]
@@ -224,6 +235,15 @@ def voted(img, angles, black=0.6, sub=4):
                 f[y][x] = max(range(4), key=lambda v: votes[v])
         out.append(f)
     return out
+
+
+def mini_spin_frames():
+    """The mini ship at MINI_SPIN_ANGLES (like mini_frames' ship)."""
+    st = Image.open(ROOT / "levels" / "chr_data" / "game_art" / "sprite_tiles.png").convert("L")
+    idx = lambda v: min(range(4), key=lambda i: abs(v - SHADE[i]))
+    pr = 61
+    img = [[idx(st.getpixel(((pr % 16) * 8 + x, (pr // 16) * 16 + y))) for x in range(8)] for y in range(8)]
+    return voted(img, MINI_SPIN_ANGLES)
 
 
 def mini_frames():
@@ -469,6 +489,24 @@ def main():
         img.save(MINI_PNG)
         print("wrote", MINI_PNG)
 
+    if "--regen" in sys.argv or not SHIP_SPIN_PNG.exists():
+        img = Image.new("L", (len(SHIP_SPIN_ANGLES) * 16, 16), 255)
+        for k, f in enumerate(ship_frames(spin=True)):
+            for y in range(16):
+                for x in range(16):
+                    img.putpixel((k * 16 + x, y), SHADE[f[y][x]])
+        img.save(SHIP_SPIN_PNG)
+        print("wrote", SHIP_SPIN_PNG)
+
+    if "--regen" in sys.argv or not MINI_SPIN_PNG.exists():
+        img = Image.new("L", (len(MINI_SPIN_ANGLES) * 8, 8), 255)
+        for k, f in enumerate(mini_spin_frames()):
+            for y in range(8):
+                for x in range(8):
+                    img.putpixel((k * 8 + x, y), SHADE[f[y][x]])
+        img.save(MINI_SPIN_PNG)
+        print("wrote", MINI_SPIN_PNG)
+
     idx = lambda v: min(range(4), key=lambda i: abs(v - SHADE[i]))
     data = bytearray()
 
@@ -500,8 +538,8 @@ def main():
         add_frame(img, k * 16, 0)
     # mini frames: 64 bytes like the others (the same copy), the image in the first tile, the rest empty
     mini_first = len(data) // 64
-    img = Image.open(MINI_PNG).convert("L")
-    for k in range(MINI_FRAMES):
+    def add_mini(img, k):
+        nonlocal data
         for y in range(8):
             lo = hi = 0
             for x in range(8):
@@ -510,6 +548,18 @@ def main():
                 hi = (hi << 1) | (v >> 1)
             data += bytes([lo, hi])
         data += bytes(48)
+    img = Image.open(MINI_PNG).convert("L")
+    for k in range(MINI_FRAMES):
+        add_mini(img, k)
+    # the spin into the end wall: the ship's, then the mini ship's (like the mini frames)
+    ship_spin_first = len(data) // 64
+    img = Image.open(SHIP_SPIN_PNG).convert("L")
+    for k in range(len(SHIP_SPIN_ANGLES)):
+        add_frame(img, k * 16, 0)
+    mini_spin_first = len(data) // 64
+    img = Image.open(MINI_SPIN_PNG).convert("L")
+    for k in range(len(MINI_SPIN_ANGLES)):
+        add_mini(img, k)
     # |vertical speed| (8.8) from which the ship tilts k steps (3k degrees, rounded): its flight
     # direction, atan(vy / x speed)
     steps = [round(SCROLL_SPEED_FP * math.tan(math.radians(3 * k - 1.5))) for k in range(1, 16)]
@@ -545,7 +595,8 @@ const uint8_t cube_fd_frames_{b}[{len(data)}] = {{
 
     OUT_C.write_text(f"""#pragma bank 61
 // Generated by tools/make_cube_icon_frames.py from levels/chr_data/game_art/cube_icon_frames.png,
-// ship_frames.png, ball_frames.png, ufo_frames.png and mini_frames.png. Do not edit.
+// ship_frames.png, ball_frames.png, ufo_frames.png, mini_frames.png, ship_spin_frames.png and
+// mini_spin_frames.png. Do not edit.
 // The only thing in its bank (no code either), so 16 byte aligned: GDMA source.
 
 #include <gb/gb.h>
@@ -598,6 +649,12 @@ extern const uint8_t cube_icon_frames[];   // per frame: left 8x16 pair, right p
 #define MINI_BALL_FIRST {len(MINI_SHIP_ANGLES)}
 #define MINI_UFO_FIRST {len(MINI_SHIP_ANGLES) + len(MINI_BALL_ANGLES)}
 #define MINI_FRAME_COUNT {MINI_FRAMES}
+// The spin into the end wall, after the mini frames: the ship {", ".join(str(a) for a in SHIP_SPIN_ANGLES)} degrees
+// clockwise, the mini ship (like a mini frame) {", ".join(str(a) for a in MINI_SPIN_ANGLES)}
+#define SHIP_SPIN_COUNT {len(SHIP_SPIN_ANGLES)}
+#define SHIP_SPIN_FRAME(k) (cube_icon_frames + ((uint16_t){ship_spin_first} + (k)) * 64u)
+#define MINI_SPIN_COUNT {len(MINI_SPIN_ANGLES)}
+#define MINI_SPIN_FRAME(k) (cube_icon_frames + ((uint16_t){mini_spin_first} + (k)) * 64u)
 #define MINI_FRAME(k) (cube_icon_frames + ((uint16_t){mini_first} + (k)) * 64u)
 
 // |vel_y| (8.8) from which the ship tilts one more step: the frame for its flight direction. An

@@ -309,6 +309,30 @@ static uint8_t practice_mode = 0;
 #define PL_UFO 192
 #define PL_MINI 200
 #define PL_MINI_CUBE (PL_MINI + MINI_FRAME_COUNT)
+// The ship's spin into the end wall (GDA's: the pull turns the cube's step on, 15 degrees about
+// every 2 frames, start_end_anim): PL_SHIP_SPIN + the step (0..23, 15 degrees each clockwise from
+// level), the mini ship PL_MINI_SPIN + the step / 2 (30 degrees each). The second half turn and
+// the steps past 135 degrees: images of the first, flipped both ways (spin_half).
+#define PL_SHIP_SPIN (PL_SHIP + SHIP_FRAME_COUNT)
+#define PL_MINI_SPIN (PL_MINI_CUBE + 2u * MINI_CUBE_FRAMES)
+// image of the steps 0 .. 165 degrees: ship frame (45 - 3k degrees), SHIP_FRAME_COUNT + j spin frame j
+// (60 .. 120), the last three flipped both ways (-45, -30, -15 turned half round)
+static const uint8_t ship_spin_img[12] = { 15, 10, 5, 0, SHIP_FRAME_COUNT, SHIP_FRAME_COUNT + 1,
+    SHIP_FRAME_COUNT + 2, SHIP_FRAME_COUNT + 3, SHIP_FRAME_COUNT + 4, 30, 25, 20 };
+// ... the mini ship's, 0 .. 150 degrees: mini frame (MINI_SHIP_FIRST: 30, 15, 0, -15, -30), 16 + j
+// mini spin frame j (60, 90, 120), the last flipped both ways (-30)
+static const uint8_t mini_spin_img[6] = { 2, 0, 16, 17, 18, 4 };
+static uint8_t spin_half(uint8_t id) {
+    if (id >= PL_MINI_SPIN) {
+        uint8_t k = (uint8_t)(id - PL_MINI_SPIN), h = (k >= 6u) ? (uint8_t)(k - 6u) : k;
+        return (uint8_t)((h == 5u) ^ (k >= 6u));
+    }
+    if (id >= PL_SHIP_SPIN && id < PL_BALL) {
+        uint8_t k = (uint8_t)(id - PL_SHIP_SPIN), h = (k >= 12u) ? (uint8_t)(k - 12u) : k;
+        return (uint8_t)((h >= 9u) ^ (k >= 12u));
+    }
+    return 0;
+}
 static uint8_t mini_cube_m;  // the selected icon's mini icon (mini_cube_frames.h)
 // ship / UFO: tilted images, drawn mirrored (no half turn); the UFO 1 px higher than the cube, the
 // ship 1 px lower (its image, rows 2..14, then rests on the bottom of the collision box)
@@ -329,7 +353,7 @@ static uint8_t ufo_tilt;     // ... and the UFO's
 #define CUBE_IMG(st) ((uint8_t)((st) >= CUBE_ICON_FRAMES ? (st) - CUBE_ICON_FRAMES : (st)))
 #define CUBE_MIRROR() ((uint8_t)(player.gravity_flipped | (view_rev << 1)))
 // the image of a frame id (cube / ball steps 24 apart share one)
-#define PL_KEY(id) ((id) >= PL_MINI_CUBE + MINI_CUBE_FRAMES ? (uint8_t)((id) - MINI_CUBE_FRAMES) : (id) >= PL_UFO ? (id) : (id) >= PL_BALL ? (uint8_t)(PL_BALL + CUBE_IMG((uint8_t)((id) - PL_BALL)))                     : (id) >= PL_SHIP ? (id) : CUBE_IMG(id))
+#define PL_KEY(id) ((id) >= PL_MINI_SPIN ? (id) : (id) >= PL_MINI_CUBE + MINI_CUBE_FRAMES ? (uint8_t)((id) - MINI_CUBE_FRAMES) : (id) >= PL_UFO ? (id) : (id) >= PL_BALL ? (uint8_t)(PL_BALL + CUBE_IMG((uint8_t)((id) - PL_BALL)))                     : (id) >= PL_SHIP ? (id) : CUBE_IMG(id))
 
 static uint8_t cube_step(void) {
     uint8_t s = (uint8_t)(player.anim_frame << 1);
@@ -357,6 +381,12 @@ static uint8_t player_frame_id(void) {
 
 // Icons 1..45 (Famidash and custom, tools/make_cube_icon_frames.py): 24 frames like icon 0, 10 icons a bank
 static const uint8_t *player_frame_src(uint8_t id) {
+    if (id >= PL_MINI_SPIN) {
+        uint8_t k = (uint8_t)(id - PL_MINI_SPIN);
+        if (k >= 6u) k -= 6u;
+        k = mini_spin_img[k];
+        return (k >= 16u) ? MINI_SPIN_FRAME(k - 16u) : MINI_FRAME(k);
+    }
     if (id >= PL_MINI_CUBE) {
         uint8_t k = (uint8_t)(id - PL_MINI_CUBE);
         if (k >= MINI_CUBE_FRAMES) k -= MINI_CUBE_FRAMES;
@@ -365,6 +395,12 @@ static const uint8_t *player_frame_src(uint8_t id) {
     if (id >= PL_MINI) return MINI_FRAME(id - PL_MINI);
     if (id >= PL_UFO) return UFO_FRAME(id - PL_UFO);
     if (id >= PL_BALL) return BALL_FRAME(CUBE_IMG((uint8_t)(id - PL_BALL)));
+    if (id >= PL_SHIP_SPIN) {
+        uint8_t k = (uint8_t)(id - PL_SHIP_SPIN);
+        if (k >= 12u) k -= 12u;
+        k = ship_spin_img[k];
+        return (k >= SHIP_FRAME_COUNT) ? SHIP_SPIN_FRAME(k - SHIP_FRAME_COUNT) : SHIP_FRAME(k);
+    }
     if (id >= PL_SHIP) return SHIP_FRAME(id - PL_SHIP);
     if (look_icon == 0) return CUBE_ICON0_FRAME(CUBE_IMG(id));
     uint8_t j = (uint8_t)(look_icon - 1u);
@@ -377,6 +413,7 @@ static const uint8_t *player_frame_src(uint8_t id) {
 }
 
 static uint8_t player_frame_bank(uint8_t id) {
+    if (id >= PL_MINI_SPIN) return BANK(cube_icon_frames);
     if (id >= PL_MINI_CUBE) return BANK(mini_cube_frames);
     if (id >= PL_SHIP || look_icon == 0) return BANK(cube_icon_frames);
     if (look_icon <= CUBE_FD_PER_BANK) return BANK(cube_fd_frames_0);
@@ -432,13 +469,14 @@ static void ufo_tilt_update(void) {
 
 // Is frame want drawn flipped across (as the drawing in play_level does)?
 static uint8_t player_frame_flipx(uint8_t want) {
+    if (want >= PL_MINI_SPIN) return (uint8_t)(view_rev ^ spin_half(want));
     if (want >= PL_MINI_CUBE) return (want >= PL_MINI_CUBE + MINI_CUBE_FRAMES);
     if (want >= PL_MINI) {
         if (player.mode == MODE_BALL) return (cube_turn(ball_step()) >= 3u * MINI_BALL_FRAMES);
         if (player.mode == MODE_UFO && ufo_tilt > UFO_FRAME_LEVEL) return !view_rev;
         return view_rev;
     }
-    if (PL_TILTED(want)) return view_rev;
+    if (PL_TILTED(want)) return (uint8_t)(view_rev ^ spin_half(want));
     return ((want >= PL_BALL ? (uint8_t)(want - PL_BALL) : want) >= CUBE_ICON_FRAMES);
 }
 
@@ -484,7 +522,7 @@ static const metasprite_t *player_frame_metasprite(uint8_t want) {
     // cube / ball, second half turn: the image of the step - 24, flipped both ways (halves swapped)
     uint8_t tilted = PL_TILTED(show);
     uint8_t turn = tilted ? 0 : (show >= PL_BALL) ? (uint8_t)(show - PL_BALL) : show;
-    uint8_t flip = (turn >= CUBE_ICON_FRAMES) ? (S_FLIPX | S_FLIPY) : 0;
+    uint8_t flip = (turn >= CUBE_ICON_FRAMES || spin_half(show)) ? (S_FLIPX | S_FLIPY) : 0;
     uint8_t l = flip ? (uint8_t)(t + 2) : t, r = flip ? t : (uint8_t)(t + 2);
     // still the image from before a flip of the drawing (its copy is a frame late): undo that
     // flip, so for this frame the player looks exactly as on the last one
@@ -1029,6 +1067,14 @@ static void start_end_anim(void) {
     end_wall_off = (y > 32) ? 32u : (uint8_t)y;
     end_pull_next(1);
     end_trigger_requested = 0;
+    // the ship spins into the wall from its tilt (45 - 3 * ship_tilt degrees, to the nearest 15)
+    if (player.mode == MODE_SHIP) {
+        uint8_t t = (uint8_t)(ship_tilt * 3u + 7u);
+        int8_t st = 3;
+        while (t >= 15u) { t -= 15u; st--; }
+        player.anim_frame = (uint8_t)((st < 0) ? st + 24 : st);
+        player.anim_timer = 0;
+    }
 }
 
 // First map column of the 16 the VRAM ring holds for camera column px (as mirror_reload loads them)
@@ -1879,9 +1925,14 @@ void play_level(uint8_t idx) BANKED {
             } else {
                 uint8_t first, n, want;
                 if (player.mode == MODE_SHIP) {
-                    ship_tilt_update();
-                    first = MINI_SHIP_FIRST; n = MINI_SHIP_FRAMES;
-                    want = (uint8_t)(PL_MINI + MINI_SHIP_FIRST + mini_ship_img[ship_tilt]);
+                    if (end_anim_state == END_ANIM_PULL) {   // the spin into the end wall
+                        first = (uint8_t)(PL_MINI_SPIN - PL_MINI); n = 2u * 6u;
+                        want = (uint8_t)(PL_MINI_SPIN + (player.anim_frame >> 1));
+                    } else {
+                        ship_tilt_update();
+                        first = MINI_SHIP_FIRST; n = MINI_SHIP_FRAMES;
+                        want = (uint8_t)(PL_MINI + MINI_SHIP_FIRST + mini_ship_img[ship_tilt]);
+                    }
                     tile = MINI_PLAYER_TILE_BASE + 6;
                 } else if (player.mode == MODE_UFO) {
                     // like the big UFO: 15, 8 degrees nose down, level; nose up: those mirrored
@@ -1904,9 +1955,14 @@ void play_level(uint8_t idx) BANKED {
                 }
                 uint8_t show = player_frame_show(want);
                 uint8_t k = (uint8_t)(show - PL_MINI - first);
-                if (show >= PL_MINI && k < n) {
+                // the ship: its tilted images and its spin's, either may still be the one shown
+                uint8_t ok = (player.mode == MODE_SHIP)
+                    ? ((uint8_t)(show - PL_MINI_SPIN) < 12u || (uint8_t)(show - PL_MINI - MINI_SHIP_FIRST) < MINI_SHIP_FRAMES)
+                    : (show >= PL_MINI && k < n);
+                if (ok) {
                     tile = (uint8_t)(cube_front << 2);
                     if (player.mode == MODE_UFO && ufo_tilt > UFO_FRAME_LEVEL) prop ^= S_FLIPX;
+                    if (spin_half(show)) prop ^= S_FLIPX | S_FLIPY;
                     // still the image from before a flip of the drawing (copied a frame late):
                     // undo that flip, like the big ship's
                     if (mirrored) {
@@ -1936,7 +1992,10 @@ void play_level(uint8_t idx) BANKED {
                 // the ship, or Famidash's UFO (1 px above the cube's place, like Famidash's UFO_0):
                 // tilted images, upside down when the gravity is flipped, mirrored in mirror mode
                 uint8_t id;
-                if (player.mode == MODE_SHIP) { ship_tilt_update(); id = (uint8_t)(PL_SHIP + ship_tilt); }
+                if (player.mode == MODE_SHIP) {
+                    if (end_anim_state == END_ANIM_PULL) id = (uint8_t)(PL_SHIP_SPIN + player.anim_frame);   // into the end wall
+                    else { ship_tilt_update(); id = (uint8_t)(PL_SHIP + ship_tilt); }
+                }
                 else { ufo_tilt_update(); id = (uint8_t)(PL_UFO + ufo_tilt); }
                 const metasprite_t *ship_ms = player_frame_metasprite(id);
                 if (player.gravity_flipped) {
