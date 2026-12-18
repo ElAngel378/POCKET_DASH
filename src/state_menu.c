@@ -1696,7 +1696,7 @@ GameState update_menu_state(void) BANKED {
 // text band in place of the logo and the buttons. A page at a time, wiped in and out a column a
 // frame. A: the next page, B / START: back.
 
-#define CR_PAGES 7
+#define CR_PAGES 8
 #define CR_HOLD  210          // frames a page stays
 #define CR_DASH  41           // the dash glyph, after the font
 #define CR_PASS  110          // frames a runner may take to cross (the slowest of the credits' speeds: ~103)
@@ -1712,7 +1712,8 @@ static const char * const cr_pages[CR_PAGES][CR_ROWS] = {
     { "~LEAD DEVELOPERS", "~---------------", "", "SOTOS 24", "ELANGEL378", "", "^CODE MUSIC ART", "" },
     { "~MUSIC", "", "CRAFTY JUMPER", "ZIQIANGAO", "BOBAJOEJOE", "NERDBOY628", "USERSNIPER", "" },
     { "~GRAPHICS", "", "CRAFTY JUMPER", "ZIQIANGAO", "PBAXX", "FINNTENDO", "SWITCHROOT", "" },
-    { "~GRAPHICS", "", "BOBAJOEJOE", "RANEDOM", "", "~TOOLS", "ZIQIANGAO", "" },
+    { "~GRAPHICS", "", "BOBAJOEJOE", "RANEDOM", "", "", "", "" },
+    { "~TOOLS", "", "ZIQIANGAO", "", "~LEVELS", "", "KIRIKKSISQ", "" },
     { "~THANK YOU", "", "TFDSOFT AND THE", "FAMIDASH TEAM", "^FOR THE ASSETS", "", "", "" },
     { "~AND OF COURSE", "", "GEOMETRY DASH", "^BY ROBTOP GAMES", "", "", "~THANKS FOR PLAYING", "" },
 };
@@ -1720,7 +1721,7 @@ static const char * const cr_pages[CR_PAGES][CR_ROWS] = {
 // The runner of each page (| 0x80: mini). Spikes on the ground; on the ship and ball pages from
 // the text band too.
 static const uint8_t cr_page_mode[CR_PAGES] = {
-    MODE_CUBE, MODE_SHIP, MODE_BALL, MODE_UFO, MODE_CUBE | 0x80u, MODE_SHIP | 0x80u, MODE_CUBE
+    MODE_CUBE, MODE_SHIP, MODE_BALL, MODE_UFO, MODE_CUBE | 0x80u, MODE_BALL | 0x80u, MODE_SHIP | 0x80u, MODE_CUBE
 };
 
 // Ground spikes: the game's spike (metatile SPIKE_UP, bg_tiles.png tiles 42, 43, 58, 59) as sprites,
