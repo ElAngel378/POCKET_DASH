@@ -98,6 +98,7 @@ typedef struct {
     uint8_t art_cut;             // it has pixels cut out, for the position it was drawn at
     uint8_t wait;                // frames left before the next icon comes in
     uint8_t mini;                // the mini size: one 8x8 sprite
+    uint8_t no_flip;             // a cube icon never drawn flipped (CUBE_NO_FLIP)
     uint16_t rest;               // y on the ground (8.8)
     uint8_t credits;             // the credits screen: no buttons to cut around, the text band above
     uint8_t page_mode;           // credits: the page's game mode (| 0x80: mini)
@@ -787,6 +788,7 @@ static void mc_reset(void) {
         mc_mini = mc_s.page_mode >> 7;
     }
     mc_bank = BANK(cube_icon_frames);
+    mc_s.no_flip = 0;
     if (mc_mini) {
         if (mc_mode == MODE_CUBE) {
             mc_src = MINI_CUBE_FRAME(mc_rnd() & 31u, 0);
@@ -803,6 +805,7 @@ static void mc_reset(void) {
     } else {
         uint8_t icon = mc_rnd() & 63u;
         if (icon >= NUM_CUBE_ICONS) icon -= NUM_CUBE_ICONS;
+        mc_s.no_flip = CUBE_NO_FLIP(icon);
         if (icon == 0) {
             mc_src = cube_icon_frames;
         } else {
@@ -1204,7 +1207,7 @@ static void mc_update(void) {
     } else {
         if (mc_mode == MODE_CUBE || mc_mode == MODE_BALL) {
             id = half_steps;
-            if (id >= CUBE_ICON_FRAMES) { id -= CUBE_ICON_FRAMES; flip = S_FLIPX | S_FLIPY; }
+            if (id >= CUBE_ICON_FRAMES) { id -= CUBE_ICON_FRAMES; if (!mc_s.no_flip) flip = S_FLIPX | S_FLIPY; }
         } else {
             id = mc_tilt;
         }

@@ -79,6 +79,11 @@ for _r, _n in ((2, 5), (4, 5), (6, 4), (8, 4)):
 FD_COUNT, FD_FRAMES, FD_PER_BANK, FD_BANKS = len(FD_CHR) + len(CUSTOM_ICONS), 24, 10, (62, 63, 66, 67, 68)
 # drawn spinning in 3D, not in the picture's plane: no turned frames in between
 FD_3D = {"contest1.chr", "contest5.chr", "contest8.chr"}
+# the hourglass: the same shape turned half round, its sand always at the bottom
+FD_SAND = {"contest5.chr"}
+# never drawn flipped, the second half turn is the first again: the 3D ones, the half full cube (like
+# Famidash) and the hourglass (what is in them stays at the bottom)
+FD_NO_FLIP = FD_3D | {"contest4.chr"}
 OUT_C = ROOT / "src" / "graphics" / "cube_icon_frames.c"
 OUT_FD_C = ROOT / "src" / "graphics" / "cube_fd_frames_{}.c"
 OUT_H = ROOT / "include" / "cube_icon_frames.h"
@@ -352,6 +357,11 @@ def fd_frames(path):
         return g
     q = [frame(k) for k in range(6)]
     turn = lambda f: [[f[15 - x][y] for x in range(16)] for y in range(16)]
+    if path.name in FD_SAND:
+        # 90 degrees has its own image (frame 6, on its side); 105..165: 75..15 mirrored, not turned,
+        # so the sand stays at the bottom
+        hand = q + [frame(6)] + [[row[::-1] for row in f] for f in q[:0:-1]]
+        return [g for f in hand for g in (f, f)]
     # an icon that looks the same turned 90 degrees, or one not drawn turning in the picture's
     # plane (its 90 degree frame is not its first turned: a 3D spin): the quarter turn repeats
     hand = q + q if (turn(q[0]) == q[0] or frame(6) != turn(q[0])) else q + [turn(f) for f in q]
@@ -650,6 +660,8 @@ extern const uint8_t cube_icon_frames[];   // per frame: left 8x16 pair, right p
 #define CUBE_FD_COUNT {FD_COUNT}
 #define CUBE_FD_FRAMES {FD_FRAMES}
 #define CUBE_FD_PER_BANK {FD_PER_BANK}
+// Icons never drawn flipped: 180..352.5 degrees are their frames 0..23 again (3D spins, sand, liquid)
+#define CUBE_NO_FLIP(icon) ({" || ".join(f"(icon) == {i + 1}u" for i, p in enumerate(FD_CHR) if Path(p).name in FD_NO_FLIP)})
 """ + "".join(f"BANKREF_EXTERN(cube_fd_frames_{b})\nextern const uint8_t cube_fd_frames_{b}[];\n" for b in range(fd_banks)) + f"""
 
 // Ship frames, after the cube ones: frame k tilted 45 - 3k degrees (0 nose steep down, level, 30 up)

@@ -17,6 +17,8 @@ extern const uint8_t cube_icon_frames[];   // per frame: left 8x16 pair, right p
 #define CUBE_FD_COUNT 45
 #define CUBE_FD_FRAMES 24
 #define CUBE_FD_PER_BANK 10
+// Icons never drawn flipped: 180..352.5 degrees are their frames 0..23 again (3D spins, sand, liquid)
+#define CUBE_NO_FLIP(icon) ((icon) == 15u || (icon) == 18u || (icon) == 19u || (icon) == 22u)
 BANKREF_EXTERN(cube_fd_frames_0)
 extern const uint8_t cube_fd_frames_0[];
 BANKREF_EXTERN(cube_fd_frames_1)

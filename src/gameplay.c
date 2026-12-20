@@ -378,7 +378,10 @@ static uint8_t player_frame_id(void) {
     if (player.mode == MODE_SHIP) return (uint8_t)(PL_SHIP + ship_tilt);
     if (player.mode == MODE_UFO) return (uint8_t)(PL_UFO + ufo_tilt);
     if (player.mode == MODE_BALL) return (uint8_t)(PL_BALL + cube_turn(ball_step()));
-    return cube_turn(cube_step());
+    uint8_t s = cube_turn(cube_step());
+    // (a step under 24 is never drawn flipped)
+    if (s >= CUBE_ICON_FRAMES && CUBE_NO_FLIP(look_icon)) s -= CUBE_ICON_FRAMES;
+    return s;
 }
 
 // Icons 1..45 (Famidash and custom, tools/make_cube_icon_frames.py): 24 frames like icon 0, 10 icons a bank
