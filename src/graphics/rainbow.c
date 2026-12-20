@@ -165,7 +165,7 @@ void apply_rainbow_palette(uint8_t color_index) BANKED {
     // (sky, outline, body, shadow). Palette 4: ground (white line, 3 shades).
     palette_color_t bg_pals[8];
     bg_pals[0] = sky;
-    // (BG SHADES, the settings' BG MODE B: GDA's brighter ones, as in the levels; CGB only)
+    // (BG SHADES, the settings' BG MODE A: GDA's brighter ones, as in the levels; CGB only)
     uint8_t bright = (_cpu == CGB_TYPE) && setting_bg_shades;
     bg_pals[1] = shade(sky, bright ? 11 : 8);
     bg_pals[2] = shade(sky, bright ? 13 : 11);

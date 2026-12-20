@@ -100,7 +100,7 @@ uint8_t setting_trail           = 1;   // saved the other way round in bit 1 of 
 uint8_t setting_old_ship_cam    = 0;
 uint8_t setting_cube_cam        = 0;   // saved in the version 10 byte (once FURNACE)
 uint8_t setting_auto_checkpoints = 1;
-uint8_t setting_bg_shades        = 0;   // saved in bit 2 of the gradient / 30 FPS byte
+uint8_t setting_bg_shades        = 1;   // saved in bit 2 of the gradient / 30 FPS byte
 uint8_t setting_bg_stripes       = 0;   // saved in bits 3, 4 of that byte (0 off, 1 A, 2 B)
 uint8_t setting_bold_spikes      = 0;   // saved in bit 6 of that byte
 uint8_t setting_flip_ab          = 0;   // saved in bit 5 of that byte
@@ -193,7 +193,7 @@ static void default_settings(void) {
     setting_old_ship_cam    = 0;
     setting_cube_cam        = 0;
     setting_auto_checkpoints = 1;
-    setting_bg_shades       = 0;
+    setting_bg_shades       = 1;
     setting_bg_stripes      = 0;
     setting_flip_ab         = 0;
     setting_bold_spikes     = 0;

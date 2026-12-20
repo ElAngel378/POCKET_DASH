@@ -23,6 +23,6 @@ extern uint8_t setting_bg_stripes;     // STRIPES: Famidash-style stripes in the
 #define STRIPES_A 1u
 #define STRIPES_B 2u
                                        // (settings menu: BG MODE sets the stripes and the shades together)
-extern uint8_t setting_bg_shades;      // BG SHADES: 0 (OFF) = the old parallax shades (more contrast), 1 (ON) = GDA's (brighter)
+extern uint8_t setting_bg_shades;      // BG SHADES: 0 (OFF) = the old parallax shades (more contrast), 1 (ON, the default) = GDA's (brighter)
 
 #endif // SETTINGS_H

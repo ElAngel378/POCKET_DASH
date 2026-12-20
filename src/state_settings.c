@@ -79,17 +79,17 @@ static const char * const checkpoints_labels[] = { "OFF", "AUTO" };
 #define ui_show_bg scratch_buf[0]
 #define ui_look    scratch_buf[2]   // DMG LOOK: 1 on (dmg_look.h)
 #define ui_bg_mode scratch_buf[1]   // BG MODE: 0 A .. 3 D, bg_modes
-// The background boxes' shades (0 the old ones, more contrast; 1 GDA's, brighter) and the stripes
+// The background boxes' shades (1, mode A: GDA's, brighter; 0, mode B: the old ones, more contrast) and the stripes
 // instead of a flat box of sky behind spikes and other objects (CGB: STRIPES_A they move with the
 // panels, STRIPES_B fixed columns, like Famidash)
-static const uint8_t bg_modes[4][2] = { { 0, 0 }, { 1, 0 }, { 0, STRIPES_A }, { 0, STRIPES_B } };
+static const uint8_t bg_modes[4][2] = { { 1, 0 }, { 0, 0 }, { 0, STRIPES_A }, { 0, STRIPES_B } };
 
 static void ui_load(void) {
     ui_show_bg = !setting_show_bg_enabled ? SHOW_BG_OFF : setting_parallax_enabled ? SHOW_BG_ON : SHOW_BG_STA;
     // (bg_modes the other way. Not a search through it: SDCC 4.5 compared setting_bg_stripes with
     // itself there, and every mode without shades showed as D)
     ui_look = (dmg_look_on() == 1u);
-    ui_bg_mode = setting_bg_shades ? 1u : (setting_bg_stripes == STRIPES_A) ? 2u : (setting_bg_stripes == STRIPES_B) ? 3u : 0u;
+    ui_bg_mode = setting_bg_shades ? 0u : (setting_bg_stripes == STRIPES_A) ? 2u : (setting_bg_stripes == STRIPES_B) ? 3u : 1u;
 }
 
 static void stop_music_safe(void) {

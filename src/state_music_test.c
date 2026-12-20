@@ -154,9 +154,8 @@ static void render_music_section(uint8_t track_idx, uint8_t playing, uint8_t tot
     }
     draw_fixed_text(2, 5, num_buf, 17);
 
-    // Track name (row 6, cols 2..19) and the tracker it is from (row 7)
+    // Track name (row 6, cols 2..19)
     draw_fixed_text(2, 6, fur_names[track_idx], 18);
-    draw_fixed_text(2, 7, "FURNACE", 11);
 }
 
 static void render_sfx_section(uint8_t sfx_idx) {
@@ -172,7 +171,7 @@ static void render_sfx_section(uint8_t sfx_idx) {
     draw_fixed_text(2, 11, item->name, 16);
 }
 
-// Play time "M:SS" / "MM:SS" right of the tracker name (row 7, cols 14-18); blank when stopped
+// Play time "M:SS" / "MM:SS" under the track name (row 7, cols 14-18); blank when stopped
 #define TIME_X 14
 #define TIME_Y 7
 static void render_time(uint8_t playing, uint16_t secs) {
