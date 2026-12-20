@@ -80,7 +80,7 @@ extern const uint8_t bs_test2_dmg_recs[];
 static const uint16_t bs_spin_first[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17606, 22588, 30074, 36864, 0, 0, 0, 0, 0, 0, 0, 49948, 0 };
 static const uint8_t bs_spin_count[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0 };
 // per level: its STRIPES masks (CGB): first tile in the space (8 bytes a pool tile)
-static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { 150, 1268, 2198, 3255, 4591, 5812, 6832, 8212, 10806, 14336, 17630, 22658, 30135, 36921, 42130, 42844, 43913, 44778, 45481, 46561, 47936, 49949, 51109 };
+static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { 150, 1268, 2198, 3255, 4591, 5812, 6832, 8196, 10786, 14336, 17630, 22658, 30135, 36921, 42130, 42844, 43913, 44778, 45481, 46561, 47936, 49949, 51109 };
 // per level: the CGB data, then the DMG data (DMG: the tiles, then the same tiles mirrored)
 static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
     0, 225,
@@ -90,11 +90,11 @@ static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
     4422, 4676,
     5702, 5867,
     6695, 6901,
-    7867, 8385,
-    10319, 11050,
-    13838, 14523,
-    16787, 17798,
-    20036, 23068,
+    7851, 8369,
+    10299, 11030,
+    13818, 14523,
+    16787, 17800,
+    20062, 23068,
     27680, 30463,
     34291, 37394,
     42072, 42159,
@@ -109,10 +109,10 @@ static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
 };
 // per level: its DMG tiles with thicker spike borders (BOLD SPIKES; the pool's first ones): first tile
 // in the space, number (then the same mirrored)
-static const uint16_t bs_bold_first[BS_LEVEL_COUNT] = { 665, 1687, 2646, 3864, 5172, 6261, 7363, 9285, 12244, 15607, 18884, 25314, 32317, 39614, 42395, 43371, 44308, 45040, 45976, 47166, 48813, 50557, 51188 };
+static const uint16_t bs_bold_first[BS_LEVEL_COUNT] = { 665, 1687, 2646, 3864, 5172, 6261, 7355, 9267, 12224, 15607, 18898, 25314, 32317, 39614, 42395, 43371, 44308, 45040, 45976, 47166, 48813, 50557, 51188 };
 static const uint8_t bs_bold_count[BS_LEVEL_COUNT] = { 15, 16, 22, 20, 17, 20, 21, 67, 200, 48, 33, 60, 60, 119, 24, 20, 28, 21, 45, 50, 22, 22, 6 };
 // per level: its tiles on the SGB, as the DMG's: first tile in the space
-static const uint16_t bs_sgb_first[BS_LEVEL_COUNT] = { 695, 1719, 2690, 3904, 5206, 6301, 7405, 9419, 12644, 15703, 18950, 25434, 32437, 39852, 42443, 43411, 44364, 45082, 46066, 47266, 48857, 50601, 51200 };
+static const uint16_t bs_sgb_first[BS_LEVEL_COUNT] = { 695, 1719, 2690, 3904, 5206, 6301, 7397, 9401, 12624, 15703, 18964, 25434, 32437, 39852, 42443, 43411, 44364, 45082, 46066, 47266, 48857, 50601, 51200 };
 // per level: the CGB, then the DMG saved stream states (tools/bg_stream.py snapshot_bytes)
 typedef struct { uint16_t k, col; const uint8_t *rp, *sp; uint8_t rbank, sbank; } BsSkip;
 extern const BsSkip bs_stereomadness_cgb_skips[];

@@ -283,7 +283,7 @@ const Level level_clutterfunk = {
   37,
   0,
   1,
-  7
+  5
 };
 
 const Level level_theoryofeverything = {

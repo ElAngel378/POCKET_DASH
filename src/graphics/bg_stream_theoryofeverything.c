@@ -519,7 +519,7 @@ extern const uint8_t bs_snap_theoryofeverything_cgb_768[];
 const BsSkip bs_theoryofeverything_cgb_skips[] = {
     { 128, 129, bs_theoryofeverything_cgb_recs + 5254, bs_snap_theoryofeverything_cgb_128, 208, 237 },
     { 256, 258, (const uint8_t *)0x45DA, bs_snap_theoryofeverything_cgb_256, 206, 237 },
-    { 384, 385, (const uint8_t *)0x555E, bs_snap_theoryofeverything_cgb_384, 206, 236 },
+    { 384, 385, (const uint8_t *)0x555E, bs_snap_theoryofeverything_cgb_384, 206, 237 },
     { 512, 513, (const uint8_t *)0x641C, bs_snap_theoryofeverything_cgb_512, 206, 236 },
     { 640, 648, (const uint8_t *)0x72D1, bs_snap_theoryofeverything_cgb_640, 206, 236 },
     { 768, 769, (const uint8_t *)0x7FB6, bs_snap_theoryofeverything_cgb_768, 206, 236 },
@@ -1042,7 +1042,7 @@ extern const uint8_t bs_snap_theoryofeverything_dmg_768[];
 const BsSkip bs_theoryofeverything_dmg_skips[] = {
     { 128, 129, bs_theoryofeverything_dmg_recs + 5626, bs_snap_theoryofeverything_dmg_128, 208, 236 },
     { 256, 257, (const uint8_t *)0x4986, bs_snap_theoryofeverything_dmg_256, 204, 236 },
-    { 384, 385, (const uint8_t *)0x5C05, bs_snap_theoryofeverything_dmg_384, 204, 235 },
+    { 384, 385, (const uint8_t *)0x5C05, bs_snap_theoryofeverything_dmg_384, 204, 236 },
     { 512, 513, (const uint8_t *)0x6D79, bs_snap_theoryofeverything_dmg_512, 204, 235 },
     { 640, 641, (const uint8_t *)0x7E67, bs_snap_theoryofeverything_dmg_640, 204, 235 },
     { 768, 769, (const uint8_t *)0x4CE4, bs_snap_theoryofeverything_dmg_768, 205, 235 },
