@@ -28,7 +28,7 @@ volatile uint8_t sample_keeps_music = 0;
 static uint8_t play_bank = 0;
 static const uint8_t *play_sample_ptr = 0;
 static uint16_t play_length = 0;   // bytes left
-static uint8_t play_div;           // DIV at the last refill (or the first one to come)
+uint8_t play_div;                  // DIV at the last refill (or the first one to come)
 static uint8_t play_unit;          // DIV and timer counts a byte (2 samples): 4, 8 in double speed
 
 // The timer interrupt while a sample plays (interrupts off): refills wave RAM at the next whole byte,
@@ -39,17 +39,13 @@ static uint8_t play_unit;          // DIV and timer counts a byte (2 samples): 4
 uint8_t sample_play_isr(void) __nonbanked __naked {
     __asm
         .equ STEP, 14           ; bytes between refills
-        .equ LEAD, 3            ; timer counts from the interrupt to the refill
         ; a DMG menu (its STAT handler is on: step_music, main.c): not in the way of that handler or of
-        ; VBlank, which have a line to hit. When one is near, wait until it is done
+        ; VBlank, which have a line to hit. When one is near, come back after it (waiting here took up
+        ; to 15 lines off the title's frame)
         ldh a, (0xFF)
         bit 1, a
         jr z, 3$
-        ld b, a
-        ld a, #0x03
-        ldh (0xFF), a
-        ei
-2$:     ldh a, (0x44)
+        ldh a, (0x44)
         ld c, a
         ldh a, (0x45)           ; LYC - LY
         sub c
@@ -58,10 +54,14 @@ uint8_t sample_play_isr(void) __nonbanked __naked {
         ld a, #144
         sub c
         cp #12
-        jr c, 2$
-        di
-        ld a, b
-        ldh (0xFF), a
+        jr nc, 3$
+2$:     add a, a                ; 2 lines after it: a line lasts 1.78 counts
+        add a, #4
+        cpl
+        inc a
+        ldh (_TIMA_REG), a
+        xor a
+        ret
 3$:
         ld a, (#_play_div)
         ld c, a
@@ -230,7 +230,12 @@ _sample_schedule::
         ld l, a
         ldh a, (0x04)
         sub l
-        add a, #LEAD
+        ld c, a
+        ld a, (#_play_unit)     ; the interrupt comes 2 counts before the refill (3 in double speed)
+        rrca
+        rrca
+        inc a
+        add a, c
         ld c, a
         ld a, b
         sub c

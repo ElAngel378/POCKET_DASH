@@ -449,6 +449,8 @@ static uint8_t tb_dmg_bank[4];
 static uint8_t tb_dmg_left_ram[2], tb_dmg_row0_ram[2];
 static uint8_t dmg_buf;            // buffer shown
 static uint8_t dmg_scx;            // SCX the shown tiles are for
+extern uint8_t play_div;   // sample_player.c: DIV at the last refill
+#define VOICE_END 118u     // the line the title's sky copy has to be done by while the menu voice plays
 static volatile uint8_t dmg_prep;  // 8-byte bursts (of TB_DMG_BURSTS) of scroll position dmg_scx + 1 copied into the other buffer
 static uint8_t dmg_wait;           // VBlanks since the last scroll step
 #define TB_DMG_SIDE_BURSTS (TB_DMG_TILES * 2u)   // 2 a tile
@@ -726,7 +728,7 @@ static void tb_dmg_show(uint8_t scx) {
 static void menu_vbl_isr(void) __nonbanked {
     SCX_REG = 0;
     LYC_REG = MENU_LYC_TOP;
-    if (dmg_wait < 2u) dmg_wait++;
+    if (dmg_wait < 255u) dmg_wait++;
     if (dmg_wait >= 2u && dmg_prep >= TB_DMG_BURSTS && LY_REG >= 144u && LY_REG <= 148u) {   // (later, the cells would not all make it before line 0: the next VBlank)
         uint8_t prev_bank = _current_bank;
         uint8_t scx = (uint8_t)(dmg_scx + 1u);   // 0..255, see dmg_sky_col
@@ -1557,16 +1559,23 @@ GameState update_menu_state(void) BANKED {
                 if (ly >= 144u) ly = 0;
                 uint8_t end = 124u;
                 uint8_t due = (uint8_t)(0u - TIMA_REG);
-                uint8_t most = 124u;
-                if (sample_playing) {   // the menu voice has the timer, and takes ~1/6 of the frame
+                if (sample_playing) {
+                    // the menu voice has the timer: the tick is fur_left after its last refill (up to
+                    // 31 lines ago). The lines left for the copy: without the tick (~26) and the map
+                    // writes worked out at the end, and a fifth of the rest for the refills
+                    uint8_t gone = (uint8_t)((uint8_t)(DIV_REG - play_div) >> 2);
                     due = (uint8_t)fur_left;
-                    most = 86u;
-                }
-                if (ly < 136u && due < (uint8_t)((136u - ly) >> 1)) {
+                    due = (due > gone) ? (uint8_t)(due - gone) : 0u;
+                    end = VOICE_END;
+                    if (dmg_wait >= 6u) end += 14u;   // (the icon cut out behind a button takes the time for many frames: a frame lost rather than the sky standing still)
+                    if (ly < 136u && due < (uint8_t)((136u - ly) >> 1)) end -= 26u;
+                    if (dmg_prep >= TB_DMG_SIDE_BURSTS) end -= 8u;
+                    if (ly >= end || (ly >= 112u && ly < 144u)) break;
+                    end -= (uint8_t)(end - ly) >> 2;
+                } else if (ly < 136u && due < (uint8_t)((136u - ly) >> 1)) {
                     due = (uint8_t)(ly + (due << 1));   // its line
                     end = (due > 102u) ? (uint8_t)(due - 12u) : 90u;
                 }
-                if (end > most) end = most;
                 if ((uint8_t)(ly + 4u) >= end) break;
                 uint8_t n = (uint8_t)(end - ly);
                 uint8_t left = (uint8_t)(((dmg_prep < TB_DMG_SIDE_BURSTS) ? TB_DMG_SIDE_BURSTS : TB_DMG_BURSTS) - dmg_prep);
