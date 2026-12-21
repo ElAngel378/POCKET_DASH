@@ -22,6 +22,7 @@ extern uint8_t selected;   // main.c: the level of the level selects
 void help_load_tiles(uint8_t dst, uint8_t what) BANKED;   // pause_button_tiles.c
 void help_load_dmg_icons(uint8_t dst) BANKED;             // famidash_sprite_tiles.c
 extern const uint16_t gbc_sprite_palettes[32];           // gbc_palettes.c (bank 0)
+#include "sample_player.h"
 #include "music.h"
 #include "furnace_songs.h"
 #include <gb/gb.h>
@@ -1556,10 +1557,16 @@ GameState update_menu_state(void) BANKED {
                 if (ly >= 144u) ly = 0;
                 uint8_t end = 124u;
                 uint8_t due = (uint8_t)(0u - TIMA_REG);
+                uint8_t most = 124u;
+                if (sample_playing) {   // the menu voice has the timer, and takes ~1/6 of the frame
+                    due = (uint8_t)fur_left;
+                    most = 86u;
+                }
                 if (ly < 136u && due < (uint8_t)((136u - ly) >> 1)) {
                     due = (uint8_t)(ly + (due << 1));   // its line
                     end = (due > 102u) ? (uint8_t)(due - 12u) : 90u;
                 }
+                if (end > most) end = most;
                 if ((uint8_t)(ly + 4u) >= end) break;
                 uint8_t n = (uint8_t)(end - ly);
                 uint8_t left = (uint8_t)(((dmg_prep < TB_DMG_SIDE_BURSTS) ? TB_DMG_SIDE_BURSTS : TB_DMG_BURSTS) - dmg_prep);

@@ -10,6 +10,9 @@
 #include "bg_parallax.h"
 #include "music.h"
 #include "furplayer.h"
+#include "menu_voice.h"
+#include "save_manager.h"
+#include "settings.h"
 
 uint8_t music_ready = 0;
 volatile uint16_t music_ticks;   // Furnace ticks since the song started (music_beats.c)
@@ -22,6 +25,8 @@ volatile uint8_t cgb_music_tick = 0;
 extern uint16_t fur_end;   // music_select.c
 // CGB, Furnace songs slower than 32 Hz: the timer runs at DMG rates and every other interrupt ticks
 volatile uint8_t fur_half = 0;
+// music_ticks at the next menu voice (music_play_fur sets it: MENU_VOICE_NONE in the other songs)
+uint16_t menu_voice_tick;
 
 // the fur_t* pacing state is in HRAM (src/furnace/music_hram.s)
 
@@ -90,6 +95,17 @@ static void step_music(void) {
   // that land up to 33 lines late and the sky jumps. So there the STAT and VBlank handlers may come
   // in the middle of a tick, and no tick waits for VBlank (on the title that made them up to 5 ms
   // late, an uneven beat). The VBlank handler then has no ticks put off to run in the middle of one.
+  if (menu_voice_tick != MENU_VOICE_NONE) {
+    uint16_t t = music_ticks;
+    if (t == menu_voice_tick) {
+      menu_voice_tick += MENU_VOICE_EVERY;
+      if (setting_music_enabled) sample_start_voice(BANK(menu_voice_data), menu_voice_data, MENU_VOICE_LEN);
+    } else if (sample_playing == SAMPLE_VOICE && t == (uint16_t)(menu_voice_tick - (MENU_VOICE_EVERY - MENU_VOICE_TICKS))) {
+      // its rows are over: this tick plays the wave channel again (it writes the wave itself)
+      sample_playing = 0;
+      fur_mute &= (uint8_t)~4u;
+    }
+  }
   if (nest) {
     nest |= VBL_IFLAG;
     IE_REG = nest;
@@ -191,7 +207,7 @@ void music_grant(void) {
   disable_interrupts();
   uint16_t a = music_allow + MUSIC_FRAME;
   if (a > cap) a = cap;
-  if (music_blocked && a >= t) {
+  if (music_blocked && a >= t && !sample_playing) {   // (a sample has the timer, and plays the ticks)
     music_allow = a - t;
     music_unblock();
   } else {
@@ -199,9 +215,6 @@ void music_grant(void) {
   }
   enable_interrupts();
 }
-
-#include "save_manager.h"
-#include "settings.h"
 
 void music_borrow(uint8_t channels) {
   fur_mute |= channels;
@@ -230,27 +243,35 @@ static void play_music_safe_(void) {
 void play_music_safe(void) {
 #endif
   if (sample_playing) {
-    sample_play_isr();
-    if (!sample_playing) {
-      if (music_ready && setting_music_enabled) {
-        music_give_back(4);
-        TMA_REG = current_music_divider;
-        TIMA_REG = current_music_divider;
-        IF_REG &= ~TIM_IFLAG;
-        TAC_REG = 0x04;
-        cgb_music_tick = 0;
-      }
-      sample_keeps_music = 0;
-      return;
+    if (!sample_play_isr()) return;
+    if (sample_playing == SAMPLE_VOICE && !music_ready) {   // the song was stopped
+      sample_playing = 0;
+      NR30_REG = 0;
     }
-    if (music_ready && sample_keeps_music && setting_music_enabled) {
-      // the timer runs at 256 Hz for the sample: 16 counts of 4096 Hz (32 of 8192 Hz)
-      fur_left -= (_cpu == CGB_TYPE && !fur_half) ? 32 : 16;
+    uint8_t music = (music_ready && setting_music_enabled);
+    if (music && sample_keeps_music) {
       while (music_ready && fur_left <= 0) {
         music_tick();
         fur_left += fur_period_counts();
       }
+    } else {
+      fur_left = fur_tbase;
     }
+    if (sample_playing && sample_playing != SAMPLE_ENDED) {
+      sample_schedule();
+      return;
+    }
+    // over: the timer goes on with the song, whose next tick stays when it was due
+    TAC_REG = music ? 0x04 : 0x00;
+    if (music) {
+      if (sample_playing) music_give_back(4);
+      TIMA_REG = (uint8_t)(0 - fur_left);
+      TMA_REG = (uint8_t)(0 - fur_period_counts());
+      cgb_music_tick = 0;
+    }
+    NR51_REG = 0xFF;   // (play_sample left only the wave channel on)
+    sample_playing = 0;
+    sample_keeps_music = 0;
     return;
   }
   if (music_ready && setting_music_enabled) {
