@@ -23,8 +23,8 @@ const fur_song_t fs_toe = {
     4, /* chunks */
     3, /* wave pool chunk */
     1, /* anti-click */
-    34952, /* anti-click step at 60 Hz */
-    1118481UL, /* tick period in 1/16 cycles */
+    34721, /* anti-click step at 60.4 Hz */
+    1111074UL, /* tick period in 1/16 cycles */
     { { 0, 0 }, { 0, 403 }, { 0, 7278 }, { 0, 11883 }, { 1, 13205 } }, /* stream entry points */
     fs_toe_chunks
 };
