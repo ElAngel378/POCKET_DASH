@@ -407,8 +407,12 @@ static const uint8_t *player_frame_src(uint8_t id) {
         if (k >= MINI_CUBE_FRAMES) k -= MINI_CUBE_FRAMES;
         return MINI_CUBE_FRAME(mini_cube_m, k);
     }
-    if (id >= PL_MINI) return MINI_FRAME(id - PL_MINI);
-    if (id >= PL_UFO) return UFO_FRAME(id - PL_UFO);
+    if (id >= PL_UFO) {
+        if (id >= PL_MINI) id -= PL_MINI - PL_UFO - UFO_FRAME_COUNT;   // (the mini frames follow the UFO's)
+        const uint8_t *f = UFO_FRAME(id - PL_UFO);
+        if (_cpu != CGB_TYPE) f += UFO_GB_OFFSET;
+        return f;
+    }
     if (id >= PL_BALL) return BALL_FRAME(CUBE_IMG((uint8_t)(id - PL_BALL)));
     if (id >= PL_SHIP_SPIN) {
         uint8_t k = (uint8_t)(id - PL_SHIP_SPIN);

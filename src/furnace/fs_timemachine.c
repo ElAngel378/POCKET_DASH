@@ -20,8 +20,8 @@ const fur_song_t fs_timemachine = {
     3, /* chunks */
     2, /* wave pool chunk */
     0, /* anti-click */
-    0, /* anti-click step at 19.2 Hz */
-    3495253UL, /* tick period in 1/16 cycles */
+    0, /* anti-click step at 19 Hz */
+    3532045UL, /* tick period in 1/16 cycles */
     { { 0, 0 }, { 0, 2175 }, { 0, 7258 }, { 0, 9357 }, { 0, 14003 } }, /* stream entry points */
     fs_timemachine_chunks
 };

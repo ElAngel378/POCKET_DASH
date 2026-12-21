@@ -798,6 +798,7 @@ static void mc_reset(void) {
             mc_bank = BANK(mini_cube_frames);
         } else {
             mc_src = MINI_FRAME(0);
+            if (_cpu != CGB_TYPE) mc_src += UFO_GB_OFFSET;
         }
     } else if (mc_mode == MODE_SHIP) {
         mc_src = SHIP_FRAME(0);
@@ -805,6 +806,7 @@ static void mc_reset(void) {
         mc_src = BALL_FRAME(0);
     } else if (mc_mode == MODE_UFO) {
         mc_src = UFO_FRAME(0);
+        if (_cpu != CGB_TYPE) mc_src += UFO_GB_OFFSET;
     } else {
         uint8_t icon = mc_rnd() & 63u;
         if (icon >= NUM_CUBE_ICONS) icon -= NUM_CUBE_ICONS;
@@ -2167,7 +2169,10 @@ static void hp_page(uint8_t page) {
     switch (page) {
         case 1:  icon = SHIP_FRAME(SHIP_FRAME_LEVEL + 4); break;
         case 2:  icon = BALL_FRAME(0); break;
-        case 3:  icon = UFO_FRAME(UFO_FRAME_LEVEL); break;
+        case 3:
+            icon = UFO_FRAME(UFO_FRAME_LEVEL);
+            if (_cpu != CGB_TYPE) icon += UFO_GB_OFFSET;
+            break;
         case 0:  case 5: icon = cube_icon_frames + 3u * 64u; break;   // 22.5 degrees: jumping
         default: icon = cube_icon_frames; break;
     }

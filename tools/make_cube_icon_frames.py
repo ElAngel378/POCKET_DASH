@@ -198,7 +198,7 @@ def ship_frames(spin=False):
 
 
 def dome_outline(f, rows=16):
-    """The UFO's glass dome in the outline's colour (3) instead of the secondary one (1), which is often
+    """GB only: the UFO's glass dome in the outline's colour (3) instead of the secondary one (1), which is often
     the sky's shade on GB: the dome was not seen. The dome: the 1s that touch see-through pixels, in
     lines that reach the first 7 rows (the lights on the saucer do not), in the first `rows` rows."""
     f = [list(r) for r in f]
@@ -229,7 +229,7 @@ def ufo_frames():
     level = [row + row[::-1] for row in half]
     frames = rotate(level, UFO_ANGLES, 8.0, 8.0)
     frames[UFO_ANGLES.index(0)] = level
-    return [dome_outline(f) for f in frames]
+    return frames
 
 
 def voted(img, angles, black=0.6, sub=4):
@@ -293,7 +293,7 @@ def mini_frames():
         return out
 
     return (voted(mini(61), MINI_SHIP_ANGLES) + turned(mini(62), MINI_BALL_ANGLES) +
-            [dome_outline(f, 4) for f in turned(mini(9), MINI_UFO_ANGLES)])
+            turned(mini(9), MINI_UFO_ANGLES))
 
 
 def default_cube():
@@ -593,6 +593,22 @@ def main():
     img = Image.open(MINI_SPIN_PNG).convert("L")
     for k in range(len(MINI_SPIN_ANGLES)):
         add_mini(img, k)
+    # GB: the UFO and mini frames again, in the same order, the UFOs' domes in the outline's colour
+    gb_first = len(data) // 64
+    def outlined(png, n, w, rows, first=0):
+        img = Image.open(png).convert("L")
+        for k in range(first, n):
+            f = dome_outline([[idx(img.getpixel((k * w + x, y))) for x in range(w)] for y in range(w)], rows)
+            for y in range(w):
+                for x in range(w):
+                    img.putpixel((k * w + x, y), SHADE[f[y][x]])
+        return img
+    img = outlined(UFO_PNG, UFO_FRAMES, 16, 16)
+    for k in range(UFO_FRAMES):
+        add_frame(img, k * 16, 0)
+    img = outlined(MINI_PNG, MINI_FRAMES, 8, 4, MINI_FRAMES - len(MINI_UFO_ANGLES))
+    for k in range(MINI_FRAMES):
+        add_mini(img, k)
     # |vertical speed| (8.8) from which the ship tilts k steps (3k degrees, rounded): its flight
     # direction, atan(vy / x speed)
     steps = [round(SCROLL_SPEED_FP * math.tan(math.radians(3 * k - 1.5))) for k in range(1, 16)]
@@ -691,6 +707,10 @@ extern const uint8_t cube_icon_frames[];   // per frame: left 8x16 pair, right p
 #define MINI_SPIN_COUNT {len(MINI_SPIN_ANGLES)}
 #define MINI_SPIN_FRAME(k) (cube_icon_frames + ((uint16_t){mini_spin_first} + (k)) * 64u)
 #define MINI_FRAME(k) (cube_icon_frames + ((uint16_t){mini_first} + (k)) * 64u)
+
+// GB: the UFO and mini frames once more, the UFOs' domes in the outline's colour (the secondary one is
+// often the sky's shade there): this much after UFO_FRAME / MINI_FRAME, which are the GBC's
+#define UFO_GB_OFFSET {(gb_first - ufo_first) * 64}u
 
 // |vel_y| (8.8) from which the ship tilts one more step: the frame for its flight direction. An
 // initializer, not an array: anything defined here would also land in bank 61 ahead of the frames
