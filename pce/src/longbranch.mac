@@ -1,0 +1,65 @@
+; jeq, jne ...: branches of any length, for the C compiler's code
+.macro jeq target
+        .if .def(target) .and ((*+2)-(target) <= 127)
+        beq target
+        .else
+        bne *+5
+        jmp target
+        .endif
+.endmacro
+.macro jne target
+        .if .def(target) .and ((*+2)-(target) <= 127)
+        bne target
+        .else
+        beq *+5
+        jmp target
+        .endif
+.endmacro
+.macro jmi target
+        .if .def(target) .and ((*+2)-(target) <= 127)
+        bmi target
+        .else
+        bpl *+5
+        jmp target
+        .endif
+.endmacro
+.macro jpl target
+        .if .def(target) .and ((*+2)-(target) <= 127)
+        bpl target
+        .else
+        bmi *+5
+        jmp target
+        .endif
+.endmacro
+.macro jcs target
+        .if .def(target) .and ((*+2)-(target) <= 127)
+        bcs target
+        .else
+        bcc *+5
+        jmp target
+        .endif
+.endmacro
+.macro jcc target
+        .if .def(target) .and ((*+2)-(target) <= 127)
+        bcc target
+        .else
+        bcs *+5
+        jmp target
+        .endif
+.endmacro
+.macro jvs target
+        .if .def(target) .and ((*+2)-(target) <= 127)
+        bvs target
+        .else
+        bvc *+5
+        jmp target
+        .endif
+.endmacro
+.macro jvc target
+        .if .def(target) .and ((*+2)-(target) <= 127)
+        bvc target
+        .else
+        bvs *+5
+        jmp target
+        .endif
+.endmacro

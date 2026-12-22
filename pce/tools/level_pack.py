@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Packs a level for pce/src/engine.s.
+
+    python pce/tools/level_pack.py stereomadness ...      # sizes only
+
+A level is a grid of 16 x 16 cells, stored as columns; the same column is stored once. A cell is four
+8 x 8 tiles and a collision kind. The console itself decides which tile of VRAM holds what while the level
+goes by (engine.s, "slots"), so nothing here depends on the way through the level.
+
+Blob: parts one after the other, each found by its offset (level header, build_game.py):
+    columns   a cell number per row, lowest byte; with more than 256 cells the high bytes follow
+    index     3 bytes a column: offset of its data in `columns`' part, lo, mid, hi
+    cells     8 bytes a cell: its tiles as words (top left, top right, bottom left, bottom right)
+    kinds     a byte a cell: its collision, a number in the game's list of kinds
+    tiles     16 bytes a tile (bit planes 2 and 3), from tile 1 on
+    colours   steps: camera x, then the level's different colours; $FFFF ends
+    palettes  for each colour of the background palettes: which of a step's colours, * 2
+    objects   x, y (Game Boy world), id: 5 bytes; x $FFFF ends
+Tile word: bits 0-9 tile, 10: one of the ground's (+ the column's place in the pattern), 11: never shows
+the background, 12-15 palette; 0: only background.
+"""
+import re
+import sys
+from concurrent.futures import ProcessPoolExecutor
+
+import level_art as A
+import level_compile as C
+
+FIXED, STATIC = 0x400, 0x800
+SAWS = {4, *range(8, 12), *range(0x74, 0x80)}           # src/player.c IS_SAW_MT
+PITS = {12, 24}                                         # ... MT_BOTTOM_BACKGROUND_SPIKES, MT_PITSPIKES
+COL_NONE = 0
+
+
+def collision_table(name):
+    t = (A.REPO / "src/level_collision.c").read_text()
+    m = re.search(r"level_col_%s\[256\] = \{(.*?)\};" % name, t, re.S)
+    if m:
+        return [int(v) for v in m.group(1).replace("\n", "").split(",") if v.strip()]
+    t = (A.REPO / "include/famidash_metatiles_dmg.c").read_text()
+    a = t.index("famidash_metatile_collision[FAMIDASH_NUM_METATILES] =")
+    return [int(v) for v in re.findall(r"\d+", t[t.index("{", a):t.index("};", a)])]
+
+
+def objects(name):
+    """[(x, y, id)] without the colour triggers (they are in `colours`)"""
+    t = (A.REPO / f"src/sprites/{name}_sprites.c").read_text()
+    t = t[t.index(f"{name}_sp[]"):t.index("};")]
+    found = [tuple(map(int, m)) for m in re.findall(r"\{(\d+), (\d+), (\d+)\}", t)]
+    return [o for o in found if not 128 <= o[2] < 240]
+
+
+def pack(name):
+    found, w, h = A.cells(A.TMX / f"{name}.tmx")
+    grid = A.tiles(name)
+    raw = (A.REPO / f"levels/level_data/{name}.bin").read_bytes()
+    col = collision_table(name)
+    looks = {t for r in grid for t in r if isinstance(t, tuple)}
+    sets, fixed = C.role_sets(looks)
+    see = {A.ROLES.index(r) for r in ("sky", "dark", "mid sky", "deep sky", "light sky")}
+    where = C.ground_tiles()[1]
+    ids, tiles, word = {}, [], {None: 0, 0: 0}
+    for k, n in where.items():
+        word[k] = FIXED | n | len(sets) << 12
+    for t in sorted(looks):
+        f = fixed[t]
+        s = next(i for i, s in enumerate(sets) if set(f) - {None} <= set(s))
+        d = C.planes(tuple(0 if r is None else (sets[s].index(r) + 1) * 4 for r in f), 2)
+        if d not in ids:
+            tiles.append(d)
+            ids[d] = len(tiles)
+        word[t] = ids[d] | s << 12 | (0 if see & set(t) else STATIC)
+    if len(tiles) > 1023:
+        raise SystemExit(f"{name}: {len(tiles)} tiles")
+
+    cells, columns, index = {(0, 0, 0, 0, (0, 0)): 0}, {}, []
+    for x in range(w):
+        c = []
+        for y in range(h):
+            mt = raw[x * 64 + 64 - h + y]
+            k = (col[mt], mt if mt in SAWS or mt in PITS else 0)
+            c.append(cells.setdefault((*(word[grid[2 * y + q // 2][2 * x + q % 2]] for q in range(4)), k), len(cells)))
+        index.append(columns.setdefault(tuple(c), len(columns)))
+    wide = len(cells) > 256
+    size = h * (2 if wide else 1)
+    data = b"".join(bytes(v & 255 for v in c) + (bytes(v >> 8 for v in c) if wide else b"") for c in columns)
+    steps = C.colour_steps(name, sets, (w - 2) * 16)
+    # the different colours: places that always hold the same share one
+    kinds = {}
+    place = [kinds.setdefault(tuple(p[i] for _, p in steps), len(kinds)) for i in range(len(steps[0][1]))]
+    hues, before = bytearray(), None
+    for x, p in steps:
+        v = [0] * len(kinds)
+        for i, k in enumerate(place):
+            v[k] = p[i]
+        if v != before:
+            hues += b"".join(n.to_bytes(2, "little") for n in [x, *v])
+        before = v
+    if len(kinds) > 127:
+        raise SystemExit(f"{name}: {len(kinds)} colours at once")
+    obj = b"".join(x.to_bytes(2, "little") + y.to_bytes(2, "little") + bytes([o]) for x, y, o in objects(name)) + b"\xff" * 5
+    return dict(
+        name=name, w=w, h=h, wide=wide, hues=2 * len(kinds) + 2, sets=sets, steps=steps, grid=grid, word=word, places=len(place),
+        kinds=[k[4] for k in cells],
+        parts=dict(columns=data, index=b"".join((i * size).to_bytes(3, "little") for i in index),
+                   cells=b"".join(v.to_bytes(2, "little") for k in cells for v in k[:4]), tiles=b"".join(tiles),
+                   colours=bytes(hues) + b"\xff\xff", palettes=bytes(2 * k for k in place), objects=obj))
+
+
+def level_names():
+    """the game's levels in its order"""
+    sys.path.insert(0, str(A.REPO / "tools"))
+    import build_levels as B
+    return [p.stem.lower() for p in B.level_files()]
+
+
+def try_pack(n):
+    try:
+        return pack(n)
+    except (SystemExit, KeyError) as e:
+        return f"{n}: {e!r}"
+
+
+if __name__ == "__main__":
+    with ProcessPoolExecutor(8) as ex:
+        for p in ex.map(try_pack, sys.argv[1:] or level_names()):
+            print(p if isinstance(p, str) else f"{p['name']}: {p['w']} x {p['h']}, {len(p['kinds'])} cells, palettes {len(p['sets'])} + 1; " +
+                  ", ".join(f"{k} {len(v)}" for k, v in p["parts"].items()) + f" = {sum(map(len, p['parts'].values()))}")
