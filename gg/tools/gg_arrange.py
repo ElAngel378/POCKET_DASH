@@ -16,7 +16,8 @@ tick on its own), whole notes and whole drum hits are looked at before anything 
   levels  noise by its loudness (render), the rest by level and waveform; the squares step back up
           to HEADROOM if the periodic noise (thin) couldn't be loud enough otherwise
 
-Per-song settings: gg/tools/gg_song_settings.json {song: {setting of OPT: value}}."""
+Per-song settings: gg/tools/gg_song_settings.json {song: {setting of OPT: value}} (NES songs: the id,
+"stereomadness"; Game Boy songs: the file name; {id: {"source": "gb"}}: not the NES version)."""
 import json
 import math
 import wave
@@ -38,6 +39,8 @@ OPT = dict(
     bass_gain=2.4,       # periodic noise against a square (2.07: same RMS)
     headroom=3.5,        # dB the squares may step back for the bass
     drum_gain=0.88,
+    # a NES song (gg_nes.py): levels against a full pulse
+    triangle=0.85, dpcm=0.4, kick=1.0, snare=0.9, noise=1.0,
     drum_keep=0.4,       # a hit has the noise channel down to this share of its peak ...
     drum_max=0.11,       # ... for this long at most (s) when a bass waits for it
     drum_bass=0.5,       # ... and to this share of the bass's level
@@ -78,6 +81,8 @@ class Voice:
         self.trig = np.zeros(n, bool)
         self.play = np.zeros(n)        # the pitch on a square
         self.low = np.zeros(n)         # the lowest pitch around (octave arpeggios: one role, one octave)
+        self.kick = False              # a drum's body: never the bass, first in line for a square
+        self.first = 1.0               # how much it matters when squares run out
         self.slide = np.zeros(n, bool)
         self.note = np.zeros(n, int)   # note number
 
@@ -266,7 +271,7 @@ def arrange(V, D, hz, o):
     last = -1
     for t in range(n):
         low = [(v.low[t], c) for c, v in enumerate(V)
-               if v.amp[t] > 0 and v.hz[t] < o["bass_max"] * o["bass_keep"] and v.low[t] < o["bass_max"] * (o["bass_keep"] if c == last else 1)]
+               if v.amp[t] > 0 and not v.kick and v.hz[t] < o["bass_max"] * o["bass_keep"] and v.low[t] < o["bass_max"] * (o["bass_keep"] if c == last else 1)]
         if any(not V[c].slide[t] for _, c in low):
             low = [x for x in low if not V[x[1]].slide[t] or x[1] == last and V[last].note[t] == V[last].note[t - 1]]
         if low:
@@ -277,15 +282,17 @@ def arrange(V, D, hz, o):
                     b = last
             last = b
             bass[t] = b
-        elif any(V[c].amp[t] > 0 for c in range(3)):
+        elif any(V[c].amp[t] > 0 for c in range(len(V))):
             last = -1
     # ---- which ticks the drums have the noise channel, and square 3
     noise = np.zeros(n, bool)
     exact = np.zeros(n, bool)
     drop = np.full(n, -1)
+    nes = any(v.kick for v in V)
     count = sum((v.amp > 0).astype(int) for v in V)
     for s, loud, e, ex, long in hits:
-        busy3 = np.median(count[s:max(loud, s + 1)]) >= 3
+        # (a NES song's bass always gives way to a drum: only the other voices count)
+        busy3 = np.median((count - nes * (bass >= 0))[s:max(loud, s + 1)]) >= 3
         # a kick's body (a low voice sliding down) matters more than its noise's exact colour
         kick = any((v.slide[s:s + 4] & (v.amp[s:s + 4] > 0) & (v.hz[s:s + 4] < 450)).sum() >= 3
                    and v.hz[s] > v.hz[min(s + 3, n - 1)] for v in V)
@@ -314,7 +321,7 @@ def arrange(V, D, hz, o):
             for c, v in enumerate(V):
                 a = v.amp[s:end].mean()
                 fresh = v.trig[s:end].any() or (s and v.note[s] != v.note[s - 1])
-                q = a * (1.5 if fresh else 1) * (.25 if (bass[s:end] == c).mean() > .5 else 1)
+                q = a * v.first * (9 if v.kick else 1) * (1.5 if fresh else 1) * (.25 if (bass[s:end] == c).mean() > .5 else 1)
                 k = (s + end - 1) // 2
                 if any(u is not v and u.amp[k] >= v.amp[k] and abs(math.log(u.play[k] / v.play[k])) < SAME for u in V):
                     q *= .3
@@ -329,6 +336,7 @@ def arrange(V, D, hz, o):
     # ---- free squares: a layer only if it can stay for its note
     out = []
     slot = {}
+    drum_bass = .4 if any(v.kick for v in V) else .8
     layer_ok = {}
 
     def layers(t):
@@ -352,10 +360,10 @@ def arrange(V, D, hz, o):
         tone, att, pan, mode = [None] * 3, [15] * 4, 0, None
         b = bass[t]
         as_noise = b >= 0 and not noise[t]
-        voices = [c for c in range(3) if V[c].amp[t] > 0 and c != drop[t] and not (as_noise and c == b)]
+        voices = [c for c in range(len(V)) if V[c].amp[t] > 0 and c != drop[t] and not (as_noise and c == b)]
         free = [0, 1] + ([] if as_noise or exact[t] and noise[t] else [2])
         if len(voices) > len(free):
-            voices = sorted(voices, key=lambda c: -V[c].amp[t] * (.8 if c == b else 1))[:len(free)]
+            voices = sorted(voices, key=lambda c: -V[c].amp[t] * V[c].first * (9 if V[c].kick else drum_bass if c == b else 1))[:len(free)]
         put = {}
         for c in voices:
             if slot.get(c) in free:
@@ -424,11 +432,12 @@ def arrange(V, D, hz, o):
     return out
 
 
-def options(stem):
-    o = dict(OPT)
-    if SETTINGS.exists():
-        o.update(json.loads(SETTINGS.read_text()).get(stem, {}))
-    return o
+def settings(name):
+    return json.loads(SETTINGS.read_text()).get(name, {}) if SETTINGS.exists() else {}
+
+
+def options(name):
+    return {**OPT, **settings(name)}
 
 
 def convert(name, key_frame=None, **over):
@@ -457,6 +466,20 @@ def convert(name, key_frame=None, **over):
         else:
             st.chunks.append(b"\0")             # before a slow song's first tick
     return stem, song, st.chunks
+
+
+def convert_nes(log, key_frame=None, **over):
+    """A NES song (gg_nes.py): one NES frame a Game Gear frame. over must have bass_samples:
+    {"address,length" of a sample (the registers): its note name}"""
+    import gg_nes
+    o = {**OPT, "headroom": 4.5, "noise": .8, "snare": .8, **over}
+    V, D = gg_nes.voices(log, o)
+    st = G.Stream()
+    for f, x in enumerate(arrange(V, D, FRAME_RATE, o)):
+        if f == key_frame:
+            st.reset()
+        st.frame(*x)
+    return st.chunks, V, D
 
 
 def hand_made(vgm):

@@ -42,6 +42,9 @@ def main():
     raw = b"".join(bytes(d).ljust(16384, b"\0") for d in data)
     (OUT / "mu_songs.bin").write_bytes(raw)
     (OUT / "mu_songs.json").write_text(json.dumps(at))
+    # the hits of the songs that aren't the Game Boy ones (convert.py: beat_list)
+    bt = {n: S.beats(Path(furs[n])) for n, _ in S.game_songs()}
+    (OUT / "mu_beats.json").write_text(json.dumps({n: b for n, b in bt.items() if b}))
     print(len(at), "songs,", len(raw) // 1024, "KB")
 
 

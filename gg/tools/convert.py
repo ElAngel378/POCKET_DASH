@@ -677,7 +677,12 @@ def level_song(name):
 
 
 def beat_list(name, hz):
-    """the song's hits as (frame, code) from src/furnace/furnace_beats_*.c (ticks: ~59.7 a second)"""
+    """the song's hits as (frame, code) from src/furnace/furnace_beats_*.c (ticks: ~59.7 a second), or
+    from songs.py for a song that isn't the Game Boy one"""
+    own = ROOT / "gg/gen/mu_beats.json"
+    own = json.loads(own.read_text()).get(name) if own.exists() else None
+    if own:
+        return b"".join(struct.pack("<HB", a, c) for a, c in own) + b"\xff\xff\0"
     for f in sorted((ROOT / "src" / "furnace").glob("furnace_beats_*.c")):
         t = f.read_text()
         m = re.search(r"fbeats_%s\[\] = \{(.*?)\};" % name, t, re.S)
