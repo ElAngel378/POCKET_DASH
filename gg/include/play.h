@@ -1,0 +1,74 @@
+#ifndef PLAY_H
+#define PLAY_H
+// play.c's state, for the parts of it in other banks (start.c)
+#include "gglevel.h"
+#include "player.h"
+#include "collision.h"
+#define COINS 3u
+#define MAP_Y0 ((uint16_t)(MAP_ROWS - 16u) << 4)
+#define Y_BASE_MAX MAP_Y0
+enum { FX_IDLE, FX_CLOSE, FX_CLOSED, FX_LOAD, FX_FADE };
+extern uint8_t rod_pulse, rod_fake, deco_big, deco_set, cube_mirror, ship_tilt, ufo_tilt;
+extern uint16_t level_top_px, cam_py, cam_py_max;
+extern Player player;
+extern uint8_t scratch_buf[256];
+extern uint8_t saw_on;
+extern uint16_t cam_portal_y;
+extern const uint8_t *mus_p;
+extern uint8_t mus_bank, mus_on;
+extern const uint8_t *mus_loop;
+extern uint8_t mus_loop_bank;
+extern volatile uint8_t vbl_n;
+extern volatile uint16_t mus_frame;
+extern const GgLevel *lv;
+extern GgLevel L;
+extern const uint8_t *beat_p;
+extern uint16_t beat_f;
+extern uint8_t beat_c;
+extern uint8_t u_on, u_hs, u_vs, sat_n, q_n;
+extern uint8_t a_n, a_ofs;
+extern uint8_t col_on, row_on, pal_on, pal_bank;
+extern const uint8_t *pal_addr;
+extern uint8_t cell_n;
+extern uint8_t cv_n, cv_x[3];
+extern uint8_t anim_tab[160 * 5];
+extern uint16_t vis_a, vis_b;
+extern uint16_t cam_px, view;
+extern uint8_t scroll_acc;
+extern uint16_t max_scroll_px;
+extern uint16_t rec_i, rec_goal;
+extern const uint8_t *rec_p, *rec_q;
+extern uint8_t rec_bank;
+extern uint16_t cam_col, col_next, col_goal;
+extern uint8_t band;
+extern uint8_t anim_hi;
+extern uint8_t anim_i, anim_f, anim_tick;
+extern const uint8_t *pal_q;
+extern uint16_t pal_next, pal_x;
+extern uint8_t img_shown_l, img_shown_h;
+extern uint8_t obj_tick, obj_f, coin_tick, coin_f;
+extern uint8_t act[256];
+extern uint8_t lo_i;
+extern uint16_t col_loaded;
+extern uint8_t level_no;
+extern uint8_t broken_n;
+extern uint8_t broken_i, broken_todo;
+extern uint8_t swap_a, swap_b, swap_re;
+extern uint8_t view_rev;
+extern uint8_t pair_rev;
+extern uint8_t pair_tab[128 * 4];
+extern uint8_t coins_taken;
+extern uint8_t cf_any, cf_t[COINS];
+extern const uint8_t *cf_def[COINS];
+extern uint8_t fx, fx_k, fx_pair;
+extern const uint8_t *cur_pal;
+extern uint8_t cur_pal_bank;
+void win_upload(void) __naked;
+void column_prepare(uint16_t c);
+uint8_t records_take(uint8_t room);
+void view_set(void);
+uint8_t band_for(uint16_t y);
+void psg_off(void);
+void level_start(uint8_t n);
+void death_show(void);
+#endif

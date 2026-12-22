@@ -27,10 +27,10 @@ out += defs(sp, r"OBJ_\w+|ROD_\w+|DECO_BIG_\w+")
 out += block(sp, "static const int16_t launch_force") + defs(sp, "LAUNCH")
 out += "static uint16_t t_px, t_front, t_py, t_bottom;\n"
 out += func(sp, "static uint8_t touch_box(") + func(sp, "static void touch_object(")
-out += "static uint8_t rod_pulse, rod_fake, deco_big, deco_set;\n#define DECO_SET 2\n"
+out += "uint8_t rod_pulse, rod_fake, deco_big, deco_set;\n#define DECO_SET 2\n"
 out += func(sp, "static void rod_pulse_update(")
 out += defs(gp, r"CAM_\w+|PL_(?!KEY)\w+|MAP_Y0|Y_BASE_MAX|PLAYER_WORLD_Y|CUBE_IMG|CUBE_MIRROR|SCROLL_SPEED_FP")
-out += "uint16_t level_top_px, cam_py, cam_py_max;\nstatic uint8_t cube_mirror, ship_tilt, ufo_tilt;\n"
+out += "uint16_t level_top_px, cam_py, cam_py_max;\nuint8_t cube_mirror, ship_tilt, ufo_tilt;\n"
 out += block(gp, "static const uint8_t cam_y_ease_step") + func(gp, "static void update_camera_y(")
 for h in ("static uint8_t cube_step(", "static uint8_t ball_step(", "static uint8_t cube_turn("):
     out += func(gp, h)

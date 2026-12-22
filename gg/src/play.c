@@ -16,6 +16,7 @@
 #include "cube_icon_frames.h"
 #include "gglevel.h"
 #include "hud.h"
+#include "play.h"
 
 #define SLOT2 (*(volatile uint8_t *)0xFFFF)
 
@@ -45,7 +46,7 @@ Player player;
 uint8_t collision_columns[32];
 uint8_t scratch_buf[256];               // col_tab
 uint8_t saw_on;
-uint16_t stat_jumps;
+extern uint16_t stat_jumps;             // (src/stats.c)
 uint8_t debug_mode;
 uint8_t mirror_instant;
 uint16_t cam_portal_y;
@@ -53,10 +54,10 @@ static uint8_t setting_cube_cam, setting_old_ship_cam;
 static uint16_t level_map_h = 64;
 
 // ---- music (one frame of register writes each VBlank)
-static const uint8_t *mus_p;
-static uint8_t mus_bank, mus_on;
-static const uint8_t *mus_loop;
-static uint8_t mus_loop_bank;
+const uint8_t *mus_p;
+uint8_t mus_bank, mus_on;
+const uint8_t *mus_loop;
+uint8_t mus_loop_bank;
 volatile uint8_t vbl_n;
 volatile uint16_t mus_frame;
 
@@ -66,6 +67,8 @@ static void vbl(void) {
     PROF(9);
 #endif
     vbl_n++;
+    uint8_t rc = RAM_CONTROL;           // (the save may be in slot 2)
+    RAM_CONTROL = 0;
     if (mus_on) {
         uint8_t s2 = SLOT2;
         mus_frame++;
@@ -92,6 +95,7 @@ static void vbl(void) {
         }
         SLOT2 = s2;
     }
+    RAM_CONTROL = rc;
 #ifdef DEBUG_PROFILE
     PROF(m);
 #endif
@@ -100,13 +104,13 @@ static void vbl(void) {
 static uint8_t fur_beats_poll(void);
 #include "../gen/shared.h"
 
-static const GgLevel *lv;
-static GgLevel L;                       // a copy in RAM: fixed addresses
+const GgLevel *lv;
+GgLevel L;                       // a copy in RAM: fixed addresses
 
 // ---- the song's hits
-static const uint8_t *beat_p;
-static uint16_t beat_f;
-static uint8_t beat_c;
+const uint8_t *beat_p;
+uint16_t beat_f;
+uint8_t beat_c;
 static uint8_t fur_beats_poll(void) {
     if (mus_frame < beat_f) return 0;
     uint8_t c = beat_c;
@@ -152,7 +156,7 @@ _outi32:
     __endasm;
 }
 
-static void win_upload(void) __naked {
+void win_upload(void) __naked {
     __asm
         di
         ld      a, #0xA2                ; screen off
@@ -614,7 +618,7 @@ static void expand_row_rev(const uint8_t *ids, uint8_t *out) __naked {
 
 // ---- objects: all that is on screen, into SAT_Y / SAT_XT after the sat_n sprites already there
 uint16_t vis_p;                         // the first object not yet left behind
-static uint16_t vis_a, vis_b;           // of the objects the player uses, of the decorations
+uint16_t vis_a, vis_b;           // of the objects the player uses, of the decorations
 uint16_t viewb, yb;                     // world x of sprite x 0, world y of sprite y 0
 static void draw_objects(void) __naked {
     __asm
@@ -798,23 +802,23 @@ static void draw_objects(void) __naked {
 
 // ---- level state
 uint16_t cam_px, view;
-static uint8_t scroll_acc;
+uint8_t scroll_acc;
 uint16_t max_scroll_px;
 uint16_t rec_i, rec_goal;        // upload records done, to do up to this camera column
 const uint8_t *rec_p, *rec_q;
 uint8_t rec_bank;
 uint16_t cam_col, col_next, col_goal;   // map columns written / to write
-static uint8_t band;                    // first map row in the name table's 14
+uint8_t band;                    // first map row in the name table's 14
 uint8_t anim_hi;                 // entries of anim_tab in use
-static uint8_t anim_i, anim_f, anim_tick;
-static const uint8_t *pal_q;            // the next colour step
-static uint16_t pal_next, pal_x;         // the next colour step; the camera's x for them (it goes on at the level's end)
-static uint8_t img_shown_l, img_shown_h;
-static uint8_t obj_tick, obj_f, coin_tick, coin_f;
-static uint8_t act[256];                // touchable objects used
-static uint8_t lo_i;
-static uint16_t col_loaded;             // collision columns
-static uint8_t level_no;
+uint8_t anim_i, anim_f, anim_tick;
+const uint8_t *pal_q;            // the next colour step
+uint16_t pal_next, pal_x;         // the next colour step; the camera's x for them (it goes on at the level's end)
+uint8_t img_shown_l, img_shown_h;
+uint8_t obj_tick, obj_f, coin_tick, coin_f;
+uint8_t act[256];                // touchable objects used
+uint8_t lo_i;
+uint16_t col_loaded;             // collision columns
+uint8_t level_no;
 #ifdef DEBUG_PROFILE
 uint8_t anim_steps;                     // (tools/profile.py: how often a full turn step is done)
 #endif
@@ -832,8 +836,8 @@ typedef struct { const uint8_t *p; uint8_t bank, set; } ColRef;
 static uint16_t broken_c[BROKEN_MAX];
 static uint8_t broken_r[BROKEN_MAX];
 uint8_t broken_n;                       // (bg_stream.h)
-static uint8_t broken_i, broken_todo;
-static uint8_t swap_a, swap_b, swap_re;
+uint8_t broken_i, broken_todo;
+uint8_t swap_a, swap_b, swap_re;
 extern uint8_t view_rev;
 
 void brick_break(uint16_t col, uint8_t row) BANKED {
@@ -954,7 +958,7 @@ static void use_set(uint8_t s) {
 }
 
 // map column c, one of this frame's (col_on: how many)
-static void column_prepare(uint16_t c) {
+void column_prepare(uint16_t c) {
     static uint8_t ids[14];
     uint8_t k = mod14[band], n = (uint8_t)(14u - k);
     SLOT2 = L.b_idx;
@@ -1206,7 +1210,7 @@ static void records_copy(void) __naked {
 }
 
 // (up to room + 1 blocks)
-static uint8_t records_take(uint8_t room) {
+uint8_t records_take(uint8_t room) {
     q_n = 0;
     uint16_t left = rec_goal - rec_i;
     if (!left) return 0;
@@ -1296,21 +1300,11 @@ static void player_draw(void) {
 }
 
 // ---- coins (sp_draw.c): one the player touches flies up for 40 frames
-#define COINS 3u
 uint8_t coins_taken;             // bits
-static uint8_t cf_any, cf_t[COINS];             // frames flying, 0: not
+uint8_t cf_any, cf_t[COINS];             // frames flying, 0: not
 static uint16_t cf_x[COINS], cf_y[COINS], cf_v[COINS];
-static const uint8_t *cf_def[COINS];    // its drawing (gg/tools/convert.py: kinds 3..5), by state
+const uint8_t *cf_def[COINS];    // its drawing (gg/tools/convert.py: kinds 3..5), by state
 
-static void coins_reset(void) {
-    coins_taken = cf_any = 0;
-    SLOT2 = L.b_obj;
-    for (uint8_t i = 0; i < COINS; i++) cf_t[i] = 0;
-    for (const uint8_t *o = L.obj; o[1] != 0x70u; o += 8) {
-        uint8_t k = (uint8_t)(o[6] - 3u);
-        if (k < COINS) cf_def[k] = *(const uint8_t *const *)(o + 4);
-    }
-}
 static void coin_take(uint8_t k, uint16_t x, uint16_t y) {
     coins_taken |= (uint8_t)(1u << k);
     cf_any = cf_t[k] = 1; cf_x[k] = x; cf_y[k] = y << 8; cf_v[k] = 0x0200;
@@ -1466,7 +1460,7 @@ static void objects_logic(uint8_t joy) {
     }
 }
 
-static void view_set(void) {
+void view_set(void) {
     view = (cam_px > PLAYER_SCREEN_X) ? (uint16_t)(cam_px - PLAYER_SCREEN_X) : 0;
     viewb = view - 48u;
     yb = cam_py - 23u;
@@ -1475,7 +1469,7 @@ static void view_set(void) {
     u_vs = (v >= 24u) ? (uint8_t)(v - 24u) : (uint8_t)(v + 200u);
 }
 
-static uint8_t band_for(uint16_t y) {
+uint8_t band_for(uint16_t y) {
     uint8_t t = (uint8_t)(y >> 4);
     uint8_t b = (t > L.top + 2u) ? (uint8_t)(t - 2u) : L.top;
     return (b > 51u) ? 51u : b;
@@ -1484,15 +1478,14 @@ static uint8_t band_for(uint16_t y) {
 // ---- mirror portals (the GBC's src/fade.c): the view closes like a curtain, sky from both edges to the middle in
 // CU_FRAMES frames; the sprites' flipped tiles are loaded; with every colour the sky's the mirrored map is written;
 // then the colours come back in 8 frames
-enum { FX_IDLE, FX_CLOSE, FX_CLOSED, FX_LOAD, FX_FADE };
 uint8_t fx, fx_k, fx_pair;
 static uint8_t cu_s, cu_open_l, cu_open_r, cu_cov_l, cu_cov_r;
 #define CU_FRAMES 14u
 static const uint8_t cu_left[CU_FRAMES + 1u] = {0, 1, 2, 3, 4, 4, 5, 6, 7, 8, 8, 9, 10, 11, 11};
 static const uint8_t cu_right[CU_FRAMES + 1u] = {0, 1, 2, 3, 3, 4, 5, 5, 6, 7, 8, 8, 9, 10, 10};
 static uint16_t fx_pal[32];
-static const uint8_t *cur_pal;          // the level's colours now
-static uint8_t cur_pal_bank;
+const uint8_t *cur_pal;          // the level's colours now
+uint8_t cur_pal_bank;
 
 #define VIEW_TILE() ((uint8_t)((uint8_t)(48u - u_hs) >> 3))     // name table column at the screen's left edge
 
@@ -1783,128 +1776,12 @@ static uint8_t pairs_reload(uint8_t room) {     // blocks -> blocks queued
     return (uint8_t)((uint8_t)(n - pr_n) << 1);
 }
 
-static void psg_off(void) { PSG = 0x9F; PSG = 0xBF; PSG = 0xDF; PSG = 0xFF; }
-
-static void level_start(uint8_t n) {
-    static const uint8_t regs[] = { 0x26, 0x80, 0xA2, 0x81, 0xFF, 0x82, 0xFF, 0x85, 0xFB, 0x86, 0x00, 0x87, 0xFF, 0x8A };
-    disable_interrupts();
-    mus_on = 0;
-    psg_off();
-    u_on = 0xA2;                        // the sky's colour until the level is there
-    for (uint8_t i = 0; i < sizeof(regs); i++) VDP_CMD = regs[i];
-    if (n != level_no) attempt_count = 0;
-    lv = &gg_levels[n];
-    memcpy(&L, lv, sizeof(L));
-    level_no = n;
-    fx = FX_IDLE; view_rev = pair_rev = 0; cv_n = 0;
-    memset(pair_tab, 0, sizeof(pair_tab));
-    SLOT2 = L.b_misc;
-    memcpy(scratch_buf, L.coltab, 256);
-    beat_p = L.beats; beat_f = 0; beat_c = 0;
-    memset(act, 0, sizeof(act));
-    memset(anim_tab, 0, sizeof(anim_tab));
-    anim_hi = anim_i = anim_f = anim_tick = 0;
-    level_top_px = L.top; level_top_px <<= 4;
-    cam_px = 0; scroll_acc = 0;
-    cam_py = MAP_Y0 + 128u;
-    cam_py_max = 1024u - 128u;
-    max_scroll_px = (uint16_t)(L.w - 10u) << 4;
-    level_max_fall_7 = L.flags;
-    saw_on = L.saws;
-    cube_mirror = 0; ship_tilt = SHIP_FRAME_LEVEL; ufo_tilt = UFO_FRAME_LEVEL;
-    cam_portal_y = 0;
-    player_init(&player, 0, 240);
-    player.orb_buffered = 0;
-    player.y_base = Y_BASE_MAX;
-    player_draw_dy_snap();
-    col_loaded = 0xFFFF;
-    lo_i = 0;
-    broken_n = broken_i = broken_todo = swap_a = swap_b = cell_n = 0;
-    swap_re = 255;
-    vis_a = (uint16_t)L.obj;
-    vis_b = (uint16_t)L.deco;
-    rod_pulse = rod_fake = deco_big = 0;
-    obj_tick = obj_f = coin_tick = coin_f = 0;
-    ST_OFS[0] = 0;
-    img_shown_l = img_shown_h = 0xFF;
-    band = band_for(cam_py);
-    rec_i = 0; rec_p = L.rec; rec_bank = L.b_rec;
-    SLOT2 = L.b_misc;
-    rec_goal = L.recn[0];
-    cam_col = 0;
-    SLOT2 = L.b_idx;
-    pal_q = L.pal;
-    cur_pal = *(const uint8_t *const *)(pal_q + 2); cur_pal_bank = pal_q[4];
-    pal_q += 5;
-    pal_next = *(const uint16_t *)pal_q;
-    pal_addr = cur_pal; pal_bank = cur_pal_bank; pal_on = 1;
-    sat_n = 0; a_n = 0; row_on = 0; col_on = 0;
-    view_set();
-    SLOT2 = L.b_misc;
-    memcpy(end_tile, L.endt, sizeof(end_tile));
-    end_reset();
-    coins_reset();
-    hud_start(max_scroll_px, cam_py);
-    while (rec_i != rec_goal) { records_take(QUEUE_MAX - 2u); win_upload(); pal_on = 0; }
-    q_n = 0;
-    for (col_next = 0; col_next < 11u; col_next++) { col_on = 0; column_prepare(col_next); win_upload(); }
-    col_goal = 11;
-    col_on = 0;
-    mus_frame = 0;
-    if (L.song != 255u) {
-        const GgSong *s = &gg_songs[L.song];
-        mus_bank = s->bank; mus_p = s->p;
-        mus_loop_bank = s->loop_bank; mus_loop = s->loop;
-        mus_on = 1;
-    }
-    vbl_n = 0;
-    u_on = 0xE2;
-    (void)VDP_CMD;
-    enable_interrupts();
-}
-
-// the player died: the music stops, a crash, the effect for 38 frames (death_effect.c)
-static void death_show(void) {
-    // the GBC's crash: volume 15, a step down every 2/64 s, as steps of 2 dB, by frame / 2
-    static const uint8_t vol[16] = { 0, 0, 1, 1, 2, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 15 };
-    mus_on = 0;
-    psg_off();
-    GG_SOUND_PAN = 0xFF;
-    PSG = 0xE4;
-    uint8_t hs = u_hs, vs = u_vs;
-    q_n = a_n = row_on = col_on = cv_n = cell_n = pal_on = 0;
-    for (uint8_t f = 0; f < 38u; f++) {
-        PSG = 0xF0u | ((f < 32u) ? vol[f >> 1] : 15u);
-        if (f < 6u) {
-            u_hs = (uint8_t)(hs - death_shake[f][0]);
-            uint8_t v = (uint8_t)(vs + death_shake[f][1]);
-            u_vs = (v == 0xFFu) ? 223u : (v == 224u) ? 0 : v;
-        }
-        sat_n = 0;
-        death_sprites(f);
-        uint8_t v;
-        do v = VCOUNTER; while (v < 168u || v >= 192u);
-        win_upload();
-        v = vbl_n;
-        enable_interrupts();
-        while (vbl_n == v) ;
-    }
-    psg_off();
-}
-
 const uint8_t start_level = 0;          // (gg/tools/route.py writes it into the ROM)
 
 static uint8_t level_next(void) { return ((uint8_t)(level_no + 1u) < gg_level_count) ? (uint8_t)(level_no + 1u) : 0; }
 
-void main(void) {
-    disable_interrupts();
-    _shadow_OAM_OFF = 1;
-    add_VBL(vbl);
-#if defined(DEBUG_GODMODE)
-    debug_mode = 1;
-#endif
-    level_start(*(const volatile uint8_t *)&start_level);
-    set_interrupts(VBL_IFLAG);
+static void play(uint8_t n) {
+    level_start(n);
     uint8_t vis_n = vbl_n, prev = 0;
 
     for (;;) {
@@ -1915,7 +1792,10 @@ void main(void) {
         joy = bot_joy;
 #endif
         uint8_t down = joy & (uint8_t)~prev;
-        if (down & (J_START | J_RIGHT | J_LEFT)) {      // the next level, or the one before
+#ifndef DEBUG_PROFILE
+        if (down & J_START) { mus_on = 0; psg_off(); return; }
+#endif
+        if (down & (J_RIGHT | J_LEFT)) {      // the next level, or the one before
             level_start((down & J_LEFT) ? (uint8_t)((level_no ? level_no : gg_level_count) - 1u) : level_next());
             vis_n = vbl_n; prev = joy;
             continue;
@@ -2149,4 +2029,33 @@ void main(void) {
             vis_n = (uint8_t)(vbl_n + before);
         }
     }
+}
+
+// ---- the menus (shim.c, slot 2) and the levels take turns
+#define MENU_BANK 7
+void menu_boot(void);
+uint8_t menu_run(void);
+
+void main(void) {
+    disable_interrupts();
+    RAM_CONTROL = 0;
+    _shadow_OAM_OFF = 1;
+    add_VBL(vbl);
+    set_interrupts(VBL_IFLAG);
+#if defined(DEBUG_GODMODE)
+    debug_mode = 1;
+#endif
+#ifdef DEBUG_PROFILE
+    play(*(const volatile uint8_t *)&start_level);
+#else
+    SLOT2 = MENU_BANK;
+    enable_interrupts();
+    menu_boot();
+    for (;;) {
+        uint8_t n = menu_run();
+        SWITCH_ROM(1);
+        play(n);
+        SLOT2 = MENU_BANK;
+    }
+#endif
 }
