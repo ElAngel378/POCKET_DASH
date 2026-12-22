@@ -24,23 +24,23 @@ import gd_objects as GO
 OBJECT_ART = ROOT / "levels" / "chr_data" / "objects" / "art"
 RING = 16              # map columns in the VRAM ring (mt_renderer.c)
 TRANSPARENT = 12       # sheet tile: empty (CGB: the parallax)
-SPIN_BASE = 28         # the spinning objects' tiles: BG slots from here (CGB, bg_stream.c)
-SPIN_MAX = 52          # ... at most: what VBlank can carry (13 tiles a VBlank, a step every 4+)
 SPIN_FRAMES = 3
-SPIN_CHUNK = 13        # tiles of a block at most: a VBlank's copy (bg_stream.c bg_stream_spin)
-SPIN_GROUP = 4         # blocks a VBlank at most (bg_stream.h BS_SPIN_GROUP)
-SPIN_OVER = 10         # tiles a column may bring (see PER_COLUMN) where objects turn: more, and fewer of them do
-LEND_FROM = (50, 20, 0)     # the other tiles use the blocks' slots from this many free ones of their own on (tried in order)
-SPIN_LEAD = 4          # columns a block's slots are its own before its first column
+SPIN_CHUNK = 12        # tiles of a block, of a list's blocks at most (bg_stream.c bg_stream_spin): 4 lines, or a VBlank's copy
+SPIN_GROUP = 6         # copies in a list at most (a VBlank's: bg_spin_list)
+SPIN_OVER = 12         # tiles a column may bring (see PER_COLUMN) where objects turn: more, and fewer of them do
+SPIN_TWICE = 0.4       # how much of the spinning tiles' art may be in the ROM twice (fewer, longer copies)
+SPIN_GONE = 2          # columns at the ring's end that are off the screen already
+SPIN_NEAR = (1, 1)     # tiles share a block when their first and last columns are at most this far apart
+SPIN_LEAD = 0          # columns a block's slots are its own before its first column (its tiles come within a few frames)
 MAIN_PART = 8192       # a level with more records than a bank: each platform's first bytes in the shared bank
 PER_COLUMN = {1: 4, 0: 4}     # records a column may take in play: CGB, DMG (bg_stream_feed: 4 and 2 tiles a
                               # frame; a column takes 3 frames at the top speed. DMG 2 left runs of
                               # heavy columns at their own column: 25 tiles at once, the game waited)
 BLACK_FILL_SLOT = 26
 CGB_GROUND_LOOK = {1, 2, 5, 6, 136, 137}   # mt_renderer.c gnd_look_tab
-# CGB VRAM bank 1 tiles 128..159 (no sprite or fixed tile uses them in play): more slots for a part
+# CGB VRAM bank 1 tiles 116..159 (no sprite or fixed tile uses them in play): more slots for a part
 # of a level that needs more tiles than bank 0 has. Internally 256 + tile (unique slot ids)
-BANK1_SLOTS = [256 + t for t in range(128, 160)]
+BANK1_SLOTS = [256 + t for t in range(116, 160)]
 # ...and the saws' tiles 64..115 in a level without saws (build_bg_tiles.py loads none there)
 BANK1_SAW_SLOTS = [256 + t for t in range(64, 116)]
 BANK1_PAL = 0x08       # the attribute's VRAM bank bit, in the palette byte of a look there
@@ -110,6 +110,8 @@ def cgb_art(m, sheet):
         return [recolour(px, (0, 2, 2, 1)) for px in sheet[:2]] + drawn(_SPIKE_BG_UP)
     if m == 20:
         return drawn(_SPIKE_BG_UP[::-1]) + [recolour(px, (0, 2, 2, 1)) for px in sheet[2:]]
+    if m in BG.FAKE_SPIKE_MTS:      # all black, in palette 0 (no palette of their own)
+        return [recolour(px, (0, 1, 2, 2)) for px in sheet]
     if m == 7:      # the fake block, in the ground's palette 4 (outline, ground, two darker ones)
         return [recolour(px, (3, 2, 1, 0)) for px in sheet]
     return sheet
@@ -187,7 +189,7 @@ class NoRoom(SystemExit):
 
 class Stream:
     """One level on one platform: pool, slots, records"""
-    def __init__(self, art, name, grid, cgb, slots, novel=None, spin_max=SPIN_MAX, bank1=BANK1_SLOTS):
+    def __init__(self, art, name, grid, cgb, slots, novel=None, bank1=BANK1_SLOTS):
         """novel: the level's own metatiles (tools/compose.py): id -> {"cgb": 4 quarters, "dmg": ...}"""
         self.name, self.cgb = name, cgb
         self.stripes = {}       # pool tile -> its STRIPE_BIT | STRIPE_C2 bits (write)
@@ -221,9 +223,9 @@ class Stream:
         # The tiles that change as objects spin have slots of their own for as long as they are shown
         # (plan_spin). Where that leaves too few slots for the other tiles, or brings more of them in
         # a column than the game loads in time, fewer objects turn there: room[c]
-        all_mq, all_slots = self.mq, slots
-        self.blocks, self.still_at, self.owned = [], [], {}
-        room = [spin_max if cgb else 0] * len(grid)
+        all_mq, self.slots = self.mq, slots
+        self.blocks, self.groups, self.still_at = [], [], []
+        room = [len(slots) if cgb else 0] * len(grid)
         while True:
             self.mq = dict(all_mq)
             moving = self.plan_spin(real, novel, room) if cgb else set()
@@ -231,16 +233,10 @@ class Stream:
             for m in used:
                 self.mq[m] = [(px[0] if any(px[0]) else None) if px is not None and len(px) == SPIN_FRAMES
                               and px not in moving else px for px in self.mq[m]]
-            # slot -> the stretches of columns a block has it: [first column, its last one left the ring)
-            self.owned = {}
-            for b in self.blocks:
-                for i in range(len(b["tiles"])):
-                    self.owned.setdefault(b["slot"] + i, []).append((max(b["a"] - SPIN_LEAD, 0), b["b"] + RING))
-            self.slots = [s for s in all_slots if s not in self.owned]
             bad, error = [], None
             try:
                 self.fit(grid, used, novel, moving)
-                bad = [c for c in self.over if len(self.records[c]) > SPIN_OVER] if moving else []
+                bad = [c for c in self.over if self.loads(c) > SPIN_OVER] if moving else []
             except NoRoom as e:
                 bad, error = [e.column], e
             less = False
@@ -281,10 +277,12 @@ class Stream:
             v = novel[m]["pal"]
             if m in pal_at:
                 v = pal_at[m][max(i for i, (first, _) in enumerate(pal_at[m]) if first <= c or not i)][1]
-            return v | (BANK1_PAL if shown(m, c) in self.b1 else 0)
+            if shown(m, c) in self.b1:
+                v |= MIXED_BANK1 if v & MIXED else BANK1_PAL
+            return v
         # the ids' palettes at the start (the level's palette table, build_bg_tiles.py)
-        self.pal_start = {m: novel[m]["pal"] | (BANK1_PAL if shown(m, 0) in self.b1 else 0)
-                          for m in novel} if cgb else {}
+        # (an id with several palettes: its first one, the records set the others)
+        self.pal_start = {m: pal_of(m, 0) for m in novel} if cgb else {}
         pal_now = {m: self.pal_start[m] for m in changing}
         for c, col in enumerate(real if changing else []):
             for m in sorted(set(col) & changing):
@@ -292,6 +290,12 @@ class Stream:
                 if pal_now[m] != v:
                     pal_now[m] = v
                     self.pal_rec[c].append((m, v))
+        # the level's list of palettes per quarter, and the palette bytes in the game
+        self.mixed = sorted({v for v in [*self.pal_start.values(), *(v for rec in self.pal_rec for _, v in rec)] if v & MIXED})
+        assert len(self.mixed) <= MIXED_MAX, "%s: %d different palettes per quarter" % (name, len(self.mixed))
+        byte = {v: 0x81 | i << 1 for i, v in enumerate(self.mixed)}
+        self.pal_start = {m: byte.get(v, v) for m, v in self.pal_start.items()}
+        self.pal_rec = [[(m, byte.get(v, v)) for m, v in rec] for rec in self.pal_rec]
         self.repoint = [[] for _ in grid]
         slot_of, at = {}, {}
         for c, col in enumerate(grid if self.at else []):
@@ -308,8 +312,7 @@ class Stream:
         """The pool, the slots and the records (build_pool), with some looks in VRAM bank 1 if needed"""
         # CGB: when a part of the level needs more tiles than the bank 0 slots, some looks go to
         # VRAM bank 1 (BANK1_SLOTS), whole: the bank is the cell's attribute, from its palette byte
-        # (+ BANK1_PAL; mt_renderer.c bm_info). Only plain cells of the level's own: no palette per
-        # quarter, no saws, spinning tiles, fading or ground looks
+        # (+ BANK1_PAL; mt_renderer.c bm_info; with a palette per quarter MIXED_BANK1). Only cells of the level's own: no saws, spinning tiles, fading or ground looks
         # A part whose bank 0 slots free just in time brings more tiles in a column than the game
         # uploads in a frame (PER_COLUMN, item 6 of 2026-11-18): then more looks go to bank 1 (fewer
         # bank 0 tiles there, so they load earlier): bank 0 counted 4, 8, ... slots smaller
@@ -322,28 +325,26 @@ class Stream:
                 continue
             tried.append(self.b1)
             ok = False
-            for self.lend_from in LEND_FROM if self.owned else (0,):
-                try:
-                    self.build_pool(used, moving)
-                    ok = True
-                    break
-                except NoRoom as e:
-                    error = error or e
+            try:
+                self.build_pool(used, moving)
+                ok = True
+            except NoRoom as e:
+                error = e if error is None or e.column > error.column else error    # (the one that got the furthest)
             if not ok:
                 continue
             if best is None or len(self.over) < len(best[1]):
-                best = (self.b1, self.over, self.lend_from)
+                best = (self.b1, self.over)
             if not self.over or not (self.cgb and novel):
                 break
         if best is None:
             raise error
         if self.b1 != best[0]:
-            self.b1, self.lend_from = best[0], best[2]
+            self.b1 = best[0]
             self.build_pool(used, moving)
 
     def plan_spin(self, real, novel, room):
-        """The tiles that spin (CGB; their frames), and self.blocks: {"tiles", "slot", "a", "b"}, up to
-        SPIN_CHUNK tiles in slots next to each other while columns a..b need them. The game copies a
+        """The tiles that spin (CGB; their frames), and self.groups: {"tiles", "a", "b"}, up to
+        SPIN_CHUNK tiles that get slots next to each other while columns a..b need them (allocate). The game copies a
         block's next frame in one go (the frames lie next to each other in the ROM too).
         An object turns whole or not at all (a wheel half turning looks broken): where a part of the
         level needs more tiles than its `room` (per column), objects there stand still, the ones that free the most
@@ -364,7 +365,7 @@ class Stream:
                 for q, p in enumerate(self.mq[self.grid[x][y]]):
                     if p is not None and len(p) == SPIN_FRAMES:
                         last, n = time.get(p, (x, 0))
-                        time[p] = (x, n + (x - last > span))
+                        time[p] = (x, n + (x - last > span + sum(SPIN_NEAR)))    # (its block may last a little longer)
                         px.add((p, time[p][1]))
                         at_q[str(q)] = (p, time[p][1])
                 at_col[x] |= px
@@ -428,10 +429,8 @@ class Stream:
             if len(windows[worst]) > min(room[worst:worst + span]):
                 still(windows[worst])
                 continue
-            full = self.spin_blocks(shown_at, max(room))
-            if full is None:
-                break
-            still(set().union(*shown_at[max(0, full - span):full + span]))
+            break
+        self.group_spans(shown_at)
         self.turn = (len(on), total)
         self.turn_keys = {k: "%d/%d" % (sum(items[i][3] == k for i in on), sum(it[3] == k for it in items)) for k in cells}
         self.spun = [len(t) for t in windows]
@@ -439,45 +438,93 @@ class Stream:
         self.still_at = [{t[0] for t in c - moving} & names for c in at_col]
         return names
 
-    def spin_blocks(self, shown_at, room):
-        """Fills self.blocks. Returns None, or a column where no slots are left"""
+    def group_spans(self, shown_at):
+        """Fills self.groups: the tiles that come and go together"""
         uses = {}
         for c, tiles in enumerate(shown_at):
             for t in tiles:
                 uses.setdefault(t, []).append(c)
-        spans = [(cs[0], cs[-1], t) for t, cs in uses.items()]
-        spans.sort()
-        self.blocks, owner = [], [-(1 << 30)] * room     # slot -> its first free column
+        spans = sorted((cs[0], cs[-1], t) for t, cs in uses.items())
+        self.groups = []
         while spans:
-            a, b, t = spans[0]
-            group = [sp for sp in spans if sp[0] - a <= 2 and abs(sp[1] - b) <= 3][:SPIN_CHUNK]
+            a, b, _ = spans[0]
+            group = [sp for sp in spans if sp[0] - a <= SPIN_NEAR[0] and abs(sp[1] - b) <= SPIN_NEAR[1]][:SPIN_CHUNK]
             spans = [sp for sp in spans if sp not in group]
-            while group:
-                # the block in the first gap that holds it (the last slots are then seldom used: free
-                # for the other tiles for long); none: in two
-                end = max(sp[1] for sp in group)
-                free = [o <= max(a - SPIN_LEAD, 0) if o > 0 else True for o in owner]
-                gaps, i = [], 0
-                while i < room:
-                    j = i
-                    while j < room and free[j]:
-                        j += 1
-                    if j > i:
-                        gaps.append((j - i, i))
-                    i = j + 1
-                if not gaps:
-                    return a
-                fit = next((g for g in gaps if g[0] >= len(group)), None) or max(gaps)
-                part, group = group[:fit[0]], group[fit[0]:]
-                end = max(sp[1] for sp in part)
-                self.blocks.append({"tiles": [sp[2][0] for sp in part], "slot": SPIN_BASE + fit[1], "a": a, "b": end})
-                for k in range(fit[1], fit[1] + len(part)):
-                    owner[k] = end + RING
-        return None
+            self.groups.append({"tiles": [sp[2][0] for sp in group], "a": a, "b": max(sp[1] for sp in group)})
+        self.art_strip()
+
+    def art_strip(self):
+        """self.strip: the spinning tiles as they lie in the ROM, frame by frame: a copy takes some next to
+        each other. Each once, the groups shown most often whole; then the groups that need the most
+        copies again as a whole, up to SPIN_TWICE of the strip more. Orders the groups' tiles by it"""
+        often = {}
+        for g in self.groups:
+            k = tuple(sorted(g["tiles"]))
+            often[k] = often.get(k, 0) + 1
+        self.strip = []
+        for k in sorted(often, key=lambda k: (-often[k], -len(k), k)):
+            self.strip += [px for px in k if px not in set(self.strip)]
+        most = int(len(self.strip) * (1 + SPIN_TWICE))
+        cover = {k: self.cover(k) for k in often}
+        while True:
+            gain = {k: often[k] * (len(cover[k]) - 1) / len(k) for k in often
+                    if len(cover[k]) > 1 and len(self.strip) + len(k) <= most}
+            if not gain:
+                break
+            k = max(gain, key=lambda k: (gain[k], k))
+            self.strip += k
+            now = set(k)
+            for o in often:
+                if now & set(o) and len(cover[o]) > 1:
+                    cover[o] = self.cover(o)
+        assert len(self.strip) <= 1024, "%s: %d spinning tiles" % (self.name, len(self.strip))
+        for g in self.groups:
+            g["tiles"] = [px for run in cover[tuple(sorted(g["tiles"]))] for px in run]
+
+    def cover(self, tiles):
+        """These tiles in as few runs of the strip as a greedy choice finds"""
+        left, out = set(tiles), []
+        while left:
+            best, i = [], 0
+            while i < len(self.strip):
+                run = []
+                while i < len(self.strip) and self.strip[i] in left and self.strip[i] not in run:
+                    run.append(self.strip[i])
+                    i += 1
+                if len(run) > len(best):
+                    best = run
+                i += not run
+            out.append(best)
+            left -= set(best)
+        return out
+
+    def runs(self, tiles):
+        """[(first tile in the strip, number)] of a block's tiles, in their order"""
+        out, i = [], 0
+        while i < len(tiles):
+            n, at = 0, 0
+            for k in (k for k, px in enumerate(self.strip) if px == tiles[i]):
+                m = 1
+                while i + m < len(tiles) and k + m < len(self.strip) and self.strip[k + m] == tiles[i + m]:
+                    m += 1
+                if m > n:
+                    n, at = m, k
+            out.append((at, n))
+            i += n
+        return out
+
+    def spinning(self, t, s, c):
+        """Is column c's record a spinning tile's (it may stand still elsewhere, in the same slot)? Its block's copies bring the tile, the record only points cells at it"""
+        return any(s == sl and a <= c <= e for a, e, sl in self.span_slot.get(t, ()))
+
+    def loads(self, c):
+        """The tiles column c's records bring"""
+        return sum(not self.spinning(t, s, c) for t, s in self.records[c])
 
     def spin_segments(self):
         """[(first column, [blocks turning from there on])]: a block turns from its first record (or
-        just before its first column) until its last column has left the ring"""
+        just before its first column) until its last column has left the ring, or from SPIN_GONE columns
+        before that on when another one starts there (it is off the screen: fewer stretches)"""
         recs = {}
         for c, rec in enumerate(self.records):
             for t, s in rec:
@@ -489,7 +536,12 @@ class Stream:
                    if first <= c <= b["a"]]
             b["on"], b["off"] = min(own, default=first), b["b"] + RING
         out = []
-        for c in sorted({0} | {b["on"] for b in self.blocks} | {b["off"] for b in self.blocks if b["off"] < n}):
+        starts = {0} | {b["on"] for b in self.blocks}
+        for b in sorted(self.blocks, key=lambda b: b["off"]):
+            at = next((c for c in range(max(b["off"] - SPIN_GONE, b["on"] + 1), b["off"] + 1) if c in starts), b["off"])
+            b["off"] = at
+            starts.add(at)
+        for c in sorted(c for c in starts if c < n):
             now = [b for b in self.blocks if b["on"] <= c < b["off"]]
             if not out or out[-1][1] != now:
                 out.append((c, now))
@@ -533,12 +585,10 @@ class Stream:
                                   if px is not None and len(px) != SPIN_FRAMES}) for col in self.grid]
         for c, col in enumerate(self.still_at if self.cgb else ()):      # (standing still: tiles like the others)
             self.col_tiles[c] += [index[px] for px in sorted(col) if px in index]
-        for b in self.blocks if self.cgb else ():
-            for i, px in enumerate(b["tiles"]):
-                t = index[px]
-                self.span_slot.setdefault(t, []).append((b["a"], b["b"], b["slot"] + i))
-                for c in range(b["a"], b["b"] + 1):
-                    self.col_tiles[c].append(t)
+        for g in self.groups if self.cgb else ():
+            for px in g["tiles"]:
+                for c in range(g["a"], g["b"] + 1):
+                    self.col_tiles[c].append(index[px])
         self.allocate()
 
     def bank1_looks(self, grid, used, novel, moving, margin=0):
@@ -546,17 +596,24 @@ class Stream:
         level; else, the part needing the most first, the look there that frees the most bank 0
         tiles, until every part fits (or nothing more can go)"""
         S1 = len(self.b1slots)
-        S0 = [len(self.slots) - margin + sum(not any(a < c + RING and c < b for a, b in o) for o in self.owned.values())
+        S0 = [len(self.slots) - margin - sum(len(g["tiles"]) for g in self.groups if g["a"] - SPIN_LEAD <= c < g["b"] + RING)
               for c in range(len(grid))]
         still = [len(set().union(*self.still_at[max(0, c - RING + 1):c + 1])) for c in range(len(grid))]
         hides = {m: novel[m]["hide"] for m in novel if novel[m].get("hide") is not None}
         fades = set(hides) | set(hides.values())
 
+        # palettes per quarter: those of the most ids, as many as the level's list has room for twice
+        ids_of = {}
+        for m in novel:
+            for p in mixed_codes(novel, m):
+                ids_of[p] = ids_of.get(p, 0) + 1
+        mixed_ok = set(sorted(ids_of, key=lambda p: (-ids_of[p], p))[:MIXED_MAX - len(ids_of)])
+
         def ok(v):
             m = v[0] if isinstance(v, tuple) else v
             if m not in novel or m in fades or m in CGB_GROUND_LOOK or m in BG.SAW_METATILES or m == BG.SAW_CENTER_MT:
                 return False
-            if novel[m]["pal"] >= 8 or any(p >= 8 for _, p in novel[m].get("pal_at") or []):
+            if not mixed_codes(novel, m) <= mixed_ok:
                 return False
             pxs = [px for px in self.mq[v] if px is not None]
             return bool(pxs) and not any(len(px) == SPIN_FRAMES or px in moving for px in pxs)
@@ -597,6 +654,7 @@ class Stream:
                         changed ^= low
         for px in users_of:
             recount(px)
+        failed = []
         for _ in range(2000):
             d0 = demand[0]
             worst = max(range(len(d0)), key=lambda c: d0[c] - S0[c])
@@ -609,54 +667,85 @@ class Stream:
                     users[px] = users.get(px, 0) + 1
             best = max(((window & good) - b1), default=None,
                        key=lambda v: (sum(1 for px in tiles[v] if users[px] == 1), -len(tiles[v]), str(v)))
+            move = {best}
             if best is None or not any(users[px] == 1 for px in tiles[best]):
-                break
-            b1.add(best)
-            for px in tiles[best]:
+                # no look has a tile of its own: all those that share a tile, the ones that free the
+                # most for the tiles they bring to bank 1
+                move, most = None, 0
+                for px in users:
+                    group = {v for v in users_of[px] if v in window and v not in b1}
+                    if not group <= good or group in failed:
+                        continue
+                    brought = {p for v in group for p in tiles[v]}
+                    freed = sum(all(v in group or v in b1 or v not in window for v in users_of[p]) for p in brought)
+                    score = freed / len(brought) + freed / 1000
+                    if score > most:
+                        move, most = group, score
+                if move is None:
+                    break
+            b1 |= move
+            for px in {p for v in move for p in tiles[v]}:
                 recount(px)
             if max(demand[1]) > S1:
-                b1.discard(best)
-                good.discard(best)
-                for px in tiles[best]:
+                b1 -= move
+                if len(move) == 1:
+                    good -= move
+                failed.append(move)
+                for px in {p for v in move for p in tiles[v]}:
                     recount(px)
         return b1
 
     def allocate(self):
         """records[c]: [(pool tile, slot)] to apply before column c is drawn. A tile that left the
         ring stays in its slot until the slot is needed (the oldest one goes first): if it comes
-        back before that, it is still there and needs no record."""
+        back before that, it is still there and needs no record.
+        The spinning tiles' groups get slots in the same walk (self.blocks: a group, or parts of it
+        where there are not that many next to each other), theirs alone from SPIN_LEAD columns before their first
+        column until their last one has left the ring (the game's copies go on for all that time)."""
         # not in use by the ring: empty ones first, then oldest freed; per VRAM bank
         free = {0: list(self.slots), 1: list(self.b1slots)}
         holder, slot_of, count = {}, {}, {}
-        self.records, self.peak = [], 0
+        self.records, self.peak, self.blocks = [], 0, []
+        self.until = {}         # record (column, tile, slot) -> the last column that shows its tile there
+        spell = {}              # tile -> its record
         cols = self.col_tiles
-        # the spinning blocks' slots are lent to other tiles between two blocks
-        turning, lent = self.owned if self.cgb else {}, {}      # lent: slot -> its tile
-        at_cols = {}
-        for c, tiles in enumerate(cols if turning else ()):
-            for t in tiles:
-                at_cols.setdefault(t, []).append(c)
+        starts, ends = {}, {}
+        for g in self.groups if self.cgb else ():
+            starts.setdefault(max(g["a"] - SPIN_LEAD, 0), []).append(g)
 
-        def lendable(t, c, only=None):
-            """a block's slot free from column c until tile t leaves the ring (None: none); only: that one"""
-            end = c
-            for u in at_cols[t]:
-                if u > end:
-                    if u - end >= RING:
-                        break
-                    end = u
-            end += RING
-            out = None
-            for s in (only,) if only is not None else turning:
-                h = holder.get(s)
-                if h is not None and h != t and h in count and slot_of.get(h) == s:
-                    continue
-                if any(a < end and c < b for a, b in turning[s]):
-                    continue
-                gap = min([a for a, _ in turning[s] if a >= end], default=1 << 30)
-                if out is None or (gap, s) < out:
-                    out = (gap, s)
-            return None if out is None else out[1]
+        def no_room(b, c):
+            raise NoRoom("%s (%s): more than %d tiles in %d columns at column %d%s"
+                         % (self.name, "CGB" if self.cgb else "DMG", len(self.slots) if not b else len(self.b1slots), RING, c,
+                            " (VRAM bank 1)" if b else ""), c)
+
+        def take(s, t):
+            if s in holder and slot_of.get(holder[s]) == s:
+                del slot_of[holder[s]]
+            holder[s] = t
+
+        def place(g, c):
+            left = g["tiles"]
+            while left:
+                age = {s: i for i, s in enumerate(free[0])}
+                runs = []
+                for s in sorted(age):
+                    if runs and s == runs[-1][-1] + 1 and s != 128:      # (127 and 128 are not neighbours in VRAM)
+                        runs[-1].append(s)
+                    else:
+                        runs.append([s])
+                if not runs:
+                    no_room(0, c)
+                n = min(len(left), max(map(len, runs)))
+                # the ones whose tiles left the ring the longest ago
+                at = min((r[i:i + n] for r in runs for i in range(len(r) - n + 1)), key=lambda w: (max(age[s] for s in w), w))
+                for s in at:
+                    free[0].remove(s)
+                    take(s, None)
+                self.blocks.append({"tiles": left[:n], "slot": at[0], "a": g["a"], "b": g["b"]})
+                ends.setdefault(g["b"] + RING, []).extend(at)
+                for px, s in zip(left, at):
+                    self.span_slot.setdefault(self.index[px], []).append((g["a"], g["b"], s))
+                left = left[n:]
         for c, tiles in enumerate(cols):
             # column c - RING leaves the ring as column c comes in
             if c >= RING:
@@ -664,44 +753,47 @@ class Stream:
                     count[t] -= 1
                     if not count[t]:
                         del count[t]
-                        if slot_of[t] not in turning:
+                        if self.until[spell[t]] == c - RING and not self.spinning(t, slot_of[t], spell[t][0]):
                             free[self.pbank[t]].append(slot_of[t])
+            for s in ends.pop(c, ()):
+                if holder.get(s) is not None and slot_of.get(holder[s]) == s:
+                    del slot_of[holder[s]]
+                holder.pop(s, None)
+                free[0].append(s)
+            for g in sorted(starts.get(c, ()), key=lambda g: -len(g["tiles"])):
+                place(g, c)
             rec = []
             for t in tiles:
                 s = next((s for a, e, s in self.span_slot.get(t, ()) if a <= c <= e), None)
                 if t not in count and s is not None:
                     # a spinning tile: its block's slot
                     if slot_of.get(t) != s:
-                        if s in holder and slot_of.get(holder[s]) == s:
-                            del slot_of[holder[s]]
+                        slot_of.pop(t, None)
                         holder[s] = t
                         slot_of[t] = s
                         rec.append((t, s))
-                    lent.pop(s, None)
                 elif t not in count:
                     b = self.pbank[t]
-                    old = slot_of.get(t)
-                    if old is not None and old not in turning:
-                        free[b].remove(old)              # still there
-                    elif old is None or lent.get(old) != t or lendable(t, c, old) is None:
-                        s = None if b or not turning or len(free[b]) > self.lend_from else lendable(t, c)
-                        if s is not None:
-                            lent[s] = t
-                        elif not free[b]:
-                            raise NoRoom("%s (%s): more than %d tiles in %d columns at column %d%s"
-                                             % (self.name, "CGB" if self.cgb else "DMG",
-                                                len(self.slots) if not b else len(self.b1slots), RING, c,
-                                                " (VRAM bank 1)" if b else ""), c)
-                        else:
-                            s = free[b].pop(0)
-                        if s in holder and slot_of.get(holder[s]) == s:
-                            del slot_of[holder[s]]
-                        holder[s] = t
+                    if t in slot_of:
+                        free[b].remove(slot_of[t])          # still there
+                    else:
+                        if not free[b]:
+                            no_room(b, c)
+                        s = free[b].pop(0)
+                        take(s, t)
                         slot_of[t] = s
                         rec.append((t, s))
+                if rec and rec[-1][0] == t:
+                    spell[t] = (c, *rec[-1])
                 count[t] = count.get(t, 0) + 1
+                self.until[spell[t]] = c
             self.peak = max(self.peak, len(count))
             self.records.append(rec)
+        for b in self.blocks:       # (a block's copies go on until its last tile has left the ring)
+            for i, px in enumerate(b["tiles"]):
+                for k in self.until:
+                    if k[1] == self.index[px] and k[2] == b["slot"] + i and b["a"] <= k[0] <= b["b"]:
+                        self.until[k] = max(self.until[k], b["b"])
         self.hoist()
 
     def hoist(self):
@@ -710,10 +802,6 @@ class Stream:
         column 0, loaded before it starts. In play a column takes at most PER_COLUMN records (the
         upload queue must never fill: the game would stop and wait for it), the ones needed soonest
         first; only a record at its own column goes over that (warned about)."""
-        uses = {}                       # tile -> columns using it
-        for c, tiles in enumerate(self.col_tiles):
-            for t in tiles:
-                uses.setdefault(t, []).append(c)
         recs = []                       # [column needed, tile, slot, previous record of the slot,
         slot_prev, tile_prev = {}, {}   #  of the tile, earliest column]
         for c, rec in enumerate(self.records):
@@ -721,9 +809,8 @@ class Stream:
                 ps, pt = slot_prev.get(s), tile_prev.get(t)
                 e = 0
                 if ps is not None:
-                    pc, pk = recs[ps][0], recs[ps][1]
-                    e = max([u for u in uses[pk] if pc <= u < c], default=pc) + RING
-                if any(s == sl for _, _, sl in self.span_slot.get(t, ())):      # not long before: its block turns from then on
+                    e = self.until[(recs[ps][0], recs[ps][1], s)] + RING
+                if self.spinning(t, s, c):   # not long before: its block turns from then on
                     e = max(e, c - SPIN_LEAD)
                 slot_prev[s] = tile_prev[t] = len(recs)
                 recs.append((c, t, s, ps, pt, min(e, c)))
@@ -740,7 +827,9 @@ class Stream:
                 if e <= x and (ps is None or ps in placed) and (pt is None or pt in placed):
                     ready.append(i)
             # each record's predecessors go first (same slot, same tile: their columns are earlier)
-            for n, i in enumerate(sorted(ready, key=lambda i: recs[i][0])):
+            n = -1          # (the tiles to load: a spinning one comes with its block)
+            for i in sorted(ready, key=lambda i: recs[i][0]):
+                n += not self.spinning(recs[i][1], recs[i][2], recs[i][0])
                 if x and n >= budget and recs[i][0] > x:
                     break
                 if x and n >= budget and x not in self.over:
@@ -752,7 +841,7 @@ class Stream:
 
     def simulate(self, grid=None):
         """Applies the records like the game and checks every metatile of the ring each column"""
-        vram, mt = {TRANSPARENT: None}, {}
+        vram, mt, drawn = {TRANSPARENT: None}, {}, {}
         grid = self.grid
         if self.cgb:
             self.spin_segments()
@@ -768,7 +857,12 @@ class Stream:
             for px, s, on, off in turns:            # (the blocks' copies overwrite their slots)
                 if on <= c < off:
                     vram[s] = px
+            drawn[c] = {(v, q): mt.get((v[0] if isinstance(v, tuple) else v, q)) for v in set(col) for q in range(4)}
             for k in range(max(0, c - RING + 1), c + 1):
+                for (v, q), s in drawn[k].items():      # (a tile can change slot while the ring shows it)
+                    if self.mq[v][q] is not None and vram.get(s, 0) != self.mq[v][q]:
+                        raise SystemExit("%s: column %d (ring at %d), metatile %s quarter %d was drawn with a slot taken since"
+                                         % (self.name, k, c, v, q))
                 for v in set(grid[k]):
                     m = v[0] if isinstance(v, tuple) else v
                     for q, px in enumerate(self.mq[v]):
@@ -782,11 +876,11 @@ class Stream:
 # object tiles: the box behind an object reads as a mix of the sky and its darker shade (the
 # parallax' look) instead of a flat block of sky. A record's tile has STRIPE_BIT set for a tile
 # every use of which shows it in palettes with the darker sky as the same colour (STRIPE_COLOUR,
-# famidash_bg.c: colour 1 of 0 objects, 2 BG spikes, 5 fake spikes; colour 2 of 7, the faded looks
+# famidash_bg.c: colour 1 of 0 objects, 2 BG spikes; colour 2 of 7, the faded looks
 # and the player colour 2 decorations; and of 6, GDA's shades: famidash_bg.c turns its quarter sky
 # into the darker sky with STRIPES on; STRIPE_C2 set), never X flipped (the stripes would land on
 # even columns there). Spinning tiles: a striped copy of their frames (write).
-STRIPE_COLOUR = {0: 1, 2: 1, 5: 1, 6: 2, 7: 2}
+STRIPE_COLOUR = {0: 1, 2: 1, 6: 2, 7: 2}
 STRIPE_BIT = 0x40      # in the tile's high byte
 STRIPE_C2 = 0x20       # ... the stripes in colour 2
 STRIPE_FULL = 0x10     # ... on all its sky (the plain pattern: bg_stream.c reads no mask)
@@ -799,8 +893,14 @@ def _fd_palettes():
     return list(map(int, re.findall(r'\d+', src[src.index("{", a):src.index("};", a)])))
 
 
-# (tools/compose.py QUARTER_PAIRS: a palette byte 0x81 | quarter bits << 1 | pair << 5)
-QUARTER_PAIRS = ((0, 2), (0, 7), (2, 7), (0, 6))
+MIXED = 0x10000         # a palette number of 4 palettes, one per quarter (tools/compose.py split_code), 4 bits each
+MIXED_BANK1 = 0x8888    # ... in VRAM bank 1: the bank bit in each
+MIXED_MAX = 64          # different ones in a level: in the game the palette byte 0x81 | index << 1 (quarter_pals.c)
+
+
+def mixed_codes(novel, m):
+    """The palettes per quarter id m takes in the level"""
+    return {p for p in [novel[m]["pal"]] + [p for _, p in novel[m].get("pal_at") or []] if p & MIXED}
 
 
 def stripe_tiles(st, novel, fd_pal):
@@ -819,8 +919,8 @@ def stripe_tiles(st, novel, fd_pal):
         return novel[m]["pal"]
 
     def colour_of(p, q):
-        if (p & 0x81) == 0x81:
-            return STRIPE_COLOUR.get(QUARTER_PAIRS[(p >> 5) & 3][(p >> (1 + q)) & 1])
+        if p & MIXED:
+            return STRIPE_COLOUR.get((p >> (4 * q)) & 7)
         return None if p & 0x60 else STRIPE_COLOUR.get(p & 7)
     colour = {}            # pool tile -> the stripe colours of its uses (None: no stripes)
     for c, col in enumerate(st.grid):
@@ -959,16 +1059,16 @@ def striped(px, bits, mask):
     return [c if v == 0 and mask >> i & 1 else v for i, v in enumerate(px)]
 
 
-def spin_groups(blocks):
-    """The blocks in groups of SPIN_CHUNK tiles at most (a VBlank's copies), SPIN_GROUP blocks"""
+def spin_groups(copies):
+    """The copies (slot, tile, number) in groups of SPIN_CHUNK tiles at most (a VBlank's), SPIN_GROUP copies"""
     out = []
-    for b in sorted(blocks, key=lambda b: (-len(b["tiles"]), b["slot"])):
+    for c in sorted(copies, key=lambda c: (-c[2], c[0])):
         for g in out:
-            if len(g) < SPIN_GROUP and sum(len(o["tiles"]) for o in g) + len(b["tiles"]) <= SPIN_CHUNK:
-                g.append(b)
+            if len(g) < SPIN_GROUP and sum(o[2] for o in g) + c[2] <= SPIN_CHUNK:
+                g.append(c)
                 break
         else:
-            out.append([b])
+            out.append([c])
     return out
 
 
@@ -1023,6 +1123,9 @@ def record_bytes(st, starts=None, start_cols=None):
         for t, s in rec:
             uses = st.uses[t]
             assert len(uses) < 256, "%s: tile %d in %d metatile quarters" % (st.name, t, len(uses))
+            if st.cgb and st.spinning(t, s, c):
+                out += bytes([s, 0xFF, 0xFF, len(uses)]) + quarter_offsets(uses)
+                continue
             # (a VRAM bank 1 slot: the tile's top bit, bs_apply / bg_stream_to)
             out += bytes([s & 0xFF, t & 0xFF, (t >> 8) | (0x80 if st.pbank[t] else 0)
                           | st.stripes.get(t, 0), len(uses)])
@@ -1117,7 +1220,7 @@ def level_stream(name, cols, cgb, slots, novel, bank1_slots, bold):
     if not _art:
         _art.extend((Art(), _fd_palettes()))
     art, fd_pal = _art
-    st = Stream(art, name, cols, cgb, slots, novel, SPIN_MAX, bank1_slots)
+    st = Stream(art, name, cols, cgb, slots, novel, bank1_slots)
     bold_n = 0
     if not cgb:
         bold_n = st.pool_first(bold)
@@ -1142,8 +1245,14 @@ def level_stream(name, cols, cgb, slots, novel, bank1_slots, bold):
                 del st.stripes[t]
     starts, start_cols = [], []
     recs = record_bytes(st, starts, start_cols)
-    return SimpleNamespace(pool=st.pool, index=st.index, stripes=st.stripes, smask=st.smask, blocks=st.blocks,
-                           segments=st.spin_segments() if cgb and st.blocks else [], pal_start=st.pal_start,
+    for b in st.blocks if cgb else ():
+        at = b["slot"]
+        b["copies"] = []
+        for first, n in st.runs(b["tiles"]):
+            b["copies"].append((at, first, n))
+            at += n
+    return SimpleNamespace(strip=st.strip if cgb and st.blocks else [], pool=st.pool, index=st.index, stripes=st.stripes, smask=st.smask, blocks=st.blocks,
+                           segments=st.spin_segments() if cgb and st.blocks else [], pal_start=st.pal_start, mixed=st.mixed,
                            bold_n=bold_n, recs=recs, starts=starts, start_cols=start_cols, snaps=snapshot_bytes(st))
 
 
@@ -1152,8 +1261,8 @@ def write(pools):
     the DMG tiles that change with BOLD SPIKES: tile -> bold tile, the DMG tiles' SGB versions) in game_levels order.
     Writes src/graphics/bg_stream_<level>.c (records, packed into free banks from the top),
     bg_stream_tiles_<n>.c (every level's tiles, one space over consecutive banks: a level can have
-    any number of them) and bg_stream_tables.h. Returns {level: {id: palette byte}} of the ids that
-    start in VRAM bank 1 (their palette table entries, build_bg_tiles.py)."""
+    any number of them) and bg_stream_tables.h. Returns {level: ({id: palette byte} of its own ids at
+    the start, its list of palettes per quarter)} (build_bg_tiles.py)."""
     import re
     import build_cache
     game_art = ROOT / "levels" / "chr_data" / "game_art"
@@ -1169,12 +1278,13 @@ def write(pools):
     gfx = ROOT / "src" / "graphics"
     files = {}
     space = bytearray()    # the tile space
+    chunks = []            # parts of it that must not go over a bank's end: placed last
     first = {}             # (level, platform) -> its first tile in the space
     spin = {}              # level -> (its spinning tiles' first tile in the space, their number)
     bolds = {}             # level -> (its BOLD SPIKES tiles' first tile in the space, their number)
     sgbs = {}              # level -> its SGB tiles' first tile in the space
     masks = {}             # level -> its STRIPES masks' first tile in the space (CGB)
-    bank1 = {}             # level -> {id: its palette byte at the start} of the ids in VRAM bank 1 there
+    pals = {}              # level -> what this returns
     snaps = {}             # (level, platform) -> (snapshot_bytes, record starts, their columns)
     piece_at = {}          # (level, platform) -> each record piece's first byte in the records
     for name, _, _, _, _, _, bold, sgb in pools:
@@ -1185,7 +1295,7 @@ def write(pools):
         for cgb in (1, 0):
             st = next(streams)
             if cgb:
-                bank1[name] = {m: v for m, v in st.pal_start.items() if v & BANK1_PAL}
+                pals[name] = (st.pal_start, st.mixed)
             # DMG: all the tiles, then all of them mirrored (runs of tiles copy in one go)
             tiles = b"".join(tile_bytes(px[0] if len(px) == SPIN_FRAMES else px) for px in st.pool)
             if not cgb:
@@ -1207,40 +1317,37 @@ def write(pools):
                 sgbs[name] = len(space) // 16
                 space += b"".join(map(tile_bytes, pool)) + b"".join(tile_bytes(flipped(px)) for px in pool)
             if cgb and st.blocks:
-                # each block's frames, one after the other, in one bank (one DMA reads them), then the
-                # same frames striped (STRIPES, bg_stream.c bg_stream_spin)
-                place = {}
-                for px in dict.fromkeys(tuple(b["tiles"]) for b in st.blocks):
-                    ts = [st.index[p] for p in px]
-                    data = b"".join(tile_bytes(p[f]) for f in range(SPIN_FRAMES) for p in px)
+                # the strip (art_strip) in each frame, each time in one bank, then the same frames
+                # striped (STRIPES)
+                data, frames = [], []
+                for f in range(SPIN_FRAMES):
+                    data.append(b"".join(tile_bytes(p[f]) for p in st.strip))
+                for f in range(SPIN_FRAMES):
                     # (the other frames: their sky where frame 0 has open sky or the object)
-                    data += b"".join(tile_bytes(striped(p[f], st.stripes.get(t, 0), st.smask.get(t, 0)
-                                                        | (ODD_COLUMNS & ~sky_bits(p[0]))))
-                                     for f in range(SPIN_FRAMES) for t, p in zip(ts, px))
-                    if len(space) // 16384 != (len(space) + len(data) - 1) // 16384:
-                        space += bytes(16384 - len(space) % 16384)
-                    place[px] = len(space) // 16
-                    space += data
-                # which blocks turn where: per stretch of the level the number of blocks, the next
-                # stretch's first column (0xFFFF: none), then per block its first slot, its tiles'
-                # number, its first tile in the space. Blocks of SPIN_CHUNK tiles together go in one
-                # VBlank: 0x80 in the number at the last one of a VBlank, 0x40 at the very last one
+                    data.append(b"".join(tile_bytes(striped(p[f], st.stripes.get(t, 0), st.smask.get(t, 0) | (ODD_COLUMNS & ~sky_bits(p[0]))))
+                                         for p in st.strip for t in (st.index[p],)))
+                frames = list(range(len(chunks), len(chunks) + len(data)))
+                chunks += data
+                # which blocks turn where: first (16 bytes) each frame's first tile in the space, then per
+                # stretch of the level the number of copies, the next stretch's first column (0xFFFF:
+                # none), then per copy (some tiles of a block, next to each other in the strip too) 3 bytes: the
+                # first slot; its first tile in the strip (10 bits), then its tiles' number - 1 (4 bits),
+                # 0x40 at the last copy of the stretch, 0x80 at the last one of a list (SPIN_CHUNK tiles,
+                # SPIN_GROUP copies)
                 segs = st.segments
-                data = bytearray()
+                data = bytearray(16)
                 for i, (_, now) in enumerate(segs):
                     nxt = segs[i + 1][0] if i + 1 < len(segs) else 0xFFFF
-                    data += bytes([len(now), nxt & 0xFF, nxt >> 8])
-                    groups = spin_groups(now)
+                    groups = spin_groups([c for b in now for c in b["copies"]])
+                    data += bytes([sum(map(len, groups)), nxt & 0xFF, nxt >> 8])
                     for group in groups:
-                        for b in group:
-                            g = place[tuple(b["tiles"])]
-                            mark = (0x80 if b is group[-1] else 0) | (0x40 if b is group[-1] and group is groups[-1] else 0)
-                            data += bytes([b["slot"], len(b["tiles"]) | mark, g & 0xFF, g >> 8])
+                        for c in group:
+                            mark = (0x80 if c is group[-1] else 0) | (0x40 if c is group[-1] and group is groups[-1] else 0)
+                            data += bytes([c[0], c[1] & 0xFF, c[1] >> 8 | (c[2] - 1) << 2 | mark])
                 data += bytes(-len(data) % 16)
-                if len(space) // 16384 != (len(space) + len(data) - 1) // 16384:
-                    space += bytes(16384 - len(space) % 16384)
-                spin[name] = (len(space) // 16, 1)
-                space += data
+                assert len(data) <= 16384, "%s: the list of its spinning tiles is over a bank" % name
+                spin[name] = (len(chunks), frames)
+                chunks.append(data)
             if cgb:
                 # STRIPES: each tile's outside mask, a byte a row (its odd columns; bg_stream.c
                 # stripe_tiles), two tiles to a space tile, in one bank
@@ -1248,10 +1355,8 @@ def write(pools):
                              for t in range(len(st.pool)) for y in range(8))
                 data += bytes(len(data) % 16)
                 assert len(data) <= 16384, "%s: masks over a bank" % name
-                if len(space) // 16384 != (len(space) + len(data) - 1) // 16384:
-                    space += bytes(16384 - len(space) % 16384)
-                masks[name] = len(space) // 16
-                space += data
+                masks[name] = len(chunks)
+                chunks.append(data)
             parts[tag] = (recs, starts)
         # A level with more records than a bank: each platform's first MAIN_PART bytes here, the
         # rest in banks of their own, each piece starting its bank (0x4000). A piece ends in the
@@ -1271,6 +1376,28 @@ def write(pools):
             piece_at[(name, tag)] = [sum(len(x) for x in pieces[:i]) for i in range(len(pieces))]
             size += len(pieces[0]) + (3 if len(pieces) > 1 else 0) + 2 + 10 * len(snaps[(name, tag)][0])
         files[name] = (L, size, arrays)
+
+    # what has to be in one bank each (a frame of a level's spinning tiles, their list, the masks): the
+    # biggest first, each in the first bank with room for it
+    bins = [bytearray(space[len(space) // 16384 * 16384:])]
+    del space[len(space) // 16384 * 16384:]
+    chunk_at = [0] * len(chunks)
+    for i in sorted(range(len(chunks)), key=lambda i: (-len(chunks[i]), i)):
+        data = chunks[i] + bytes(-len(chunks[i]) % 16)
+        k = next((k for k, b in enumerate(bins) if len(b) + len(data) <= 16384), len(bins))
+        if k == len(bins):
+            bins.append(bytearray())
+        chunk_at[i] = (len(space) + k * 16384 + len(bins[k])) // 16
+        bins[k] += data
+    for name, (at, frames) in spin.items():
+        table = b"".join(chunk_at[f].to_bytes(2, "little") for f in frames)
+        k, o = divmod(chunk_at[at] * 16 - len(space), 16384)
+        bins[k][o:o + len(table)] = table
+        spin[name] = (chunk_at[at] + 1, 1)          # (past the frames' table)
+    masks = {name: chunk_at[i] for name, i in masks.items()}
+    for b in bins:
+        space += b + (bytes(16384 - len(b)) if b is not bins[-1] else b"")
+    assert len(space) <= 0x100000, "more than 65536 tiles in the tile space"
 
     # banks: top down, skipping every bank other files use
     for old in gfx.glob("bg_stream_*.c"):
@@ -1292,23 +1419,33 @@ def write(pools):
         T = ["/* Generated by tools/bg_stream.py - do not edit */", "#pragma bank %d" % (tile_bank + i),
              "#include <stdint.h>", ""] + c_array("bs_tile_space_%d" % i, data)
         (gfx / ("bg_stream_tiles_%d.c" % i)).write_text("\n".join(T) + "\n", encoding="utf-8")
-    # the saved stream states (snapshot_bytes): packed into free banks, a state never split
+    # the record pieces past the first: a bank each. What they leave of it holds saved stream states
+    piece_bank, tails = {}, []      # (array, piece) -> its bank; [room, bank, the states' lines]
+    for _, _, arrays in files.values():
+        for array, pieces in arrays:
+            for i in range(1, len(pieces)):
+                b = piece_bank[(array, i)] = max(b for b in range(2, 255) if b not in used)
+                used.add(b)
+                tails.append([16384 - len(pieces[i]) - 3, b, []])
+    # the saved stream states (snapshot_bytes): packed into those and free banks, a state never split
     for old in gfx.glob("bg_stream_snap_*.c"):
         old.unlink()
     snap_at = {}           # (level, platform, column) -> (array name, bank)
-    snap_files, room = [], 0
-    for (name, tag), (states, _, _) in snaps.items():
-        for k, data in states:
-            if len(data) > room:
-                b = max(b for b in range(2, 255) if b not in used)
-                used.add(b)
-                snap_files.append((b, ["/* Generated by tools/bg_stream.py - do not edit */", "#pragma bank %d" % b,
-                                       "#include <stdint.h>", ""]))
-                room = 16384
-            room -= len(data)
-            arr = "bs_snap_%s_%s_%d" % (name, tag, k)
-            snap_files[-1][1].extend(c_array(arr, data))
-            snap_at[(name, tag, k)] = (arr, snap_files[-1][0])
+    snap_files, places = [], list(tails)
+    for (name, tag, k), data in sorted((((name, tag, k), data) for (name, tag), (states, _, _) in snaps.items()
+                                        for k, data in states), key=lambda x: (-len(x[1]), x[0])):
+        at = next((p for p in places if p[0] >= len(data)), None)
+        if at is None:
+            b = max(b for b in range(2, 255) if b not in used)
+            used.add(b)
+            at = [16384, b, ["/* Generated by tools/bg_stream.py - do not edit */", "#pragma bank %d" % b,
+                             "#include <stdint.h>", ""]]
+            snap_files.append((b, at[2]))
+            places.append(at)
+        at[0] -= len(data)
+        arr = "bs_snap_%s_%s_%d" % (name, tag, k)
+        at[2].extend(c_array(arr, data))
+        snap_at[(name, tag, k)] = (arr, at[1])
     for i, (b, T) in enumerate(snap_files):
         (gfx / ("bg_stream_snap_%d.c" % i)).write_text("\n".join(T) + "\n", encoding="utf-8")
     skip_n = {}
@@ -1330,11 +1467,11 @@ def write(pools):
             # the pieces past the first: a bank each, from the last one (each ends in the next's bank)
             nxt = None
             for i in range(len(pieces) - 1, 0, -1):
-                b = max(b for b in range(2, 255) if b not in used)
-                used.add(b)
+                b = piece_bank[(array, i)]
                 T = ["/* Generated by tools/bg_stream.py - do not edit */", "#pragma bank %d" % b,
                      "#include <stdint.h>", "", "// %s, piece %d: at the start of the bank" % (array, i), ""]
                 T += c_array("%s_%d" % (array, i), pieces[i] + (bytes([0xFE, 0xFF, nxt]) if nxt else b""))
+                T += next(t[2] for t in tails if t[1] == b)
                 (gfx / ("bg_stream_more_%d.c" % more)).write_text("\n".join(T) + "\n", encoding="utf-8")
                 more += 1
                 nxt = b
@@ -1405,7 +1542,7 @@ def write(pools):
     H += ["static const uint8_t bs_banks[BS_LEVEL_COUNT] = {"]
     H += ["    %d,   // %s" % (bank_of[n], n) for n, *_ in pools] + ["};", "", "#endif", ""]
     (gfx / "bg_stream_tables.h").write_text("\n".join(H), encoding="utf-8")
-    return bank1
+    return pals
 
 
 def main():

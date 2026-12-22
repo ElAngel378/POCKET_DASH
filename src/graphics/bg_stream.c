@@ -18,6 +18,7 @@
 #include "collision.h"
 #define BKG_MT_H 16
 
+#define SPIN_GROUP 6                    // tools/bg_stream.py: a list's copies at most
 #define BS_QUEUE 16                     // a power of 2
 static uint8_t bs_q_slot[BS_QUEUE];
 static uint16_t bs_q_tile[BS_QUEUE];
@@ -277,7 +278,7 @@ static void spin_stretch(uint16_t col) {
     const uint8_t *p = (const uint8_t *)bs_spin_tile;
     fur_copy_banked(hdr, p, 3, b);
     do {
-        p += 3u + (uint8_t)(hdr[0] << 2);
+        p += 3u + (uint16_t)hdr[0] * 3u;
         fur_copy_banked(hdr, p, 3, b);
         bs_spin_next = hdr[1] | ((uint16_t)hdr[2] << 8);
     } while (col >= bs_spin_next);
@@ -337,6 +338,11 @@ void bg_stream_to(uint16_t col) BANKED {
         }
     }
     run_flush();
+    // display off: the spinning tiles too (their records only point the cells at them)
+    if (off && bs_spin_n) {
+        bs_spin_pos = 0;
+        while (bg_stream_spin(0)) saw_gdma();
+    }
     if (off && !bs_dmg) VBK_REG = vbk;
 }
 
@@ -595,6 +601,14 @@ static uint8_t brick_cell(void) {
     return 0;
 }
 
+// n ones from bit k on, around the 16 bits: fade_slots[n - (FADE_TO - FADE_FROM) / 16][k]
+#define FS1(n, k) (uint16_t)(((((uint32_t)1 << (n)) - 1u) << (k)) | ((((uint32_t)1 << (n)) - 1u) >> (16 - (k))))
+#define FS8(n, k) FS1(n, k), FS1(n, k + 1), FS1(n, k + 2), FS1(n, k + 3), FS1(n, k + 4), FS1(n, k + 5), FS1(n, k + 6), FS1(n, k + 7)
+#define FADE_SLOTS ((FADE_TO - FADE_FROM) >> 4)
+static const uint16_t fade_slots[2][16] = {
+    { FS8(FADE_SLOTS, 0), FS8(FADE_SLOTS, 8) }, { FS8(FADE_SLOTS + 1, 0), FS8(FADE_SLOTS + 1, 8) }
+};
+
 // Once a frame in levels with fading objects: the first ring slot whose cells are not at the look
 // for where it is now gets them rewritten, by the VBlank handler. One slot at a time.
 void fade_update(uint8_t scx) BANKED {
@@ -602,28 +616,21 @@ void fade_update(uint8_t scx) BANKED {
     if (broken_todo && !bg_rj_pending && brick_cell()) return;
     if (!fade_n || !fade_any) return;   // (gameplay.c tests fade_any too)
     uint8_t reversed = view_rev;
-    // the ring slots s whose screen x ((s or -s) * 16 - scx) is in FADE_FROM .. FADE_TO - 1: in
-    // 8 bits (16-bit shifts made this a few % of every DMG frame)
-    uint8_t sx = (uint8_t)-scx, step = reversed ? (uint8_t)-16 : 16u, w0 = 0, w1 = 0, b = 1;
-    do {
-        if ((uint8_t)(sx - FADE_FROM) < (uint8_t)(FADE_TO - FADE_FROM)) w0 |= b;
-        sx += step;
-        b <<= 1;
-    } while (b);
-    b = 1;
-    do {
-        if ((uint8_t)(sx - FADE_FROM) < (uint8_t)(FADE_TO - FADE_FROM)) w1 |= b;
-        sx += step;
-        b <<= 1;
-    } while (b);
-    uint16_t want = w0 | ((uint16_t)w1 << 8), bit;
+    // the ring slots s whose screen x ((s or -s) * 16 - scx) is in FADE_FROM .. FADE_TO - 1: n of them
+    // next to each other in the ring, from slot k on (a table: 16 comparisons took 2% of a CGB frame)
+    uint8_t d = (uint8_t)(-scx - FADE_FROM), k = (uint8_t)(d >> 4);
+    uint8_t more = (uint8_t)((d & 15u) < ((FADE_TO - FADE_FROM) & 15u));
+    k = reversed ? (uint8_t)(k + 1u - ((FADE_TO - FADE_FROM) >> 4) - more) : (uint8_t)-k;
+    uint16_t want = fade_slots[more][k & 15u], bit;
     // (a slot without fading cells just follows)
     fade_on = (fade_on & fade_any) | (want & ~fade_any);
     uint16_t todo = ((want ^ fade_on) | fade_unknown) & fade_any;
     // late in the frame the cells wait for the next (every 4th frame at least goes on)
-    if (!todo || (LY_REG >= 120u && (bg_vbl_frames & 3u))) return;
+    if (!todo || (LY_REG >= (bs_dmg ? 120u : 100u) && (bg_vbl_frames & 3u))) return;
     uint8_t s = 0;
-    for (bit = 1; !(todo & bit); bit <<= 1) s++;
+    bit = 1;
+    if (!(uint8_t)todo) { s = 8; bit = 0x100u; }
+    for (; !(todo & bit); bit <<= 1) s++;
     uint16_t c = loaded_r - (uint8_t)((uint8_t)((uint8_t)loaded_r - s) & 15u);
     uint8_t on = (want & bit) != 0;
     if (on) fade_on |= bit; else fade_on &= ~bit;
@@ -746,39 +753,62 @@ void fade_cells_copy(uint8_t ly_end) __naked {
     __endasm;
 }
 
+BANKREF_EXTERN(saw_anim)
+extern const uint8_t saw_anim_tiles[];
+// The same for the shared saw tiles (VRAM bank 1): SAW_CHUNK_TILES from tile i of the frames, to
+// `slot` on (mt_renderer.c)
+void bg_stream_saws(uint16_t i, uint8_t slot) BANKED {
+    uint16_t a = (uint16_t)saw_anim_tiles + (i << 4);
+    uint8_t *o = bg_spin_list;
+    *o++ = BANK(saw_anim);
+    *o++ = (uint8_t)(a >> 8);
+    *o++ = (uint8_t)a;
+    a = (uint16_t)0x1000 + ((uint16_t)slot << 4);
+    *o++ = (uint8_t)(a >> 8);
+    *o++ = (uint8_t)a;
+    *o = SAW_CHUNK_TILES - 1u;
+    bg_saw_vbk = 1;
+    bg_saw_blocks = 1;
+}
+
 uint8_t bg_stream_spin(uint8_t frame) BANKED {
     if (bs_spin_pos == 0xFFu) return 0;
-    uint8_t b = TILE_BANK(bs_spin_first[bs_level]), e[4], i = bs_spin_pos;
+    uint8_t b = TILE_BANK(bs_spin_first[bs_level]), i = bs_spin_pos, n = 0;
+    uint8_t e[3 * SPIN_GROUP];
     const uint8_t *p = (const uint8_t *)bs_spin_tile;
     if (!i) {
         fur_copy_banked(e, p, 1, b);
         if (!e[0]) { bs_spin_pos = 0xFF; return 0; }   // (no block here)
     }
-    // (STRIPES: the striped frames, after the plain ones: tools/bg_stream.py)
+    // the frame's first tile in the tile space (STRIPES: the striped frames, after the plain ones)
     if (setting_bg_stripes) frame += BS_SPIN_FRAMES;
-    uint8_t *o = bg_spin_list, n = 0;
-    p += 3u + (uint8_t)(i << 2);
+    uint16_t base;
+    fur_copy_banked(&base, (const uint8_t *)TILE_ADDR(bs_spin_first[bs_level]) - 16 + (uint8_t)(frame << 1), 2, b);
+    b = TILE_BANK(bs_spin_first[bs_level]);
+    fur_copy_banked(e, p + 3u + (uint16_t)i * 3u, sizeof(e), b);
+    b = TILE_BANK(base);        // (a frame is all in one bank)
+    base = (uint16_t)TILE_ADDR(base);
+    uint8_t *o = bg_spin_list;
+    const uint8_t *q = e;
+    uint8_t m;
     do {
-        fur_copy_banked(e, p, 4, b);
-        p += 4;
-        i++;
-        uint8_t k = e[1] & 0x3Fu;
-        // (a product: adding k in a loop made SDCC write invalid code)
-        uint16_t g = (uint16_t)(e[2] | ((uint16_t)e[3] << 8)) + (uint16_t)((uint8_t)(k * frame));
-        uint16_t a = (uint16_t)TILE_ADDR(g);
-        *o++ = TILE_BANK(g);
+        uint8_t slot = *q++;
+        uint16_t a = *q++;
+        m = *q++;
+        a = base + ((a | ((uint16_t)(uint8_t)(m & 3u) << 8)) << 4);
+        *o++ = b;
         *o++ = (uint8_t)(a >> 8);
         *o++ = (uint8_t)a;
-        a = (uint16_t)0x1000u + ((uint16_t)e[0] << 4);
-        *o++ = (uint8_t)(a >> 8);
+        // (slots 128..159: 0x8800; no block goes over 127)
+        a = (uint16_t)slot << 4;
+        *o++ = (slot & 0x80u) ? (uint8_t)(a >> 8) : (uint8_t)((uint8_t)(a >> 8) | 0x10u);
         *o++ = (uint8_t)a;
-        *o++ = (uint8_t)(k - 1u);
+        *o++ = (uint8_t)((m >> 2) & 15u);
         n++;
-    } while (!(e[1] & 0x80u));
-    bs_spin_pos = (e[1] & 0x40u) ? 0xFFu : i;
+    } while (!(m & 0x80u));
+    bs_spin_pos = (m & 0x40u) ? 0xFFu : (uint8_t)(i + n);
     bg_saw_blocks = n;
     bg_saw_vbk = 0;
-    bg_saw_pending = 1;
     return 1;
 }
 

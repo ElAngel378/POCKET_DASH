@@ -20,6 +20,9 @@ extern uint8_t bs_spin_n;    // the level has some (CGB; 0: none)
 extern uint8_t bs_spin_pos;  // 0: the step's copies start again
 // The next copies of this step for the VBlank handler (bg_spin_list); 0: none left
 uint8_t bg_stream_spin(uint8_t frame) BANKED;
+// ...and of the shared saw tiles
+#define SAW_CHUNK_TILES 13   // (SAW_ANIM_TILES / 4)
+void bg_stream_saws(uint16_t i, uint8_t slot) BANKED;
 
 // Breakable bricks (bg_stream.c): broken ones read as empty until broken_reset (level start, respawn)
 extern uint8_t broken_n;

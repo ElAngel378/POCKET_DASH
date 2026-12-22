@@ -37,6 +37,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+import menu_voice
 import make_music_beats   # add_fake_beats (tools/ is on the path: run as a script)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -500,6 +501,9 @@ def convert(levels=None):
         print(f"  {fur.name} -> {name}: {use}; {song['bytes'] + song['wave_bytes']} B"
               + (", approximate loop (intro and first pass exact)" if conv["approx"] else ""))
     write_sources(songs, table, beat_arrays, levels, banks)
+    if menu:
+        _, end, loop = menu[1]["beats"]
+        menu_voice.build(fur2gb, menu[1]["song"], end - loop)   # the menu theme's voice, over its wave part
     print(f"  {len(songs)} Furnace song(s), banks assigned when the ROM is linked")
 
 

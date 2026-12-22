@@ -59,6 +59,10 @@ extern const uint8_t cube_fd_frames_4[];
 #define MINI_SPIN_FRAME(k) (cube_icon_frames + ((uint16_t)105 + (k)) * 64u)
 #define MINI_FRAME(k) (cube_icon_frames + ((uint16_t)84 + (k)) * 64u)
 
+// GB: the UFO and mini frames once more, the UFOs' domes in the outline's colour (the secondary one is
+// often the sky's shade there): this much after UFO_FRAME / MINI_FRAME, which are the GBC's
+#define UFO_GB_OFFSET 1856u
+
 // |vel_y| (8.8) from which the ship tilts one more step: the frame for its flight direction. An
 // initializer, not an array: anything defined here would also land in bank 61 ahead of the frames
 #define SHIP_TILT_VY { 19, 56, 94, 132, 171, 211, 253, 296, 341, 388, 438, 491, 548, 610, 678 }

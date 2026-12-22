@@ -12,7 +12,7 @@
 extern uint8_t music_ready;
 extern volatile uint8_t current_music_divider;
 extern volatile uint16_t music_ticks;
-extern volatile uint8_t fur_half, cgb_music_tick;
+extern uint16_t menu_voice_tick;   // main.c
 
 static const uint8_t level_fur[] = FUR_LEVEL_SONGS;
 static const uint16_t fur_ends[] = FUR_SONG_ENDS;
@@ -97,6 +97,7 @@ void music_play_fur(uint8_t id) BANKED {
     music_ticks = 0;
     fur_end = fur_ends[id];
     fur_beats_start(id);
+    menu_voice_tick = (id == FUR_MENULOOP) ? 0 : MENU_VOICE_NONE;
 
     // timer: one interrupt per Furnace tick, TMA set for each period (main.c)
     // 1/16 cycles per timer count: 16384, or 8192 in double speed (shifts: SDCC's 32-bit

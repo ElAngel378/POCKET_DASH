@@ -11,6 +11,8 @@
 extern uint8_t fur_tbase;
 extern uint16_t fur_tfrac, fur_tacc;
 extern int16_t fur_left;
+extern volatile uint8_t fur_half, cgb_music_tick;   // main.c
+#define MENU_VOICE_NONE 0xFFFFu   // menu_voice_tick (main.c)
 void sound_init(void) BANKED;          // boot: sound on + the Furnace zombie step (fur_zalt)
 
 // Menu theme. Doesn't set music_ready.

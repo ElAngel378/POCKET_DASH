@@ -55,6 +55,8 @@ void famidash_reset_bg_palettes(uint8_t idx) BANKED;
 void famidash_set_bg_accent(palette_color_t c, palette_color_t c2) BANKED;
 extern palette_color_t famidash_bg_accent2;
 
+extern palette_color_t shadow_bkg_palettes[32];
+
 inline static void famidash_apply_palettes(void) {
     if (_cpu == CGB_TYPE && famidash_bkg_palettes_dirty) {
         BCPS_REG = 0x80 | 0;
@@ -63,15 +65,11 @@ inline static void famidash_apply_palettes(void) {
         do {
             BCPD_REG = *p++;
         } while (--n);
-        // palette 5 (fake spikes): sky, darker sky, black, black (see upload_palette)
-        p = (const uint8_t *)famidash_bg_palettes;
-        n = 4;
+        // palettes 5..7 (see upload_palette)
+        p = (const uint8_t *)&shadow_bkg_palettes[20];
+        n = 24;
         do {
             BCPD_REG = *p++;
-        } while (--n);
-        n = 4;
-        do {
-            BCPD_REG = 0;
         } while (--n);
         famidash_bkg_palettes_dirty = 0;
     }

@@ -23,9 +23,9 @@ typedef struct { const uint8_t *spr; uint8_t nspr; const uint8_t *core; uint8_t 
 #define TB_ICON_CURSOR_X 32
 #define TB_WRENCH_CURSOR_X 120
 
-// DMG side buttons: 5 x 4 map cells per side, blended with the sky for each SCX 0..63
-#define TB_DMG_COLS 5
-#define TB_DMG_ROWS 4
+// DMG side buttons: 4 x 3 map cells per side, blended with the sky for each SCX 0..63
+#define TB_DMG_COLS 4
+#define TB_DMG_ROWS 3
 #define TB_DMG_TILES (TB_DMG_COLS * TB_DMG_ROWS)
 #define TB_DMG_BUF_TILE 168
 #define TB_DMG_SKY_TILE 53

@@ -40,7 +40,7 @@ SPR_H = 8
 OBJ_TILE_BASE = 32                     # CGB rim tiles (OBJ 0..31: play button, ground buttons, cursor)
 CORE_TILE_BASE = 48                    # CGB core tiles, VRAM bank 1 (0..47: parallax sky)
 CORE_BG_PALS = (2, 5, 6, 7)
-DMG_BUF_TILE = 168                     # DMG side tiles: 2 buffers x 2 sides x 20 (shared area, OBJ unused)
+DMG_BUF_TILE = 168                     # DMG side tiles: 2 buffers x 2 sides x 12 (shared area, OBJ unused)
 DMG_SKY_TILE = 53
 MAX_GROUP_OAM = 35                     # 40 - music/gear (4) - cursor (1)
 
@@ -340,7 +340,7 @@ def sky_tiles():
 
 def sky_ty0(ty): return (0, 16, 32)[(ty >> 1) % 3] + ((ty & 1) << 3)
 
-DMG_COLS, DMG_ROWS = 5, 4
+DMG_COLS, DMG_ROWS = 4, 3                # (24 x 24 at any scroll position, on whole rows)
 MASK_ROWS = [0]
 
 def dmg_rect(name):
@@ -396,7 +396,7 @@ def emit():
         '    { tb_spr_%s, %d, tb_core_%s, %d }' % (k, len(groups[k]), k, len(cores[k])) for k in keys) + '\n};\n')
     open(OUT_C, 'w', newline='\n').write('\n'.join(c))
 
-    # DMG: 64 scroll positions of 20 tiles per side = 20 KB, as two halves of 32 (10 KB) in two banks
+    # DMG: 64 scroll positions of 12 tiles per side = 12 KB, as two halves of 32 (6 KB) in two banks
     bank = 71; names = []
     for name in ('icon', 'wrench'):
         if True:
