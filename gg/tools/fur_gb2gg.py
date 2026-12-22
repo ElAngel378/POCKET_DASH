@@ -624,7 +624,7 @@ class Converter:
         struct.pack_into("<HHHI", head, 14, len(self.new), 0, 0, len(self.pats))
         n = len(self.new) + len(self.pats)
         mid = bytearray(s.mid)
-        mid[-20 + 1] = 2                                 # linear pitch
+        mid[-20 + 1] = getattr(self, "linear", 2)          # linear pitch
         info = bytes(head) + b"\3" + s.chips[1:] + bytes(128) + bytes(mid)
         flag_at, ptr_at = 40 + 24 + 96, 40 + len(info)
         names = ("Square 1", "Square 2", "Square 3", "Bass + drums")
