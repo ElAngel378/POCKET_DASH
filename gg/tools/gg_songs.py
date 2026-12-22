@@ -1,5 +1,5 @@
 """Game Gear music for the whole game: every Furnace song the game plays, converted for the SN76489
-(tools/gg_from_gb.py, the v3 rules), in the game's song order (include/furnace_songs.h ids).
+(gg_arrange.py), or arranged by hand (music/GameGear/<same name>.fur, a Furnace Game Gear song), in the game's song order (include/furnace_songs.h ids).
 
     python tools/gg_songs.py            convert what changed, write temp_gg/music/
     python tools/gg_songs.py --force    convert every song again
@@ -22,16 +22,19 @@ import argparse
 import hashlib
 import pickle
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gg_arrange  # noqa: E402
 import gg_from_gb  # noqa: E402
 import gg_music_analyse as gba  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 OUT = REPO / "gg" / "temp" / "music"
 CACHE = REPO / ".cache" / "gg_streams"
+HAND = REPO / "music" / "GameGear"
 HEADER = REPO / "include" / "furnace_songs.h"
 CHUNK_MAX = 16000           # bytes in a chunk (a ROM bank is 16384)
 FRAME_RATE = gg_from_gb.FRAME_RATE
@@ -94,24 +97,35 @@ def free_banks():
 
 def tool_hash():
     h = hashlib.sha256()
-    for f in ("gg_from_gb.py", "gg_music_analyse.py", "gg_songs.py"):
-        h.update((Path(__file__).parent / f).read_bytes())
+    for f in ("gg_from_gb.py", "gg_music_analyse.py", "gg_songs.py", "gg_arrange.py", "gg_psg.py", "gg_stream.py",
+              "gg_song_settings.json"):
+        if (Path(__file__).parent / f).exists():
+            h.update((Path(__file__).parent / f).read_bytes())
     return h.hexdigest()[:16]
 
 
 def stream(fur, once, force):
     """(frames, loop frame or None) of one song, cached"""
-    key = hashlib.sha256(fur.read_bytes()).hexdigest()[:24] + "_" + tool_hash() + ("_once" if once else "")
+    hand = HAND / fur.name
+    key = hashlib.sha256((hand if hand.exists() else fur).read_bytes()).hexdigest()[:24] + "_" + tool_hash() + ("_once" if once else "")
     cached = CACHE / (key + ".pkl")
     if cached.exists() and not force:
         return pickle.loads(cached.read_bytes())
+    CACHE.mkdir(parents=True, exist_ok=True)
+    if hand.exists():                     # it ends, or starts again
+        vgm = CACHE / (key + ".vgm")
+        subprocess.run([str(gg_from_gb.FURNACE), "-loops", "0", "-vgmout", str(vgm), str(hand)],
+                       capture_output=True, timeout=300)
+        chunks, loop = gg_arrange.hand_made(vgm), None if once else 0
+        vgm.unlink()
+        cached.write_bytes(pickle.dumps((chunks, loop)))
+        return chunks, loop
     song = next(s for n, s in gba.songs(fur.stem) if n == fur.stem)
     lt = song.get("loop_tick")
     loop = None if once or lt is None else round(lt * FRAME_RATE / song["hz"])   # (no loop point: it ends)
-    _, _, chunks = gg_from_gb.convert(fur.stem, "noise", 3, key_frame=loop)
+    _, _, chunks = gg_arrange.convert(fur.stem, key_frame=loop)
     if loop is not None and loop >= len(chunks):
         loop = 0
-    CACHE.mkdir(parents=True, exist_ok=True)
     cached.write_bytes(pickle.dumps((chunks, loop)))
     return chunks, loop
 

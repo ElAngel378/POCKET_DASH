@@ -4,7 +4,7 @@ All 21 levels complete: the game's real physics and objects, music, scrolling, a
 mirrored view, percentage, ATTEMPT, death effect, coins, trail, fading objects, bricks and the level's end. No menus,
 saves, pause, practice mode, NEW BEST, LEVEL COMPLETE screen or its sound yet; no parallax.
 
-    python gg/tools/songs.py            # songs -> gg/gen (needs ../fur2gb; minutes the first time, then cached)
+    python gg/tools/songs.py            # songs -> gg/gen (needs fur2gb next to the repository; cached)
     python gg/tools/convert.py          # levels -> gg/gen/data.bin (5 s)
     python gg/tools/build.py native     # -> gg/build/native.gg  (1, 2: jump; START, right / left: next / previous level)
 
@@ -26,3 +26,10 @@ frames, Lightning Road 17 %, Electroman 8 %; what the player uses is drawn first
 (The first speed test's counts were wrong: the music interrupt hid some drops and doubled the sprite counts.)
 Known difference: in Best Automatic Lvl's strobe the GBC starts its fades ~8 frames late, this version on time.
 SDCC: gen.c internal errors in gg/src/end.c came from byte sums cast to int8_t in a big function; it is split up.
+
+## Music
+`gg_arrange.py` arranges each Game Boy song for the Game Gear's chip by itself (its rules: the text at its top);
+`gg_song_settings.json` can change a rule's numbers for one song. A song arranged by hand goes in
+`music/GameGear/` under the Game Boy song's file name (Furnace, Game Gear system) and is used as it is: Dry Out.
+`python gg/tools/gg_psg.py [song]` compares the result with the Game Boy song in numbers (loudness per band in dB,
+distance, drum onsets, bass envelope).
