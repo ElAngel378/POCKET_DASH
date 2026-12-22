@@ -8,15 +8,15 @@ Pulse 1, pulse 2, wave and noise become square 1, 2, 3 and the noise channel. Or
 and effects stay as they are; nothing changes channel. What the chip does differently:
 
   duty, waves    -> plain squares (their macros and effects are dropped)
-  low notes      -> the squares end at A-2 (110 Hz): an instrument that goes lower is moved up by whole
-                    octaves, all its notes alike
+  low notes      -> the squares end at A-2 (110 Hz): an instrument that is mostly lower is moved up an
+                    octave, and single notes that are still too low go up alone
   volume         -> 2 dB a step instead of linear: columns, macros and slides are mapped
   GB envelopes   -> a volume macro; another one ("v8") only for start volumes it does not fit
   sweep          -> a pitch macro per note
   noise          -> the closest of the three rates (note C, C#, D = low, middle, high)
 
-  equal notes    -> two squares on the same note can cancel out: square 1 is tuned a step up and square 3 a
-                    step down (E5xx in the first row)
+  equal notes    -> two squares on the same note can cancel out: square 1 is tuned 2 steps up and square 3 2
+                    steps down (E5xx in the first row)
 
 Periodic (low) bass is never used: that is for the hand.
 """
@@ -87,8 +87,9 @@ class Direct(F.Converter):
             apu.advance(1 / song["hz"])
         heights = {}
         for i, e in power.items():
-            k = next((k for k in (8, 6, 4, 3, 2) if e[k - 1::k].sum() >= (.65 if k in (2, 4, 8) else .9) * e.sum() > 0), 1)
+            k = next((k for k in (8, 6, 4, 3, 2) if e[k - 1::k].sum() >= (.75 if k in (2, 4, 8) else .9) * e.sum() > 0), 1)
             heights[i] = round(12 * math.log2(k))
+            self.even = getattr(self, "even", {}) | {i: round(e[1::2].sum() / max(e.sum(), 1), 2)}
         self.drawn = {}
         for i, by in loud.items():
             out, last = [], None
@@ -290,11 +291,8 @@ class Direct(F.Converter):
         up = self.shift.get(i, 0) + 12 * (c == 2)
         return F.CLK / 32 / 131072 * (2 if c == 2 else 1) / 2 ** (up / 12)
 
-    def slides(self, i):
-        """a kick or tom: it falls, and may end at the lowest note"""
-        return i in self.kicks
-
     def find_kicks(self, notes):
+        """kicks and toms: they fall, and may end at the lowest note"""
         self.kicks, self.lands = set(), {}
         for i in {x.ins for x in notes if x.ins >= 0}:
             I, mine = self.s.ins[i], [x for x in notes if x.ins == i]
@@ -312,31 +310,56 @@ class Direct(F.Converter):
 
     def shifts(self, c, notes):
         """per instrument: from the GB's note to the Game Gear's"""
-        lows, notes = {}, [x for x in notes if x.ins >= 0]
+        notes = [x for x in notes if x.ins >= 0]
         self.find_kicks(notes)
+        up, self.dip, lows = {}, {}, {}
+        for i in {x.ins for x in notes}:
+            up[i] = self.heights.get(i, 0) - 12 if c == 2 else 0
+            m = self.s.ins[i].macros.get(ARP)
+            self.dip[i] = self.lands.get(i, 0)           # how far its macro goes under the note for long
+            if m and not m.type and i not in self.kicks and i not in self.lands:
+                sim, val, seen = MacroSim(m), (False, 0), []
+                for _ in range(16):
+                    got = sim.tick()
+                    val = val if got is None else fixed(got)
+                    seen.append(0 if val[0] else val[1])
+                self.dip[i] = min(v for v in seen if seen.count(v) >= 4)
+        end = {}                                         # a kick that plays a melody must not end on one note
+        for i in self.kicks:
+            m = self.s.ins[i].macros.get(ARP)
+            if m and not m.type and len({x.note for x in notes if x.ins == i}) > 2 and not fixed(m.vals[-1])[0]:
+                end[i] = min(0, fixed(m.vals[-1])[1])
         for x in notes:
-            m = self.s.ins[x.ins].macros.get(ARP)
-            rel = [v for v in m.vals if not fixed(v)[0]] if m and not m.type and not self.slides(x.ins) else []
-            k = x.note + self.lands.get(x.ins, min(rel or [0]))
-            lows.setdefault(x.ins, []).append(max(k, 24) if c != 2 else k)
-        up = {i: self.heights.get(i, 0) - 12 if c == 2 else 0 for i in lows}
-        # its lowest notes decide (not the rarest 5 %: those go up alone)
-        move = {i: max(0, -(-(LOWEST - sorted(k)[len(k) // 20] - up[i]) // 12)) for i, k in lows.items()}
-        mid = {i: sorted(k)[len(k) // 2] + up[i] for i, k in lows.items()}
+            lows.setdefault(x.ins, []).append(x.note + up[x.ins] + end.get(x.ins, self.dip[x.ins]))
+        mid = {i: sorted(k)[len(k) // 2] for i, k in lows.items()}
         turns = Counter(tuple(sorted((a.ins, b.ins))) for a, b in zip(notes, notes[1:]) if a.ins != b.ins)
-        for _ in range(4):                               # instruments that share a line move together
-            for (a, b), k in turns.items():
-                if k >= min(20, len(lows[a]), len(lows[b])) and abs(mid[a] - mid[b]) <= 7 \
-                        and not self.slides(a) and not self.slides(b):
-                    move[a] = move[b] = max(move[a], move[b])
-        self.moved += [(c, i, k) for i, k in move.items() if k]
-        return {i: up[i] + 12 * move[i] for i in lows}
+        line = {i: {i} for i in lows}                    # instruments that share a line move together
+        for (a, b), k in turns.items():
+            if k >= min(20, len(lows[a]), len(lows[b])) and abs(mid[a] - mid[b]) <= 7 and not {a, b} & self.kicks:
+                both = line[a] | line[b]
+                for i in both:
+                    line[i] = both
+        out = {}
+        for i in lows:                                   # one octave, if most of its notes are too low
+            k = sorted(v for q in line[i] for v in lows[q])
+            move = 12 * (k[len(k) // 2] < LOWEST)
+            out[i] = up[i] + move
+            if move:
+                self.moved.append((c, i, 1))
+        self.shift, self.flat = out, set()               # short octave dips that the chip can't play
+        for i in lows:
+            k = sorted(self.place(i, x.note)[0] - 36 for x in notes if x.ins == i)
+            if i not in self.kicks and k[len(k) // 2] - 12 < LOWEST:
+                self.flat.add(i)
+        return out
 
-    def raised(self, note):
-        """a rare note under the squares' lowest goes up alone"""
-        while note < 60 + LOWEST - 24:
-            note += 12
-        return note
+    def place(self, i, note):
+        """where a GB note plays: (file note, octaves it went up alone because it was still too low)"""
+        note += self.shift.get(i, 0)
+        alone = 0
+        while i not in self.kicks and note + self.dip.get(i, 0) + 12 * alone < LOWEST:
+            alone += 1
+        return note + 12 * alone + 36, alone
 
     def base(self, c, i, suffix=""):
         """the instrument without what depends on the note or volume"""
@@ -345,7 +368,8 @@ class Direct(F.Converter):
         for code, m in I.macros.items():
             if code == ARP and c != 3:
                 N.macros[ARP] = m if m.type else m.copy(
-                    [fix(fixed(v)[1] + self.shift[i] - 24) if fixed(v)[0] else v for v in m.vals])
+                    [fix(fixed(v)[1] + self.shift[i] - 24) if fixed(v)[0]
+                     else 0 if i in self.flat and v < 0 and v % 12 == 0 and v < self.dip[i] else v for v in m.vals])
             elif code == PITCH and c != 3:
                 N.macros[PITCH] = m if self.lin or m.type else m.copy([round(v * k) for v in m.vals])
             elif code == PANL:
@@ -362,8 +386,7 @@ class Direct(F.Converter):
         if c == 3:
             return self.pick_noise(x)
         i, I, n = x.ins, self.s.ins[x.ins], self.longest[x.ins]
-        note = x.note + 36 + self.shift[i]
-        note = note if self.slides(i) else self.raised(note)
+        note, _ = self.place(i, x.note)
         if c == 2:
             m = I.macros.get(VOL) if I.soft else None
             drawn = self.drawn.get(i, [0])
@@ -485,17 +508,17 @@ class Direct(F.Converter):
         self.envelopes(notes)
         out, k = {}, 1
         bend, sent, err, fine, depth = None, None, 0.0, 4, None      # a period slide (effect, GB speed), value sent
-        tune = (1, 0, -1, 0)[c] * (6 if self.lin else 1)    # 1-3 steps of the chip (more sounds off)
-        pins, pvol, pslide, shift, off = -1, 15, 0, 0, 0
+        tune = (1, 0, -1, 0)[c] * (7 if self.lin else 2)    # about 2 steps of the chip (over 3 sounds off)
+        pins, pvol, pslide, now, off = -1, 15, 0, -1, 0
         natural = False                                  # its volume column follows the GB's
         for (o, r, t, n), (x, start, end, sliding, mute) in zip(self.seq, info):
             src, R, fx = s.rows[c][o][r], Row(), []
-            if x and x.ins in self.shift:
-                shift, k = self.shift[x.ins], self.scale(c, x.ins)
+            now = x.ins if x and x.ins in self.shift else now
             if src.note >= NOTE_OFF:
                 R.note = src.note
             elif src.note >= 0 and c != 3:
-                R.note = src.note - 24 + shift
+                R.note, alone = self.place(now, src.note - 60)
+                k = self.scale(c, now) / (1 if self.lin else 2 ** alone)
             if x:
                 ins, note, vol = self.pick(c, x)
                 if not x.null:
