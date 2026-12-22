@@ -20,7 +20,7 @@ levels, the same bytes stored once); each frame's uploads go out with the screen
 lines a Game Gear never shows. Tile loads, map rows and map columns take turns.
 
 Results (Mesen, 2026-12-22, everything of step 4 on): 2.8 MB with every level and song. 17 levels without a dropped
-frame; Theory of Everything 7, Lightning Road and Electroman 3, Clutterfunk 1. The player's path and every spot that
+frame; Theory of Everything 7, Electroman 4, Lightning Road 3, Clutterfunk 1. The player's path and every spot that
 kills are the GBC's in all 21 levels (same route on both, compared step by step). More than 8 sprites on a line: Clubstep 13 % of
 frames, Lightning Road 17 %, Electroman 8 %; what the player uses is drawn first, so mostly decorations lose pieces.
 (The first speed test's counts were wrong: the music interrupt hid some drops and doubled the sprite counts.)

@@ -130,6 +130,97 @@ static void add(uint8_t x, uint8_t y) {
 static const uint8_t ship_row[2][8] = { { 4, 7, 8, 10, 11, 12, 12, 13 }, { 3, 3, 4, 5, 5, 5, 6, 6 } };
 static const uint8_t ship_col[2][8] = { { 0, 0, 0, 0, 1, 2, 3, 4 }, { 0, 0, 0, 0, 0, 0, 1, 1 } };
 
+// Moves the particles and draws them from sat_n on
+static uint8_t tv_dy, tv_cam;
+static void trail_put(void) __naked {
+    __asm
+        ld      a, (_sat_n)
+        exx
+        ld      h, #0xDA                ; its y; x and tile: the same place doubled, a page on
+        ld      l, a
+        exx
+        ld      hl, #_trail_p
+        ld      a, (_tv_cam)
+        ld      c, a
+        ld      b, #8                   ; TRAIL_N
+1$:
+        ld      a, (hl)
+        or      a, a
+        jr      Z, 6$
+        dec     a
+        ld      (hl), a
+        ld      d, a                    ; life
+        inc     hl
+        and     a, (hl)
+        inc     hl
+        jr      NZ, 2$
+        ld      a, (_tv_dy)
+        add     a, (hl)
+        ld      (hl), a
+2$:
+        ld      a, (hl)
+        sub     a, c
+        inc     hl
+        cp      a, #169
+        jr      NC, 7$
+        exx
+        ld      e, a
+        exx
+        ld      a, (hl)
+        sub     a, #2                   ; TRAIL_SPEED
+        cp      a, #41
+        jr      C, 7$
+        ld      (hl), a
+        exx
+        ld      d, a
+        ld      a, l
+        cp      a, #64                  ; SPR_MAX
+        jr      NC, 5$
+        ld      (hl), e
+        ld      c, l
+        inc     h
+        sla     l
+        ld      (hl), d
+        inc     l
+        exx
+        ld      a, d
+        cp      a, #7
+        ld      a, #50                  ; DEATH(7), a pixel
+        jr      C, 3$
+        ld      a, #46                  ; DEATH(5)
+3$:
+        exx
+        ld      (hl), a
+        dec     h
+        ld      l, c
+        inc     l
+5$:
+        exx
+4$:
+        inc     hl
+        djnz    1$
+        exx
+        ld      a, l
+        exx
+        ld      (_sat_n), a
+        ret
+6$:
+        inc     hl
+        inc     hl
+        inc     hl
+        jr      4$
+7$:                                     ; off the screen: gone
+        dec     hl
+        dec     hl
+        dec     hl
+        ld      (hl), #0
+        inc     hl
+        inc     hl
+        inc     hl
+        jr      4$
+    __endasm;
+}
+
 void hud_trail(void) {
     uint8_t cam = (uint8_t)yb, n = 0;           // sprite y + cam: fixed in the level
     uint8_t g = player.gravity_flipped;
@@ -162,19 +253,9 @@ void hud_trail(void) {
             x += 4u;
         }
     }
-    uint8_t dy = (g && !fly) ? 1u : 0xFFu;
-    Particle *p = trail_p;
-    for (uint8_t i = TRAIL_N; i; i--, p++) {
-        uint8_t l = p->life;
-        if (!l) continue;
-        p->life = --l;
-        if (!(l & p->rise)) p->y += dy;
-        uint8_t x = (uint8_t)(p->x - TRAIL_SPEED), y = (uint8_t)(p->y - cam);
-        p->x = x;
-        if (x < 41u || y > 168u) { p->life = 0; continue; }
-        if (sat_n >= SPR_MAX) continue;
-        put(x, y, (l < 7u) ? PART_TINY : DEATH(5));
-    }
+    tv_dy = (g && !fly) ? 1u : 0xFFu;
+    tv_cam = cam;
+    trail_put();
 }
 
 // ---- the death effect: an expanding ring and 12 squares

@@ -29,7 +29,7 @@
 #define SKY_AT 400                      // mirror levels: the sky's pattern, 6 rows of 8 tiles (gg/tools/convert.py)
 #define RECORDS_A_FRAME 11              // tiles for the columns to come: they have ~6 frames
 #ifndef TRAIL_LINE
-#define TRAIL_LINE 118u                 // later than this no trail
+#define TRAIL_LINE 148u                 // later than this no trail
 #endif
 #define TILES_A_FRAME 26                // sent at most, animated ones too
 
@@ -2091,7 +2091,10 @@ void main(void) {
             if (max_scroll_px - cam_px <= END_AHEAD) end_particles();
             // the trail gets what the others left: sprites, and time in the frame (as on the GBC)
             if (fx != FX_IDLE) hud_trail_reset();
-            else if ((int8_t)(uint8_t)(vbl_n - vis_n) <= 0 && VCOUNTER < TRAIL_LINE) hud_trail();
+            else if ((int8_t)(uint8_t)(vbl_n - vis_n) <= 0) {
+                uint8_t v = VCOUNTER;           // (192 and up: an early frame, the counter is not at 0 yet)
+                if (v < TRAIL_LINE || v >= 192u) hud_trail();
+            }
             if (view_rev) sprites_turn();
             if (fx == FX_CLOSE) curtain_sprites();
         }
@@ -2138,10 +2141,11 @@ void main(void) {
         PROF(7);
         win_upload();
         {
-            uint8_t v = VCOUNTER;
-            uint8_t before = (v >= 168u && v < 192u);
             enable_interrupts();
             __asm__("nop");
+            uint8_t v;                          // (at 192 the frame's interrupt is about to come: counted or not?)
+            do v = VCOUNTER; while (v == 192u || v == 193u);
+            uint8_t before = (v >= 168u && v < 192u);
             vis_n = (uint8_t)(vbl_n + before);
         }
     }
