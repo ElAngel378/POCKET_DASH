@@ -34,11 +34,12 @@ SDCC: gen.c internal errors in gg/src/end.c came from byte sums cast to int8_t i
   differ are sent (~14 of 24): lists in two banks (sky_banks), by step and place. sky_step in play.c, sent by a loop
   that takes the bytes off the stack pointer (575 cycles a tile).
 - sky_fits: a step only if the longest of the last 6 frames (work + upload) still fits behind it. Otherwise the pattern goes
-  with the level for a frame and catches up. This rests on upload_lines being close to the real cost of an upload: guesses that
+  with the level for a frame and on from there (catching up meant all 24 tiles, which fit even less: up to 35 skipped in a row). This rests on upload_lines being close to the real cost of an upload: guesses that
   are too high drop frames by themselves. SKY_SPARE = the margin in lines (32; 20 dropped more frames, 44 only skipped more).
-- Results of 2026-12-22 (all spinning objects, the songs of music/GameGear): 29 dropped frames in 21 levels, 15 levels none;
-  Clubstep 11, Theory of Everything 7, Lightning Road 5, Clutterfunk 4, Electroman 1, Best Automatic Lvl 1. Steps skipped: 13 % in Theory of
-  Everything and Electroman, 10 % in Clubstep, 3 % in Clutterfunk, about 1 % or less elsewhere.
+- Results of 2026-12-22 (all spinning objects, the songs of music/GameGear): 38 dropped frames in 21 levels, 16 levels none;
+  Clubstep 17, Electroman 8, Theory of Everything 6, Lightning Road 4, Clutterfunk 3 (a few more or less each run). Steps
+  skipped: about 10 % in Theory of Everything, Electroman and Clubstep, 2 % in Clutterfunk, about 1 % or less elsewhere;
+  objects turn 4 to 7 % slower than meant in the first three. SKY_SPARE 40: 13 fewer drops, 60 % more skips.
 - route.py's DROP is now frames of the screen minus frames of the game. Before, it counted frames without an upload
   mark, which gave more (the 16 of the older result above were 10 to 14).
 - After merging main: convert.py, looks.py, then a build. menusrc.py replaces text of the GBC's files and stops where it no longer finds it.

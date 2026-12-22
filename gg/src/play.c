@@ -1696,7 +1696,8 @@ static uint8_t upload_lines(uint8_t tiles) {
     return n + cell_n;
 }
 // The parallax only with time for it: the longest of the last 6 frames (a map column is that long) has to fit after
-// it. If not, the pattern goes with the level for a frame, the next step makes up for it (the GBC does so too)
+// it. If not, the pattern goes with the level for a frame and on from there: making up for it would be a
+// jump back, and past 4 pixels all 24 tiles, which fit even less (up to 35 frames in a row were skipped)
 static void sky_fits(uint8_t start, uint8_t need) {
     uint16_t e = (uint16_t)start + need + (uint8_t)((uint8_t)(sky_n * 5u) >> 1) + 1u;
     if (e <= 118u) {
@@ -1706,6 +1707,7 @@ static void sky_fits(uint8_t start, uint8_t need) {
         if (e + m <= 262u + 118u - SKY_SPARE) return;
     }
     sky_n = 0;
+    sky_drift += (uint8_t)(sky_at - sky_was);
     sky_at = sky_was;
 #ifdef DEBUG_PROFILE
     sky_skips++;
