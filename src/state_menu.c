@@ -270,6 +270,7 @@ static void build_ground_variants(void) {
 
 // phase = screen x of the first pillar's left edge (pillars are GROUND_PERIOD apart)
 static void ground_rows_hblank(uint8_t phase) __nonbanked;
+#define GROUND_NEXT 0x80u   // SGB title, with the phase: into the map shown next
 BANKREF_EXTERN(menu_ground_map)
 extern const uint8_t menu_ground_map[];   // [phase][row][32]: tools/gen_menu_ground.py
 BANKREF_EXTERN(menu_ground_map_sgb)
@@ -532,9 +533,11 @@ static void ground_rows_hblank(uint8_t phase) __nonbanked {
     uint8_t bank = BANK(menu_ground_map);
     if (sgb_present && !mc_credits) { map = menu_ground_map_sgb; bank = BANK(menu_ground_map_sgb); }
     SWITCH_ROM(bank);
+    // the map shown (SGB title: two, sgb_title_sky), or with GROUND_NEXT the other one
+    uint8_t second = LCDC_REG & LCDCF_BG9C00;
+    if (phase & GROUND_NEXT) { phase &= (uint8_t)~GROUND_NEXT; second ^= LCDCF_BG9C00; }
     hb_src = map + (uint16_t)phase * (GROUND_ROWS * 32u);
-    // the map shown (SGB title: two, sgb_title_sky)
-    hb_dst = (LCDC_REG & LCDCF_BG9C00) ? (uint8_t *)(0x9CC0u + GROUND_ROW * 32u) : (uint8_t *)(0x9800u + GROUND_ROW * 32u);
+    hb_dst = second ? (uint8_t *)(0x9CC0u + GROUND_ROW * 32u) : (uint8_t *)(0x9800u + GROUND_ROW * 32u);
     for (uint8_t k = GROUND_ROWS; k; k--) {   // (24 of a row's 32 cells: 20 are seen)
         hb_bursts = 3;
         tb_hblank_copy();
@@ -1542,6 +1545,7 @@ GameState update_menu_state(void) BANKED {
     fade_from_black(2);
     uint8_t prev_joy = joypad();
     uint8_t rainbow_due = 0;
+    uint8_t ground_ready = 0;
 
     while (1) {
         if (_cpu == CGB_TYPE && setting_show_bg_enabled && setting_parallax_enabled) {
@@ -1554,12 +1558,20 @@ GameState update_menu_state(void) BANKED {
         }
         bg_wait_vbl();
         if (popup) WY_REG = hb_wy;
+        // SGB: before the beam is there. A map about to be shown got its ground with its sky (below): a
+        // frame missed right then showed the ground of 2 frames before
+        if (sgb_present && !ground_ready) draw_ground(ground_x);
+        ground_ready = 0;
         if (sgb_present && setting_parallax_enabled) {
             dmg_prep = sgb_title_sky(dmg_prep, (uint8_t)(sky_scx + 1u));
-            if (!dmg_prep) sky_scx++;
+            if (!dmg_prep) {
+                sky_scx++;
+                draw_ground((uint8_t)(((uint8_t)(ground_x - GROUND_SPEED) & (GROUND_PERIOD - 1)) | GROUND_NEXT));
+                ground_ready = 1;
+            }
         }
         if (!popup) mc_update();   // (the box covers the ground: the icon waits, hidden)
-        draw_ground(ground_x);
+        if (!sgb_present) draw_ground(ground_x);
         if (dmg_scroll) {
             // the next scroll position into the buffer not shown, a burst a line, as many as fit
             // before the rest of the loop and VBlank (more, and frames are dropped). A music tick

@@ -33,7 +33,7 @@ def rows_at(phase):
 
 def sgb_rows_at(phase):
     rows = rows_at(phase)
-    for k in range(ROWS):
+    for k in range(1, ROWS):             # (the row above the buttons has them)
         for c in SGB_BUTTONS:
             rows[k * 32 + c] = TILE_BASE + k * PER_ROW
     return rows
