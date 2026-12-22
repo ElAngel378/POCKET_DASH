@@ -33,8 +33,3 @@ SDCC: gen.c internal errors in gg/src/end.c came from byte sums cast to int8_t i
 `music/GameGear/` under the Game Boy song's file name (Furnace, Game Gear system) and is used as it is: Dry Out.
 `python gg/tools/gg_psg.py [song]` compares the result with the Game Boy song in numbers (loudness per band in dB,
 distance, drum onsets, bass envelope).
-
-Order for each song: a hand-made one (`music/GameGear/`), then Famidash's NES version (`music/GameGear/nes/`, made by
-`gg_nes_extract.py` from its FamiStudio project; `gg_nes.py` turns it into voices), then the Game Boy one. `{"song id":
-{"source": "gb"}}` in `gg_song_settings.json` picks the Game Boy one. The level pulses follow the version that plays
-(`gg/gen/mu_beats.json`).

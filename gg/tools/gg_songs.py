@@ -35,7 +35,6 @@ REPO = Path(__file__).resolve().parents[2]
 OUT = REPO / "gg" / "temp" / "music"
 CACHE = REPO / ".cache" / "gg_streams"
 HAND = REPO / "music" / "GameGear"
-NES = HAND / "nes"            # NES songs (gg_nes_extract.py): closer to this chip than the Game Boy ones
 HEADER = REPO / "include" / "furnace_songs.h"
 CHUNK_MAX = 16000           # bytes in a chunk (a ROM bank is 16384)
 FRAME_RATE = gg_from_gb.FRAME_RATE
@@ -99,57 +98,16 @@ def free_banks():
 def tool_hash():
     h = hashlib.sha256()
     for f in ("gg_from_gb.py", "gg_music_analyse.py", "gg_songs.py", "gg_arrange.py", "gg_psg.py", "gg_stream.py",
-              "gg_song_settings.json", "gg_nes.py", "gg_nes_samples.json"):
+              "gg_song_settings.json"):
         if (Path(__file__).parent / f).exists():
             h.update((Path(__file__).parent / f).read_bytes())
     return h.hexdigest()[:16]
 
 
-def nes_file(fur):
-    """The song's NES version, unless its settings ask for the Game Boy one ({"source": "gb"})"""
-    f = NES / (song_ident(fur.stem) + ".json.gz")
-    return f if f.exists() and gg_arrange.options(song_ident(fur.stem)).get("source") != "gb" else None
-
-
-def nes_stream(path, ident, once):
-    import gg_nes
-    over = gg_arrange.settings(ident)
-    secs, samples, log = gg_nes.load(path)
-    L = gg_nes.length(log, secs)
-    if once:
-        return gg_arrange.convert_nes(log[:L], bass_samples=samples, **over)[0], None
-    chunks = gg_arrange.convert_nes(log[:L], bass_samples=samples, key_frame=0, **over)[0]
-    return chunks, 0
-
-
-def beats(fur):
-    """The hits of a song's NES version as [(frame, code)] (2 strong: the kick, 1 weak, 3 filled in where
-    it is silent: include/music_beats.h), or None if the game plays another version of it"""
-    import gg_nes
-    nes = nes_file(fur)
-    if (HAND / fur.name).exists() or not nes:
-        return None
-    secs, samples, log = gg_nes.load(nes)
-    n = gg_nes.length(log, secs)
-    hits = gg_nes.hits(log[:n], samples)
-    kicks = [f for f, c in hits if c == 2]
-    gaps = sorted(b - a for a, b in zip(kicks, kicks[1:]) if 15 <= b - a <= 60)
-    step = gaps[len(gaps) // 2] if gaps else 30
-    out, last = [], 0
-    for f, c in hits + [(n, 0)]:
-        while f - last > 60:
-            last += step
-            out.append((last, 3))
-        if c:
-            out.append((f, c))
-        last = f
-    return out
-
-
 def stream(fur, once, force):
     """(frames, loop frame or None) of one song, cached"""
-    hand, nes = HAND / fur.name, nes_file(fur)
-    key = hashlib.sha256((hand if hand.exists() else nes or fur).read_bytes()).hexdigest()[:24] + "_" + tool_hash() + ("_once" if once else "")
+    hand = HAND / fur.name
+    key = hashlib.sha256((hand if hand.exists() else fur).read_bytes()).hexdigest()[:24] + "_" + tool_hash() + ("_once" if once else "")
     cached = CACHE / (key + ".pkl")
     if cached.exists() and not force:
         return pickle.loads(cached.read_bytes())
@@ -160,11 +118,6 @@ def stream(fur, once, force):
                        capture_output=True, timeout=300)
         chunks, loop = gg_arrange.hand_made(vgm), None if once else 0
         vgm.unlink()
-        cached.write_bytes(pickle.dumps((chunks, loop)))
-        return chunks, loop
-    if nes:
-        gb = next((s for n, s in gba.songs(fur.stem) if n == fur.stem), {})
-        chunks, loop = nes_stream(nes, song_ident(fur.stem), once or gb.get("loop_tick") is None)
         cached.write_bytes(pickle.dumps((chunks, loop)))
         return chunks, loop
     song = next(s for n, s in gba.songs(fur.stem) if n == fur.stem)
