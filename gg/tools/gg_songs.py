@@ -124,7 +124,7 @@ def stream(fur, once, force):
         if once:                          # up to where the Game Boy stops it (Furnace plays on a little)
             hz = lambda f: struct.unpack_from("<f", zlib.decompress(f.read_bytes()), 44)[0]   # noqa: E731
             end = dict(game_songs())[song_ident(fur.stem)]
-            chunks, loop = chunks[:round(end / hz(hand) * FRAME_RATE)], None
+            chunks, loop = chunks[:round(end / hz(fur) * FRAME_RATE)], None
         vgm.unlink()
         cached.write_bytes(pickle.dumps((chunks, loop)))
         return chunks, loop

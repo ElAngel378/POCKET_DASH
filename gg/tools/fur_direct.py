@@ -11,6 +11,8 @@ and effects stay as they are; nothing changes channel. What the chip does differ
   low notes      -> the squares end at A-2 (110 Hz): an instrument that is mostly lower is moved up an
                     octave, and single notes that are still too low go up alone
   volume         -> 2 dB a step instead of linear: columns, macros and slides are mapped
+  loud bass      -> on square 3 at most a step (2 dB) louder than the louder one of squares 1 and 2 is on
+                    average, and never full: a whole instrument gets quieter, its fades stay
   GB envelopes   -> a volume macro; another one ("v8") only for start volumes it does not fit
   sweep          -> a pitch macro per note
   noise          -> the closest of the three rates (note C, C#, D = low, middle, high)
@@ -35,6 +37,7 @@ from furfile_gb import (ARP, DUTY, PANL, PHASE, PITCH, VOL, Ins, Macro, MacroSim
 NOTE_OFF, REL, MREL = 180, 181, 182
 SV = [0] + [round(15 + 10 * math.log10(v / 15)) for v in range(1, 16)]      # GB volume -> 2 dB steps
 WV = [0, 9, 12, 15]                                      # the wave channel's 0, 25, 50, 100 %
+BASS_OVER = 1                                            # the bass: so many 2 dB steps over the melody at most
 LOWEST = 33                                              # A-2 (0 = C-0), the squares' lowest note
 NOISE_TAB = [0] + [s << 4 | d for s in range(15, -1, -1) for d in (7, 6, 5, 4)] + [3, 2, 1, 0]
 
@@ -58,6 +61,7 @@ class Direct(F.Converter):
         self.lin = song.linear == 2
         self.linear = song.linear
         self.new, self.keys, self.warn = [], {}, {}
+        self.offs = {}                                   # per wave instrument: its drawing's loudness
         if song.subsongs:
             self.warn["further subsongs left out"] = song.subsongs
         self.play()
@@ -353,6 +357,45 @@ class Direct(F.Converter):
                 self.flat.add(i)
         return out
 
+    def melody(self):
+        """how loud squares 1 and 2 are while they sound, the louder one (volume column, 15 = full)"""
+        both = []
+        for c in (0, 1):
+            by = Counter()
+            for x in self.scan(c)[0]:
+                if x.ins < 0 or x.len < 1:
+                    continue
+                I, n = self.s.ins[x.ins], min(x.len, 400)
+                if I.soft:
+                    m = I.macros.get(VOL)
+                    sim, val, lv = m and MacroSim(flat_macro(m) if m.type else m, True), 15, []
+                    for v in x.vols[:n]:
+                        got = sim.tick() if sim else None
+                        val = val if got is None else got
+                        lv.append(round(v * min(max(val, 0), 15) / 15))
+                else:
+                    lv = self.envelope(I, x.vol, n, x.sweep)[0]
+                by.update(SV[v] - 2 for v in lv if SV[v] > 2)
+            if sum(by.values()) > .1 * self.ticks:       # (2 dB a step)
+                both.append(5 * math.log10(sum(k * 10 ** (v / 5) for v, k in by.items()) / sum(by.values())))
+        return max(both, default=15)
+
+    def limits(self, notes):
+        """per bass instrument (mostly under G#3 on the GB): how many steps it is too loud"""
+        top = min(13, round(self.melody()) + BASS_OVER)
+        out, self.bass = {}, []
+        for i in {x.ins for x in notes if x.ins >= 0}:
+            mine = [x for x in notes if x.ins == i]
+            if sorted(x.note for x in mine)[len(mine) // 2] - 12 > 43:
+                continue
+            m = self.s.ins[i].macros.get(VOL) if self.s.ins[i].soft else None
+            f = m and (flat_macro(m) if m.type else m)
+            peak = max(WV[min(max(v, 0), 15) >> 2] for v in f.vals) if f else 15
+            loud = max(WV[x.vol >> 2] for x in mine) + max(self.drawn.get(i, [0])[:8]) + peak - 15
+            out[i] = min(3, max(0, loud - top))          # (6 dB at most: it must stay audible)
+            self.bass.append((i, 15 - loud, 15 - top))
+        return out
+
     def place(self, i, note):
         """where a GB note plays: (file note, octaves it went up alone because it was still too low)"""
         note += self.shift.get(i, 0)
@@ -401,10 +444,10 @@ class Direct(F.Converter):
                         val = val if got is None else got
                         w = WV[min(max(val, 0), 15) >> 2]
                         out.append(w and max(1, w + drawn[t]))
-                    N.off = max(out) - 15
-                    N.macros[VOL] = seq_macro([v and v - N.off for v in out])
+                    self.offs[i] = off = max(out) - 15
+                    N.macros[VOL] = seq_macro([v and v - off for v in out])
                 else:
-                    N.off = round(sum(drawn) / len(drawn))
+                    self.offs[i] = round(sum(drawn) / len(drawn))
                     if f:
                         N.macros[VOL] = f.copy([WV[min(max(v, 0), 15) >> 2] for v in f.vals])
                 return N
@@ -506,6 +549,7 @@ class Direct(F.Converter):
             self.swept.setdefault(x.ins, set()).add(x.note)
         self.shift = self.shifts(c, notes) if c != 3 else {}
         self.envelopes(notes)
+        quieter = self.limits(notes) if c == 2 else {}
         out, k = {}, 1
         bend, sent, err, fine, depth = None, None, 0.0, 4, None      # a period slide (effect, GB speed), value sent
         tune = (1, 0, -1, 0)[c] * (7 if self.lin else 2)    # about 2 steps of the chip (over 3 sounds off)
@@ -576,7 +620,8 @@ class Direct(F.Converter):
                 fx.append((0xF3 if speed > 0 else 0xF4, a))
             if mute is not None:
                 pvol = 0
-            new = -2 if c < 2 else self.new[pins].off if c == 2 and pins >= 0 and hasattr(self.new[pins], "off") else 0
+            new = -2 if c < 2 else self.offs.get(now, 0) if c == 2 else 0
+            new -= quieter.get(now, 0)
             if new != off and x and R.vol < 0:
                 R.vol = start_vol
             if x:
