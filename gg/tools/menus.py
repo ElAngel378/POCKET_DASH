@@ -9,7 +9,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def run(keys, shots, rom="native", lua="", sram=None):
+def run(keys, shots, rom="POCKETDASH", lua="", sram=None):
     noi = (ROOT / "gg/build" / (rom + ".noi")).read_text()
     sym = {m[1]: int(m[2], 16) & 0xFFFF for m in re.finditer(r"DEF _(\w+) 0x([0-9A-Fa-f]+)", noi)}
     with tempfile.TemporaryDirectory() as t:

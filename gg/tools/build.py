@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Game Gear speed test. Usage: python gg/tools/build.py NAME [-DFLAG...] -> gg/build/NAME.gg
+"""Build the Game Gear ROM. Usage: python gg/tools/build.py [NAME [-DFLAG...]] -> gg/build/NAME.gg (POCKETDASH.gg)
 Data objects are kept between builds; NAME's code objects have their own folder."""
 import hashlib, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -23,7 +23,7 @@ def run(a):
 
 
 def main():
-    name, flags = sys.argv[1], sys.argv[2:]
+    name, flags = (sys.argv[1:2] or ["POCKETDASH"])[0], sys.argv[2:]
     flags.append("-Wf--max-allocs-per-node%d" % (1000 if "--fast" in flags else 50000))   # --fast: to try things
     flags = [f for f in flags if f != "--fast"]
     subprocess.run([sys.executable, str(ROOT / "gg/tools/shared.py")], check=True)

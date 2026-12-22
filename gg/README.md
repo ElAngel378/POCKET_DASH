@@ -7,7 +7,7 @@ saves, pause, practice mode, NEW BEST, LEVEL COMPLETE, the sounds and the parall
     python gg/tools/songs.py            # songs -> gg/gen (needs ../fur2gb; minutes the first time, then cached)
     python gg/tools/convert.py          # levels -> gg/gen/data.bin (5 s)
     python gg/tools/looks.py            # icons, players, sounds -> gg/gen/looks.bin (after convert.py)
-    python gg/tools/build.py native     # -> gg/build/native.gg  (the whole game)
+    python gg/tools/build.py            # -> gg/build/POCKETDASH.gg  (the whole game)
 
 Measuring (whole levels along their portals and pads, collision on, no death; prints drops and cycles):
 
