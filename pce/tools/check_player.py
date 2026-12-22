@@ -69,7 +69,7 @@ end, emu.eventType.inputPolled)
 
 
 def labels():
-    return {p[2].lstrip("."): int(p[1], 16) for p in map(str.split, (B.OUT / "jukebox.lbl").read_text().splitlines())}
+    return {p[2].lstrip("."): int(p[1], 16) for p in map(str.split, (B.OUT / "pdmusic.lbl").read_text().splitlines())}
 
 
 def run(song, ticks):

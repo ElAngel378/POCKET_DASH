@@ -58,10 +58,8 @@ def song_files():
     return sorted(SONGS.glob("*.fur"), key=lambda f: title(f.stem))
 
 
-def main():
-    OUT.mkdir(parents=True, exist_ok=True)
-    files = song_files()
-    stems = [f.stem for f in files]
+def pack_songs(files, first=1):
+    """(ROM banks from bank `first` on, the tables music.s wants, the waves' bank, a summary)"""
     with ProcessPoolExecutor(8) as pool:
         songs = list(pool.map(compile_song, files))
     waves = {}
@@ -76,10 +74,10 @@ def main():
         if len(s["data"]) > WINDOW:
             raise SystemExit(f"{f}: {len(s['data'])} bytes, over 32 KB")
         base = BASE + len(rom) % PAGE
-        places.append((1 + len(rom) // PAGE, base))
+        places.append((first + len(rom) // PAGE, base))
         rom += relocate(s, base, names)
     rom += bytes(-len(rom) % PAGE)
-    wave_bank = 1 + len(rom) // PAGE
+    wave_bank = first + len(rom) // PAGE
     for w in waves:
         rom += bytes(w)
     rom += bytes(-len(rom) % PAGE)
@@ -89,40 +87,58 @@ def main():
     rots = [base + r for (_, base), s in zip(places, songs) for _, r in s["streams"]]
     if len(ptrs) > 256:
         raise SystemExit("more than 64 songs: the pointer tables need a wider index")
-    font = re.findall(r"0x([0-9A-Fa-f]{2})", (REPO / "src/graphics/Font.c").read_text().split("{", 1)[1])
     text = '.setcpu "huc6280"\n.export song_bank, song_step, song_whole, song_split\n'
-    text += ".export song_ptr_lo, song_ptr_hi, song_rot_lo, song_rot_hi, names_lo, names_hi, font\n"
-    text += ".export title\n"
+    text += ".export song_ptr_lo, song_ptr_hi, song_rot_lo, song_rot_hi\n"
     text += '.segment "RODATA"\n'
     text += col("song_bank", [b for b, _ in places]) + col("song_step", [s["step"] & 255 for s in songs])
     text += col("song_whole", [s["step"] >> 8 for s in songs]) + col("song_split", [s["split"] for s in songs])
     for name, v in (("ptr", ptrs), ("rot", rots)):
         text += col(f"song_{name}_lo", [x & 255 for x in v]) + col(f"song_{name}_hi", [x >> 8 for x in v])
+    info = (f"{len(songs)} songs, {len(waves)} waves", f"longest song {max(len(s['data']) for s in songs)} bytes")
+    return rom, text, wave_bank, info
+
+
+def font():
+    f = re.findall(r"0x([0-9A-Fa-f]{2})", (REPO / "src/graphics/Font.c").read_text().split("{", 1)[1])
+    return [int(x, 16) for x in f[:39 * 16]]
+
+
+def link(name, sources, rom, wave_bank):
+    """assembles and links, puts the code before the banks in `rom` and writes pce/bin/<name>.pce -> KB used, KB"""
+    (OUT / "pce.cfg").write_text(CFG % wave_bank)
+    objs = []
+    stem = name.lower()
+    for src in sources:
+        objs.append(OUT / f"{stem}_{src.stem}.o")
+        subprocess.run([CC65 / "ca65.exe", "-g", "-I", OUT, "-I", PCE / "src", "-l", OUT / f"{stem}_{src.stem}.lst",
+                        src, "-o", objs[-1]], check=True)
+    subprocess.run([CC65 / "ld65.exe", "-C", OUT / "pce.cfg", *objs, "-o", OUT / f"{stem}.bin",
+                    "-m", OUT / f"{stem}.map", "-Ln", OUT / f"{stem}.lbl"], check=True)
+    rom = (OUT / f"{stem}.bin").read_bytes() + rom
+    size = 1 << 18
+    while size < len(rom):
+        size *= 2
+    (PCE / "bin").mkdir(exist_ok=True)
+    (PCE / f"bin/{name}.pce").write_bytes(rom + bytes([255]) * (size - len(rom)))
+    return len(rom) // 1024, size // 1024
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    files = song_files()
+    stems = [f.stem for f in files]
+    rom, text, wave_bank, info = pack_songs(files)
+    text += ".export names_lo, names_hi, font, title\n"
     text += "names_lo: .lobytes " + ", ".join(f"n{i}" for i in range(len(stems))) + "\n"
     text += "names_hi: .hibytes " + ", ".join(f"n{i}" for i in range(len(stems))) + "\n"
     for i, x in enumerate(stems):
         text += f"n{i}:\n{byte_lines(glyphs(title(x)) + [255])}\n"
     text += f"title:\n{byte_lines(glyphs('POCKET DASH MUSIC TEST') + [255])}\n"
-    text += f"font:\n{byte_lines([int(x, 16) for x in font[:39 * 16]])}\n"
+    text += f"font:\n{byte_lines(font())}\n"
     (OUT / "tables.s").write_text(text)
     (OUT / "songs.inc").write_text(f"SONGS = {len(stems)}\n.import title\n")
-    (OUT / "pce.cfg").write_text(CFG % wave_bank)
-
-    objs = []
-    for src in (PCE / "src/jukebox.s", PCE / "src/music.s", OUT / "tables.s"):
-        objs.append(OUT / f"{src.stem}.o")
-        subprocess.run([CC65 / "ca65.exe", "-g", "-I", OUT, "-I", PCE / "src", "-l", OUT / f"{src.stem}.lst",
-                        src, "-o", objs[-1]], check=True)
-    subprocess.run([CC65 / "ld65.exe", "-C", OUT / "pce.cfg", *objs, "-o", OUT / "code.bin",
-                    "-m", OUT / "jukebox.map", "-Ln", OUT / "jukebox.lbl"], check=True)
-    rom = (OUT / "code.bin").read_bytes() + rom
-    size = 1 << 18
-    while size < len(rom):
-        size *= 2
-    (PCE / "bin").mkdir(exist_ok=True)
-    (PCE / "bin/PDMUSIC.pce").write_bytes(rom + bytes([255]) * (size - len(rom)))
-    print(f"{len(songs)} songs, {len(waves)} waves, {len(rom) // 1024} KB of a {size // 1024} KB card; "
-          f"longest song {max(len(s['data']) for s in songs)} bytes")
+    used, size = link("PDMUSIC", (PCE / "src/jukebox.s", PCE / "src/music.s", OUT / "tables.s"), rom, wave_bank)
+    print(f"{info[0]}, {used} KB of a {size} KB card; {info[1]}")
 
 
 if __name__ == "__main__":
