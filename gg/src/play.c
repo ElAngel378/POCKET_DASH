@@ -32,7 +32,6 @@
 #define ST_OFS  ((uint8_t *)0xDBF0)     // 6: byte offset of the state shown, by object kind
 #define QUEUE_MAX 20
 
-#define SKY_AT 400                      // mirror levels: the sky's pattern, 6 rows of 8 tiles (gg/tools/convert.py)
 #define RECORDS_A_FRAME 11              // tiles for the columns to come: they have ~6 frames
 #ifndef TRAIL_LINE
 #define TRAIL_LINE 148u                 // later than this no trail
@@ -244,6 +243,38 @@ uint8_t cell_buf[CELLS_MAX * 10];
 uint8_t cv_n, cv_x[3];                  // the curtain: name table columns (tiles) to cover with the sky
 uint8_t cv_rows[28];                    // its first tile in each name table row (low byte)
 uint8_t anim_tab[160 * 5];              // VRAM command (0: free), bank, address
+
+// ---- the parallax: the sky's 24 tiles are drawn again where the pattern is now, only those that change (~14)
+uint8_t sky_n, sky_bank;                // to send: tiles, their list
+const uint8_t *sky_q;
+static uint8_t sky_at, sky_drift;       // the place shown (0..63), the pattern's own way
+static uint8_t sky_was;                 // the place before this step: a frame without time left does not send it
+static uint8_t sky_end;                 // the last upload's end, in lines from line 168 on
+static uint8_t sky_t[6], sky_i;         // the last 6 frames: lines of work and upload without the sky
+#ifndef SKY_SPARE
+#define SKY_SPARE 32u
+#endif
+#ifdef DEBUG_PROFILE
+uint16_t sky_skips;
+#endif
+static void *sky_sp;
+static void sky_step(uint8_t p) {
+    p &= 63u;
+    uint8_t d = (uint8_t)(p - sky_at) & 63u;
+    if (!d) return;
+    if (d > 4u) d = 0;                  // (all of them)
+    sky_was = sky_at;
+    sky_at = p;
+    SLOT2 = gg_sky_bank;
+    const uint8_t *q = (const uint8_t *)(((uint16_t)(uint8_t)(0x80u + d) << 8) | (uint8_t)(p << 2));
+    sky_n = *q++;
+    sky_bank = gg_sky_bank + *q++;
+    sky_q = *(const uint8_t *const *)q;
+}
+void sky_start(void) {                  // all of it, with the next upload
+    sky_at = 32; sky_drift = 0;
+    sky_step(0);
+}
 
 static void outi128(void) __naked {
     __asm
@@ -479,7 +510,7 @@ void win_upload(void) __naked {
         out     (0xBF), a
         ld      a, (hl)
         inc     hl
-        add     a, c
+        xor     a, c
         out     (0xBE), a
         ld      a, e
         add     a, #64
@@ -519,10 +550,40 @@ void win_upload(void) __naked {
         ld      hl, (_pal_addr)
         call    _outi64
 60$:
+        ; the sky's tiles: the list through the stack pointer (interrupts are off)
+        ld      a, (_sky_n)
+        or      a, a
+        jr      Z, 70$
+        ld      e, a
+        xor     a, a
+        ld      (_sky_n), a
+        ld      a, (_sky_bank)
+        ld      (0xFFFF), a
+        ld      (_sky_sp), sp
+        ld      sp, (_sky_q)
+        ld      c, #0xBE
+61$:
+        pop     hl
+        ld      a, l
+        out     (0xBF), a
+        ld      a, h
+        out     (0xBF), a
+        pop     hl
+        .rept 32
+        outi
+        .endm
+        dec     e
+        jp      NZ, 61$
+        ld      sp, (_sky_sp)
+70$:
         ld      a, (_u_on)              ; screen on (not while a level loads)
         out     (0xBF), a
         ld      a, #0x81
         out     (0xBF), a
+#ifdef DEBUG_PROFILE
+        ld      a, #7                   ; (gg/tools/route.py: the line)
+        ld      (_gpmark), a
+#endif
         ret
     __endasm;
 }
@@ -1617,6 +1678,39 @@ volatile uint8_t dbg_cp;
 #endif
 static uint8_t level_next(void) { return ((uint8_t)(level_no + 1u) < gg_level_count) ? (uint8_t)(level_no + 1u) : 0; }
 
+// lines from line 168 on (the counter goes to 218, then on from 213)
+static uint8_t line_pos(void) {
+    uint8_t v = VCOUNTER;
+    if (v >= 168u) return (uint8_t)(v - ((v >= 213u) ? 162u : 168u));
+    return (v > 161u) ? 255u : (uint8_t)(v + 94u);
+}
+// lines the next upload takes, without the sky
+static uint8_t upload_lines(uint8_t tiles) {
+    uint8_t n = (uint8_t)(tiles + (uint8_t)(tiles << 1)) + (uint8_t)(tiles >> 2) + 5u;
+    n += (uint8_t)(sat_n >> 2) + (uint8_t)(sat_n >> 4);
+    if (row_on) n += 10u;
+    if (pal_on) n += 5u;
+    if (col_on) n += (col_on == 1u) ? 17u : 34u;
+    if (cv_n) n += (uint8_t)(cv_n << 4) - (uint8_t)(cv_n << 1);
+    return n + cell_n;
+}
+// The parallax only with time for it: the longest of the last 6 frames (a map column is that long) has to fit after
+// it. If not, the pattern goes with the level for a frame, the next step makes up for it (the GBC does so too)
+static void sky_fits(uint8_t start, uint8_t need) {
+    uint16_t e = (uint16_t)start + need + (uint8_t)((uint8_t)(sky_n * 5u) >> 1) + 1u;
+    if (e <= 118u) {
+        uint8_t m = 0;
+        const uint8_t *q = sky_t;
+        for (uint8_t i = 6; i; i--, q++) if (*q > m) m = *q;
+        if (e + m <= 262u + 118u - SKY_SPARE) return;
+    }
+    sky_n = 0;
+    sky_at = sky_was;
+#ifdef DEBUG_PROFILE
+    sky_skips++;
+#endif
+}
+
 static void play(uint8_t n) {
 again:
     practice = cp_n = 0;
@@ -1674,6 +1768,7 @@ again:
             uint16_t s = (uint16_t)scroll_acc + SCROLL_SPEED_FP;
             cam_px += (uint8_t)(s >> 8);
             scroll_acc = (uint8_t)s;
+            if (view_rev || cam_px > PLAYER_SCREEN_X) sky_drift++;
             if (cam_px >= max_scroll_px) { cam_px = max_scroll_px; end_start(); }
             pal_x = cam_px;
         }
@@ -1853,10 +1948,17 @@ again:
             if (fx == FX_CLOSE) curtain_sprites();
         }
 
+        // the parallax; not while the curtain closes or the other view loads (every colour is the sky's then)
+        uint8_t m = blocks;
+        if (setting_parallax_enabled && setting_show_bg_enabled && fx != FX_CLOSE && fx != FX_CLOSED && fx != FX_LOAD) {
+            sky_step(view_rev ? (uint8_t)((uint8_t)view + sky_drift) : (uint8_t)((uint8_t)view - sky_drift));
+            if (sky_n) m += (sky_n > 17u) ? 14u : 8u;       // (what it takes of TILES_A_FRAME)
+        }
+
         // a step of the animated tiles: a sixth of them a frame, like the GBC (a step every 6 frames)
         a_n = 0;
         if (anim_i < anim_hi) {
-            uint8_t m = (uint8_t)(blocks + ((row_on | col_on) ? 6u : 0));
+            if (row_on | col_on) m += 6u;
             uint8_t n = (m < TILES_A_FRAME) ? (uint8_t)(TILES_A_FRAME - m) : 0, w = (uint8_t)((uint8_t)(anim_hi + 5u) / 6u);
             if (n > w) n = w;
             if (n > (uint8_t)(anim_hi - anim_i)) n = (uint8_t)(anim_hi - anim_i);
@@ -1877,20 +1979,25 @@ again:
 
         PROF(6);    // wait for line 168
         {
-            uint8_t v;
+            uint8_t v, at = line_pos(), need = upload_lines((uint8_t)(blocks + a_n)), n;
+            n = at - sky_end;                               // the work's lines
+            if (at < sky_end) n = (n > 249u) ? 255u : (uint8_t)(n + 6u);
+            else if (n < 60u) n = 255;
+            n += need;
+            if (n < need) n = 255;
+            sky_t[sky_i] = n;
+            if (++sky_i == 6u) sky_i = 0;
             while (vbl_n == vis_n) {
                 v = VCOUNTER;
                 if (v >= 168u && v < 192u) break;
             }
-            if (vbl_n != vis_n) {
-                // past line 192 already: is there time left before line 24?
-                uint8_t need = (uint8_t)(18u + (uint8_t)((uint8_t)(blocks + a_n) * 3u) + (row_on ? 14u : 0) + (uint8_t)((uint8_t)(col_on + cv_n) * 20u));
-                v = VCOUNTER;
-                uint8_t left = (v >= 192u) ? ((v < 0xD5u) ? (uint8_t)(30u + (uint8_t)(255u - v)) : (uint8_t)(24u + (uint8_t)(255u - v))) : 0;
-                if ((uint8_t)(vbl_n - vis_n) != 1u || left < need) {
-                    do v = VCOUNTER; while (v < 168u || v >= 192u);
-                }
+            at = line_pos();
+            if (vbl_n != vis_n && ((uint8_t)(vbl_n - vis_n) != 1u || at > 118u || (uint8_t)(118u - at) < need)) {
+                // past line 192 already, and no time left before line 24
+                do v = VCOUNTER; while (v < 168u || v >= 192u);
+                at = 0;
             }
+            if (sky_n) sky_fits(at, need);
         }
         PROF(7);
         win_upload();
@@ -1901,6 +2008,7 @@ again:
             do v = VCOUNTER; while (v == 192u || v == 193u);
             uint8_t before = (v >= 168u && v < 192u);
             vis_n = (uint8_t)(vbl_n + before);
+            sky_end = line_pos();
         }
     }
 }

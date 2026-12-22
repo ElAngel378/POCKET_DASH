@@ -85,15 +85,17 @@ local on=false local big={}
 emu.addMemoryCallback(function(a,v)
  local s=emu.getState() local c=s["cpu.cycleCount"]
  if v<1 or v>9 then return end
+ if v==7 and last==7 then       -- the upload's end
+  local line=s["vdp.scanline"]
+  if on and line<168 then if line>=24 then laten=laten+1 end if line>late then late=line end end
+  return
+ end
  if last and on then it[last]=it[last]+(c-lc) end
  if v==1 and last==7 and on then
   iters=iters+1 if iters%%8==0 then print("CAM "..w16(%(cam_px)d).." "..w16(%(yb)d)) end local b=0 local itl={} for k=1,9 do itl[k]=it[k] end
   for k=1,9 do local t=it[k] sec[k]=sec[k]+t if t>secmax[k] then secmax[k]=t end if k~=6 then b=b+t end it[k]=0 end
   if b>62000 and #big<200 then big[#big+1]="x"..w16(P).." ="..b.." fx"..rd(%(fx)d).." mode"..rd(P+9).." obj"..itl[2].." phy"..itl[3].." cam"..itl[4].." pre"..itl[5].." up"..itl[7].." spr"..itl[8].." mus"..itl[9] end
   local q=math.floor(b/5974)+1 if q>12 then q=12 end busyall[q]=(busyall[q] or 0)+1
-  local line=s["vdp.scanline"]
-  if line<192 and line>=24 and line<168 then laten=laten+1 end
-  if line<168 and line>late then late=line end
   -- the map columns: how many are ready past the right edge
   local m=w16(%(col_next)d)*16-(w16(%(cam_px)d)+128) if w16(%(cam_px)d)>40 and w16(%(col_next)d)<%(w)d and m<colmin then colmin=m end
  end
@@ -113,11 +115,11 @@ emu.addEventCallback(function()
  if on then
   if x+300<px or frames>7000 then   -- (a little lower: the frame ended between the two bytes)
    print("END x "..px.." frames "..frames.." snaps "..snaps.." walls "..walls)
-   print("DROP "..drops.." "..table.concat(dl," "))
+   print("DROP "..(frames-iters-1).." (frames without an upload: "..drops..") "..table.concat(dl," "))
    for k=1,9 do print("SEC "..k.." "..math.floor(sec[k]/iters).." "..secmax[k]) end
    local b={} for q=1,12 do b[q]=busyall[q] or 0 end print("BUSY "..table.concat(b," "))
    for _,l in ipairs(big) do print("BIG "..l) end
-   print("LATE "..late.." "..laten.." COLMIN "..colmin.." ANIM "..rd(%(anim_steps)d))
+   print("LATE "..late.." "..laten.." COLMIN "..colmin.." ANIM "..rd(%(anim_steps)d).." SKY "..(rd(%(sky_skips)d)+256*rd(%(sky_skips)d+1)))
    print("SPR avg "..math.floor(sprsum/iters).." max "..maxspr.." full "..full.." over8 "..over8.." lostlines "..lost8.." over10 "..over10.." lostlines "..lost10.." iters "..iters)
    emu.stop(0) return
   end
@@ -138,7 +140,7 @@ def run(rom, level, shots=()):
         m = re.match(r"DEF _(\w+) 0x([0-9A-Fa-f]+)", l)
         if m:
             sym[m.group(1)] = int(m.group(2), 16) & 0xFFFF
-    v = {k: sym[k] for k in ("player", "scratch_buf", "collision_columns", "bot_joy", "player_update", "gpmark", "sat_n",
+    v = {k: sym[k] for k in ("sky_skips", "player", "scratch_buf", "collision_columns", "bot_joy", "player_update", "gpmark", "sat_n",
                              "col_next", "cam_px", "anim_steps", "fx", "yb")}
     w = len((ROOT / "levels/level_data" / (level + ".bin")).read_bytes()) // 64
     v.update(route=",".join("{%d,%d,%d}" % r for r in route(level)), shots=",".join(map(str, shots)), ja=JA, w=w)

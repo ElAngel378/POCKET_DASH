@@ -192,7 +192,7 @@ static void cr_attrs(uint8_t p) {
     # there is no parallax yet, nor a chip that needs the fix, nor a DMG look
     "state_settings.c": [
         ('    { "MUSIC FIX",    SETTING_TYPE_TOGGLE, &setting_music_fix,        0, 1, toggle_labels, on_music_fix, 0 },\n', ""),
-        ('&ui_show_bg,               0, 2,', '&ui_show_bg,               0, 1,'), ('&ui_bg_mode,               0, 3,', '&ui_bg_mode,               0, 1,')],
+        ('&ui_bg_mode,               0, 3,', '&ui_bg_mode,               0, 1,')],
     # (the levels take the colours themselves: gg/src/start.c)
     # (called in a level: the shim's functions are not there)
     "look.c": [("uint16_t r = ((uint16_t)DIV_REG << 8) ^ sys_time;", "extern volatile uint8_t vbl_n;\n    static uint16_t seed;\n    seed = seed * 5u + 1u + (((uint16_t)rnd_v << 8) ^ vbl_n);\n    uint16_t r = seed;"),

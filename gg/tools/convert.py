@@ -36,7 +36,7 @@ PLAYER_TILES = 4
 COL_BREAKABLE = 0x16     # include/collision.h
 FIXED_PAIRS = 34         # kept free for what every level shows: %, ATTEMPT, death effect
 NT_TILES = 448
-SKY_AT = NT_TILES - 48
+SKY_AT = NT_TILES - 24   # the sky's pattern: a place of its own, gg/src/play.c moves it (parallax)
 ROWS = 64
 STATES_DECO, STATES_ANIM, COIN_FRAMES = 6, 4, 6
 
@@ -207,9 +207,37 @@ def sprite_colours():
 
 
 # ---------------------------------------------------------------- background
-def parallax_px():
-    text = (ROOT / "src" / "graphics" / "bg_parallax_data_0.c").read_text()
-    return GC.gb_tiles(GC.c_bytes(text, "bg_parallax_phases_0")[:768])
+def sky_cell(row, col):
+    """the pattern's tile (of 24) at a tile row, column: its lower half is the upper one 32 pixels further"""
+    return (row % 3) * 8 + ((col + 4) & 7 if row >= 3 else col)
+
+
+def sky_banks():
+    """The sky's pattern in its 64 places as what changes: 2 banks. The first: from 0x8000 on, by step d (256 bytes
+    each, d = 0: all tiles) and new place p: tiles to send, bank (0, 1), address of their list; a list is VRAM command,
+    address of the 32 bytes for each tile"""
+    b = []
+    for k in range(4):
+        b += GC.c_bytes((ROOT / "src" / "graphics" / ("bg_parallax_data_%d.c" % k)).read_text(), "bg_parallax_phases_%d" % k)
+    idx = [GC.CORE.index(s) for s in GC.SRC[3]]                # (the same in every level: Background checks it)
+    P = [[tile_bytes(tuple(idx[v] for v in px)) for px in GC.gb_tiles(b[p * 768:p * 768 + 768])] for p in range(64)]
+    for q in P:
+        assert all(q[r * 8 + c] == q[sky_cell(r, c)] for r in range(6) for c in range(8))
+    kinds = list(dict.fromkeys(t for q in P for t in q))
+    banks = [bytearray(1280), bytearray()]
+    at = []
+    for bk in banks:
+        at.append({t: 0x8000 + len(bk) + 32 * i for i, t in enumerate(kinds)})
+        bk += b"".join(kinds)
+    for d in range(5):
+        k = 0 if d in (1, 2) else 1
+        for p in range(64):
+            L = [t for t in range(24) if d == 0 or P[p][t] != P[(p - d) & 63][t]]
+            struct.pack_into("<BBH", banks[0], d * 256 + p * 4, len(L), k, 0x8000 + len(banks[k]))
+            for t in L:
+                banks[k] += struct.pack("<HH", (SKY_AT + t) * 32 | 0x4000, at[k][P[p][t]])
+    assert all(len(x) <= 16384 for x in banks), [len(x) for x in banks]
+    return [bytes(x).ljust(16384, b"\xff") for x in banks]
 
 
 GND_TOP, GND_BOT = [0, 1, 1, 1, 1, 1, 1, 2], [3, 4, 4, 4, 4, 4, 4, 5]
@@ -221,7 +249,7 @@ class Background:
         self.lay = lay = GC.Layout(name, GC.used_colours(ART, name, cols, novel))
         art = ROOT / "levels" / "chr_data" / "game_art"
         ground = [lay.bake(p, 4) for p in GC.gb_tiles((art / "menu_ground_tiles.bin").read_bytes())]
-        par = self.par = [lay.bake(p, 3) for p in parallax_px()]
+        assert lay.group[3] == 0 and lay.idx[3] == [GC.CORE.index(s) for s in GC.SRC[3]]
         saws = GC.gb_tiles((art / "saw_anim_tiles.bin").read_bytes())[:3 * BG.SAW_TILES]
         big = any(m in BG.BIG_SAW_PARTS and m not in novel for c in cols for m in c)
         base = {}
@@ -262,8 +290,8 @@ class Background:
                 a, b = GND_TOP[tx:tx + 2], GND_BOT[tx:tx + 2]
                 ids = (b + b, b + a, a + b)[k]
                 return [((ground[t],), 0, 2 if k == 1 else 0) for t in ids]
-            ty = ((r + 1) % 3) * 16
-            return [(q[0], q[1], 0) if q else ((par[ty + tx + (i & 1) + (i >> 1) * 8],), 0, 0)
+            ty = ((r + 1) % 3) * 2
+            return [(q[0], q[1], 0) if q else (("sky", sky_cell(ty + (i >> 1), tx + (i & 1))), 0, 0)
                     for i, q in enumerate(look(m, c))]
         # cells[c][r]: 4 x (frames, palette group, flips) with r 0..64 (64: the ground row)
         self.cells = [[cell(col[r] if r < ROWS else 136, c, r) for r in range(ROWS + 1)] for c, col in enumerate(cols)]
@@ -452,6 +480,10 @@ def convert(name, ident_no):
         """(number, flips) of a tile: one of its flipped versions may be there already"""
         if frames in tile_no:
             return tile_no[frames], fl
+        if frames[0] == "sky":
+            tile_no[frames] = len(tiles)
+            tiles.append(frames)
+            return tile_no[frames], fl
         for f, g in ((1, hflip), (2, vflip), (3, lambda px: vflip(hflip(px)))):
             v = tuple(g(px) for px in frames)
             if v in tile_no:
@@ -488,13 +520,8 @@ def convert(name, ident_no):
             raise SystemExit("%s: no room for sprites at column %d" % (name, a))
         place_p.setdefault(p, []).append((a, b, s))
     spr_top = max([first_spr - 2] + [s for v in place_p.values() for _, _, s in v]) + 2
-    # levels with mirror portals: the sky's pattern stays at tiles SKY_AT on (the curtain, gg/src/play.c)
-    fixed = {}
-    if mirrors:
-        for i, px in enumerate(bg.par):
-            if (px,) in tile_no:
-                fixed.setdefault(tile_no[(px,)], SKY_AT + i)
-    end = SKY_AT if mirrors else NT_TILES
+    fixed = {t: SKY_AT + f[1] for f, t in tile_no.items() if f[0] == "sky"}
+    end = SKY_AT
     bgs = Space(spr_top, end, list(range(256, end)) + list(range(255, spr_top - 1, -1)))
     place_t = {}
     for a, b, t in sorted((max(a, 0), b, t) for t, iv in tile_iv.items() if t not in fixed for a, b in iv):
@@ -509,9 +536,7 @@ def convert(name, ident_no):
     # ------------ tile data and uploads
     ups, gone = {}, {}
     anim_free, anim_peak = {k: -1 for k in range(160)}, 0
-    if mirrors:
-        ups[0] = [(1, SKY_AT + i, tile_bytes(px)) for i, px in enumerate(bg.par)]
-        place_t.update({t: [(-99, 1 << 30, s)] for t, s in fixed.items()})
+    place_t.update({t: [(-99, 1 << 30, s)] for t, s in fixed.items()})
     for t, pl in place_t.items():
         fr = tiles[t]
         if t in fixed:
@@ -642,7 +667,7 @@ def convert(name, ident_no):
     print("%s: %d columns, top row %d; background: %d tiles (%d animated, at most %d at once), %d tile sets; "
           "sprites: %d pairs, tiles up to %d; %d objects, %d touchable; most tiles a column: %d; "
           "colour steps %d%s"
-          % (name, w, top, len(tiles), sum(len(t) > 1 for t in tiles), anim_peak, len(sets), len(pair_data), spr_top,
+          % (name, w, top, len(tiles), sum(len(t) > 1 and t[0] != "sky" for t in tiles), anim_peak, len(sets), len(pair_data), spr_top,
              len(shown), n_logic, peak_up, len(track), "; mirrored sections" if mirrors else ""))
     mtop = min(top, 48)
     lc = (ROOT / "src" / "level_collision.c").read_text()
@@ -821,6 +846,8 @@ def main():
     assert len(v) == 128 * 16 * 4
     # y, x, tile pair * 4 + flips
     rom += [b"".join(bytes((v[i], v[i + 1], (v[i + 2] - 36) * 2 + (v[i + 3] >> 5 & 3))) for i in range(0, len(v), 4)).ljust(16384, b"\xff")]
+    b_sky = DATA_BANK + len(rom)
+    rom += sky_banks()
     b_sets, sets = DATA_BANK + len(rom), {}
     for r in levels:
         r["set_no"] = [sets.setdefault(s, len(sets)) for s in r["sets"]]
@@ -894,7 +921,7 @@ def main():
     assert len(rom) + DATA_BANK <= 256, "more than 4 MB"
     (OUT / "data.bin").write_bytes(b"".join(rom))
     H = ["/* Generated by gg/tools/convert.py - do not edit */", "#include \"gglevel.h\"", "",
-         "const uint8_t gg_player_bank = %d, gg_sets_bank = %d, gg_end_bank = %d, gg_level_count = %d;" % (b_player, b_sets, b_end, len(levels)),
+         "const uint8_t gg_player_bank = %d, gg_sets_bank = %d, gg_end_bank = %d, gg_sky_bank = %d, gg_level_count = %d;" % (b_player, b_sets, b_end, b_sky, len(levels)),
          "const uint8_t gg_beats_bank = %d; const uint8_t *const gg_beats = (const uint8_t *)0x%04X;     // practice mode's song" % pool.at[prac],
          "const GgSong gg_songs[] = {"]
     # the levels in finish.c's bank: read once, through slot 2 (start.c)

@@ -34,6 +34,6 @@ typedef struct {
 typedef struct { uint8_t bank; const uint8_t *p; uint8_t loop_bank; const uint8_t *loop; } GgSong;
 extern const GgLevel gg_levels[];
 extern const GgSong gg_songs[];
-extern const uint8_t gg_player_bank, gg_sets_bank, gg_end_bank, gg_level_count, gg_title_bank, gg_icon_bank, gg_beats_bank;
+extern const uint8_t gg_player_bank, gg_sets_bank, gg_end_bank, gg_sky_bank, gg_level_count, gg_title_bank, gg_icon_bank, gg_beats_bank;
 extern const uint8_t *const gg_beats;
 #endif

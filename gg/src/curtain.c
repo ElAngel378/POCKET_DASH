@@ -9,7 +9,6 @@
 #define ROW_BUF ((uint8_t *)0xD900)
 #define QUEUE   ((uint8_t *)0xD980)
 #define QUEUE_MAX 20
-#define SKY_AT 400
 
 // ---- mirror portals (the GBC's src/fade.c): the view closes like a curtain, sky from both edges to the middle in
 // CU_FRAMES frames; the sprites' flipped tiles are loaded; with every colour the sky's the mirrored map is written;
@@ -26,16 +25,15 @@ uint8_t cur_pal_bank;
 
 
 static void curtain_rows(void) {        // the pattern repeats every 3 map rows
-    uint8_t k = mod14[band], b = (uint8_t)((uint8_t)(band + 1u) % 3u);
-    b = (uint8_t)(b << 4) + (uint8_t)(SKY_AT & 255u);
+    // a tile row's first tile; 4: the lower half's columns are the upper one's 4 further (^ with the column)
+    static const uint8_t row[6] = { SKY_ROW, SKY_ROW + 8u, SKY_ROW + 16u, SKY_ROW + 4u, SKY_ROW + 12u, SKY_ROW + 20u };
+    uint8_t k = mod14[band], b = (uint8_t)((uint8_t)((uint8_t)(band + 1u) % 3u) << 1);
     for (uint8_t i = 14; i; i--) {
-        cv_rows[(uint8_t)(k << 1)] = b;
-        cv_rows[(uint8_t)(k << 1) + 1u] = (uint8_t)(b + 8u);
+        cv_rows[(uint8_t)(k << 1)] = row[b++];
+        cv_rows[(uint8_t)(k << 1) + 1u] = row[b++];
         if (++k == 14u) k = 0;
-        b += 16u;
-        if (b == (uint8_t)((SKY_AT & 255u) + 48u)) b = (uint8_t)(SKY_AT & 255u);
+        if (b == 6u) b = 0;
     }
-
 }
 
 void curtain_start(void) {
@@ -70,13 +68,13 @@ void curtain_frame(void) {
 // map row r while the view closes: sky outside the opening
 void curtain_row(uint8_t r) {
     curtain_rows();
-    uint8_t b = cv_rows[(uint8_t)(mod14[r] << 1)], x = cu_open_r & 31u;
+    uint8_t b = cv_rows[(uint8_t)(mod14[r] << 1)], b2 = cv_rows[(uint8_t)(mod14[r] << 1) + 1u], x = cu_open_r & 31u;
     for (uint8_t n = (uint8_t)(32u - (uint8_t)(cu_open_r - cu_open_l)); n; n--) {
         uint8_t *q = ROW_BUF + (uint8_t)(x << 1);
-        uint8_t v = (uint8_t)(b + (x & 7u));
-        *q++ = v; *q = 1;
+        uint8_t v = x & 7u;
+        *q++ = b ^ v; *q = 1;
         q = (uint8_t *)((uint16_t)q | 64u);
-        *q-- = 1; *q = (uint8_t)(v + 8u);
+        *q-- = 1; *q = b2 ^ v;
         x = (uint8_t)(x + 1u) & 31u;
     }
     row_addr = 0x7800u + ((uint16_t)mod14[r] << 7);

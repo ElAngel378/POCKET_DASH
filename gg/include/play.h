@@ -84,6 +84,8 @@ extern uint8_t entering, hud_n;
 #define buttons() ((uint8_t)((uint8_t)(~JOY_PORT1 & 0x3Fu) | ((GG_STATE & 0x80u) ? 0 : J_START)))
 // The menus' memory (shim.c), theirs again after a level: the level's colours with the player's (64), the
 // curtain's (64)
+#define SKY_ROW 168u                    // the sky's pattern: tiles 424 (256 + this) to 447, 3 rows of 8 (gg/tools/convert.py)
+void sky_start(void);
 extern uint8_t level_ram[];
 uint8_t pcm_play(uint8_t quit, uint8_t fade, const uint8_t *p);
 #define PAL_RAM level_ram

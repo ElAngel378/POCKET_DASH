@@ -183,6 +183,7 @@ void level_start(uint8_t n) {
     q_n = 0;
     col_goal = cam_col + 11u;
     if (col_goal > L.w) col_goal = L.w;
+    sky_start();                                // (with the first column)
     for (col_next = view >> 4; col_next < col_goal; col_next++) {
         col_on = 0;
         column_prepare(col_next);
