@@ -2,6 +2,7 @@
 #define GGLEVEL_H
 #include <stdint.h>
 // A converted level (gg/tools/convert.py): ROM banks and addresses, all read through slot 2 (0x8000)
+typedef struct Swap { uint16_t c; uint8_t r, kind; uint16_t look[2][4]; } Swap;    // kind 0: fades, 1: brick
 typedef struct {
     uint8_t b_obj;          // (first: draw_objects reads it)
     uint8_t b_rec, b_misc, b_idx;
@@ -11,6 +12,7 @@ typedef struct {
     uint8_t sky;            // the sky's colour in palette 0
     uint8_t flags;          // the game's level flags (player.h: LEVEL_MAX_FALL_7, ...)
     uint8_t saws;           // the level has saws: only then their metatile ids are saws (player.c saw_on)
+    uint8_t n_swap;         // swaps
     uint16_t w;             // metatile columns
     uint16_t rec_cols;      // camera columns with an upload count
     const uint8_t *obj;     // b_obj: what is drawn, by x: portals, orbs, pads, coins
@@ -21,6 +23,7 @@ typedef struct {
     const uint8_t *logic;   // touchable objects: x, y, id, 0
     const uint8_t *beats;   // frame, code
     const uint8_t *coltab;  // 256 collision types
+    const struct Swap *swaps;   // cells with a second look (fading objects, bricks), by column
     // b_idx
     const uint8_t *vcol;    // by column, 4 bytes: address of its metatiles (row 0), bank, set
     const uint8_t *mcol;    // by column, 4 bytes: address of its collision ids (row 0), bank, 0

@@ -32,6 +32,7 @@ SPEED = 714
 VIEW_AHEAD = 10          # columns loaded past the camera's (gameplay.c VIEW_MT_W)
 LIVE = 13                # columns a background tile keeps its place, from its loading
 PLAYER_TILES = 4
+COL_BREAKABLE = 0x16     # include/collision.h
 FIXED_PAIRS = 34         # kept free for what every level shows: %, ATTEMPT, death effect
 NT_TILES = 448
 SKY_AT = NT_TILES - 48
@@ -250,24 +251,28 @@ class Background:
                     out = [(saw_tile(t), 0) if t is not None else None for t in st]
                 base[m] = out
             return base[m]
-        # cells[c][r]: 4 x (frames, palette group, flips) with r 0..64 (64: the ground row)
-        self.cells = []
-        for c, col in enumerate(cols):
+
+        def cell(m, c, r):
             tx = (c & 3) * 2
-            out = []
-            for r in range(ROWS + 1):
-                m = col[r] if r < ROWS else 136
-                if m in GND_LOOK and m not in novel:
-                    k = GND_LOOK[m]
-                    a, b = GND_TOP[tx:tx + 2], GND_BOT[tx:tx + 2]
-                    ids = (b + b, b + a, a + b)[k]
-                    out.append([((ground[t],), 0, 2 if k == 1 else 0) for t in ids])
-                    continue
-                ty = ((r + 1) % 3) * 16
-                qs = look(m, c)
-                out.append([(q[0], q[1], 0) if q else ((par[ty + tx + (i & 1) + (i >> 1) * 8],), 0, 0)
-                            for i, q in enumerate(qs)])
-            self.cells.append(out)
+            if m in GND_LOOK and m not in novel:
+                k = GND_LOOK[m]
+                a, b = GND_TOP[tx:tx + 2], GND_BOT[tx:tx + 2]
+                ids = (b + b, b + a, a + b)[k]
+                return [((ground[t],), 0, 2 if k == 1 else 0) for t in ids]
+            ty = ((r + 1) % 3) * 16
+            return [(q[0], q[1], 0) if q else ((par[ty + tx + (i & 1) + (i >> 1) * 8],), 0, 0)
+                    for i, q in enumerate(look(m, c))]
+        # cells[c][r]: 4 x (frames, palette group, flips) with r 0..64 (64: the ground row)
+        self.cells = [[cell(col[r] if r < ROWS else 136, c, r) for r in range(ROWS + 1)] for c, col in enumerate(cols)]
+        # cells with a second look, by column: (c, r, 0: fading object (faded) / 1: brick (broken: the sky), its cell)
+        self.swaps = []
+        for c, col in enumerate(cols):
+            for r, m in enumerate(col):
+                d = novel.get(m, {})
+                if d.get("hide") is not None:
+                    self.swaps.append((c, r, 0, cell(d["hide"], c, r)))
+                elif d.get("col") == COL_BREAKABLE:
+                    self.swaps.append((c, r, 1, cell(0, c, r)))
 
 
 class Space:
@@ -294,6 +299,21 @@ def intervals(uses, before, after, gap):
             out[-1][1] = max(b, out[-1][1])
         else:
             out.append([a, b])
+    return out
+
+
+def fixed_pairs(lay):
+    """the pairs every level keeps loaded behind the player's tiles (gg/include/hud.h FIX_*): 0-9 % A T E M P
+    (Pusab, the picture in the upper half), the 8 of the death effect"""
+    font = GC.c_bytes((ROOT / "src" / "graphics" / "Font.c").read_text(), "FontPusab")
+    out = []
+    for g in [3 + k for k in range(10)] + [1] + [13 + ord(c) - 65 for c in "ATEMP"]:
+        px = GC.gb_tiles(font[g * 16:g * 16 + 16])[0]
+        out.append(tile_bytes([lay.spr_index(7, v) for v in px]) + bytes(32))
+    for k in range(8):
+        px = [lay.spr_index(0, v) for r in GS.pair_pixels(GBVRAM, (0, SRC.death[0] + 2 * k, 0, 0, 0)) for v in r]
+        out.append(tile_bytes(px[:64]) + tile_bytes(px[64:]))
+    assert len(out) <= FIXED_PAIRS
     return out
 
 
@@ -328,7 +348,7 @@ def convert(name, ident_no):
                 if R[f] is not None:
                     s.append((8, 0, (1, SRC.coin_base + 2 * R[f], 3, 0, 0)))
                 st.append(s)
-            return 3, st
+            return 3 + (O["OBJ_COIN1"], O["OBJ_COIN2"], O["OBJ_COIN3"]).index(o), st + [[]]       # (the last: taken)
         if o in (O["OBJ_MINI_PORTAL"], O["OBJ_GROW_PORTAL"]):
             g = o == O["OBJ_GROW_PORTAL"]
             A, B = SRC.mini_a, SRC.mini_b
@@ -440,6 +460,12 @@ def convert(name, ident_no):
                 use.setdefault(t, set()).add(c)
             out.append(tuple(q4))
         cellt.append(out)
+    swapt = []
+    for c, r, kind, q in bg.swaps:
+        q4 = [(*tile_of(frames, fl), g) for frames, g, fl in q]
+        for t, _, _ in q4:
+            use.setdefault(t, set()).add(c)
+        swapt.append((c, r, kind, q4))
     # places: a column's tiles load while the camera is VIEW_AHEAD + 1 columns before it
     tile_iv = {t: intervals(u, 0, LIVE - 1, 2) for t, u in use.items()}
     first_spr = PLAYER_TILES + 2 * FIXED_PAIRS
@@ -491,6 +517,7 @@ def convert(name, ident_no):
             ups.setdefault(a, []).append((2, s, pair_data[p]))
             if mirrors:
                 gone.setdefault(b + 1, []).append(s >> 1)
+    ups.setdefault(0, []).extend((4, PLAYER_TILES + 2 * i, d) for i, d in enumerate(fixed_pairs(lay)))
     # animated tiles: a table entry each while they are shown
     offs = {}
     for col in sorted(ups):
@@ -515,8 +542,8 @@ def convert(name, ident_no):
         if col:
             peak_up = max(peak_up, sum(2 if u[0] == 2 else 1 for u in L))
         for u in L:
-            kind = {1: 0, 2: 3 if mirrors else 0, 3: 1}[u[0]]
-            rec.append((u[1] * 32 | 0x4000, u[2], 2 if u[0] == 2 else 1, kind, u[3] if kind == 1 else u[1] >> 1 if kind == 3 else 0))
+            kind = {1: 0, 2: 3 if mirrors else 0, 3: 1, 4: 0}[u[0]]
+            rec.append((u[1] * 32 | 0x4000, u[2], 2 if u[0] in (2, 4) else 1, kind, u[3] if kind == 1 else u[1] >> 1 if kind == 3 else 0))
         rec_n.append(len(rec))
 
     # ------------ metatiles: sets of 256, planar
@@ -537,6 +564,14 @@ def convert(name, ident_no):
         col_set.append(len(sets) - 1)
         b = bytes(sets[-1][m] for m in ms)
         vmap.append(b)
+    # cells with two looks, 20 bytes: column, row, kind, the 4 name table words of each look
+    swaps = b""
+    for c, r, kind, q4 in swapt:
+        a = [at(place_t[t], c) | (f & 1) << 9 | (f >> 1) << 10 | g << 11 for t, g, f in cellt[c][r - top]]
+        b = [at(place_t[t], c) | (f & 1) << 9 | (f >> 1) << 10 | g << 11 for t, f, g in q4]
+        swaps += struct.pack("<HBB8H", c, r, kind, *a, *b)
+    n_swap = len(swapt)
+    swaps += struct.pack("<HBB8H", 0x7000, 0, 0, *[0] * 8)
     set_data = []
     for s in sets:
         L = sorted(s, key=s.get)
@@ -547,6 +582,8 @@ def convert(name, ident_no):
     defs, def_at, items_at = bytearray(), {}, {}
 
     def items(lst):
+        # (draw_objects, gg/src/play.c: the ones well inside the screen are not clipped)
+        assert all(-16 <= dx <= 40 and -16 <= dy <= 40 for dx, dy, _ in lst), lst
         b = bytes([len(lst)]) + b"".join(struct.pack("<bbB", dy, dx, t) for dx, dy, t in lst)
         if b not in items_at:
             items_at[b] = len(defs)
@@ -600,7 +637,7 @@ def convert(name, ident_no):
     mtop = min(top, 48)
     lc = (ROOT / "src" / "level_collision.c").read_text()
     saws = int(re.search(r"\{ level_col_%s, \w+, \d+, \d+, (\d)," % name, lc).group(1))     # (bg_level_info)
-    return dict(flags=flags, saws=saws, deco_ofs=8 * (len(inst[0]) + 1), shown=[(x, y, o, st) for (x, y, _, st), o in zip(shown, ids)], name=name, w=w, top=top, song=song, sky=lay.pal0.index("S"), n_logic=n_logic, rec=rec, rec_n=rec_n,
+    return dict(n_swap=n_swap, swaps=swaps, flags=flags, saws=saws, deco_ofs=8 * (len(inst[0]) + 1), shown=[(x, y, o, st) for (x, y, _, st), o in zip(shown, ids)], name=name, w=w, top=top, song=song, sky=lay.pal0.index("S"), n_logic=n_logic, rec=rec, rec_n=rec_n,
                 sets=set_data, col_set=col_set, vmap=vmap, map=[bytes(c[mtop:]) for c in cols], mtop=mtop,
                 obj=bytes(ob), reloc=reloc, pal=pal, logic=logic, beats=beats, coltab=bytes(coltab))
 
@@ -774,7 +811,7 @@ def main():
             pool.add(d)
         r["misc"], r["off"] = bytearray(), {}
         for tag, d in (("recn", struct.pack("<%dH" % len(r["rec_n"]), *r["rec_n"])), ("logic", r["logic"]),
-                       ("beats", r["beats"]), ("coltab", r["coltab"])):
+                       ("beats", r["beats"]), ("coltab", r["coltab"]), ("swaps", r["swaps"])):
             r["off"][tag] = len(r["misc"])
             r["misc"] += d
         assert len(r["misc"]) <= 16384, r["name"]
@@ -816,10 +853,10 @@ def main():
             b, a = pool.at[data] if data else (0, 0)
             recs += struct.pack("<HBHBBB", cmd, b, a, n, kind, k)
         bm, am = pool.at[r["misc"]]
-        rows.append("    { %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %s }," % (
-            bo, rb, bm, bi, r["top"], r["n_logic"], list(songs).index(r["song"]) if r["song"] else 255, r["sky"], r["flags"], r["saws"], r["w"],
+        rows.append("    { %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %s }," % (
+            bo, rb, bm, bi, r["top"], r["n_logic"], list(songs).index(r["song"]) if r["song"] else 255, r["sky"], r["flags"], r["saws"], r["n_swap"], r["w"],
             len(r["rec_n"]), ", ".join("0x%04X" % v for v in (
-                ao, ao + r["deco_ofs"], ra, *(am + r["off"][t] for t in ("recn", "logic", "beats", "coltab")),
+                ao, ao + r["deco_ofs"], ra, *(am + r["off"][t] for t in ("recn", "logic", "beats", "coltab", "swaps")),
                 ai, ai + 4 * r["w"], ai + 8 * r["w"]))))
     rom += [bytes(b) for b in pb]
     rom += [bytes(recs[k:k + 16384]).ljust(16384, b"\xff") for k in range(0, len(recs), 16384)]

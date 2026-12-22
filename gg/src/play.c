@@ -15,20 +15,22 @@
 #include "music_beats.h"
 #include "cube_icon_frames.h"
 #include "gglevel.h"
+#include "hud.h"
 
 #define SLOT2 (*(volatile uint8_t *)0xFFFF)
 
 // fixed places (page aligned for the drawing code); the stack is above them
 #define ROW_BUF ((uint8_t *)0xD900)     // 128: a map row
 #define QUEUE   ((uint8_t *)0xD980)     // 21 x 6: tiles to send
-#define SAT_Y   ((uint8_t *)0xDA00)     // up to 76
-#define SAT_XT  ((uint8_t *)0xDB00)     // up to 152
-#define ST_OFS  ((uint8_t *)0xDBF0)     // 4: byte offset of the state shown, by object kind
+// 0xDA00, 0xDB00: the sprites (hud.h)
+#define ST_OFS  ((uint8_t *)0xDBF0)     // 6: byte offset of the state shown, by object kind
 #define QUEUE_MAX 20
 
-#define SPR_MAX 64
 #define SKY_AT 400                      // mirror levels: the sky's pattern, 6 rows of 8 tiles (gg/tools/convert.py)
 #define RECORDS_A_FRAME 11              // tiles for the columns to come: they have ~6 frames
+#ifndef TRAIL_LINE
+#define TRAIL_LINE 118u                 // later than this no trail
+#endif
 #define TILES_A_FRAME 26                // sent at most, animated ones too
 
 #ifdef DEBUG_PROFILE
@@ -47,7 +49,6 @@ uint16_t stat_jumps;
 uint8_t debug_mode;
 uint8_t mirror_instant;
 uint16_t cam_portal_y;
-void brick_break(uint16_t col, uint8_t row) BANKED { (void)col; (void)row; }
 static uint8_t setting_cube_cam, setting_old_ship_cam;
 static uint16_t level_map_h = 64;
 
@@ -117,7 +118,7 @@ static uint8_t fur_beats_poll(void) {
 }
 
 // ---- what win_upload sends
-uint8_t u_hs, u_vs, sat_n, q_n;
+uint8_t u_on, u_hs, u_vs, sat_n, q_n;
 uint8_t a_n, a_ofs;                     // animated tiles: entries from a_ptr, their frame's offset
 const uint8_t *a_ptr;
 uint8_t col_on, row_on, pal_on, pal_bank;
@@ -126,6 +127,9 @@ const uint8_t *pal_addr;
 #define COLS_MAX 2
 uint8_t col_buf[COLS_MAX * 14 * 8];     // col_on map columns, 112 bytes each
 uint16_t col_addrs[COLS_MAX];
+uint8_t cell_n;                         // single map cells: name table address, upper 4 bytes, lower 4
+#define CELLS_MAX 4
+uint8_t cell_buf[CELLS_MAX * 10];
 uint8_t cv_n, cv_x[3];                  // the curtain: name table columns (tiles) to cover with the sky
 uint8_t cv_rows[28];                    // its first tile in each name table row (low byte)
 uint8_t anim_tab[160 * 5];              // VRAM command (0: free), bank, address
@@ -304,6 +308,41 @@ static void win_upload(void) __naked {
         .db     0x08
         jr      33$
 40$:
+        ; single cells
+        ld      a, (_cell_n)
+        or      a, a
+        jr      Z, 47$
+        ld      hl, #_cell_buf
+        ld      c, #0xBE
+46$:
+        ld      e, (hl)
+        inc     hl
+        ld      d, (hl)
+        inc     hl
+        ld      b, a
+        ld      a, e
+        out     (0xBF), a
+        ld      a, d
+        out     (0xBF), a
+        ld      a, b
+        outi
+        outi
+        outi
+        outi
+        .db     0x08                    ; ex af, af (alternate)
+        ld      a, e
+        add     a, #64                  ; (a map row starts at a multiple of 128)
+        out     (0xBF), a
+        ld      a, d
+        out     (0xBF), a
+        .db     0x08                    ; ex af, af (alternate)
+        outi
+        outi
+        outi
+        outi
+        dec     a
+        jr      NZ, 46$
+47$:
         ; the curtain
         ld      a, (_cv_n)
         or      a, a
@@ -369,7 +408,7 @@ static void win_upload(void) __naked {
         ld      hl, (_pal_addr)
         call    _outi64
 60$:
-        ld      a, #0xE2                ; screen on
+        ld      a, (_u_on)              ; screen on (not while a level loads)
         out     (0xBF), a
         ld      a, #0x81
         out     (0xBF), a
@@ -589,18 +628,17 @@ static void draw_objects(void) __naked {
         ld      l, a
         ld      h, #0xDB
         exx
+        push    ix                      ; ix = viewb, iy = yb
+        ld      ix, (_viewb)
+        ld      iy, (_yb)
         ld      hl, (_vis_p)
         ; past the objects left behind
 1$:
-        ld      a, (_viewb)
-        ld      c, a
         ld      a, (hl)
-        sub     a, c
+        .db     0xDD, 0x95              ; sub a, ixl
         inc     hl
-        ld      a, (_viewb + 1)
-        ld      c, a
         ld      a, (hl)
-        sbc     a, c
+        .db     0xDD, 0x9C              ; sbc a, ixh
         jp      P, 11$
         ld      de, #7
         add     hl, de
@@ -609,32 +647,24 @@ static void draw_objects(void) __naked {
         dec     hl
         ld      (_vis_p), hl
 2$:
-        ld      a, (_viewb)
-        ld      c, a
         ld      a, (hl)
         inc     hl
-        sub     a, c
+        .db     0xDD, 0x95              ; sub a, ixl
         ld      e, a                    ; e = sprite x
-        ld      a, (_viewb + 1)
-        ld      c, a
         ld      a, (hl)
         inc     hl
-        sbc     a, c
+        .db     0xDD, 0x9C              ; sbc a, ixh
         jp      NZ, 90$                 ; (sorted by x: the rest is further right)
         ld      a, e
         cp      a, #209
         jp      NC, 90$
-        ld      a, (_yb)
-        ld      c, a
         ld      a, (hl)
         inc     hl
-        sub     a, c
+        .db     0xFD, 0x95              ; sub a, iyl
         ld      d, a                    ; d = sprite y
-        ld      a, (_yb + 1)
-        ld      c, a
         ld      a, (hl)
         inc     hl
-        sbc     a, c
+        .db     0xFD, 0x9C              ; sbc a, iyh
         jr      Z, 4$
         inc     a
         jr      NZ, 3$
@@ -671,8 +701,43 @@ static void draw_objects(void) __naked {
         inc     hl
         ld      h, (hl)
         ld      l, a
-        ld      b, (hl)
+        ld      a, (hl)
         inc     hl
+        or      a, a
+        jr      Z, 10$                  ; (a coin taken)
+        ld      b, a
+        ; the whole object inside the screen (its sprites are -16 .. 40 from its place): no clipping
+        ld      a, d
+        sub     a, #24
+        cp      a, #103
+        jr      NC, 7$
+        ld      a, e
+        sub     a, #57
+        cp      a, #111
+        jr      NC, 7$
+6$:
+        ld      a, (hl)
+        inc     hl
+        add     a, d
+        exx
+        ld      (de), a
+        inc     e
+        exx
+        ld      a, (hl)
+        inc     hl
+        add     a, e
+        exx
+        ld      (hl), a
+        inc     l
+        exx
+        ld      a, (hl)
+        inc     hl
+        exx
+        ld      (hl), a
+        inc     l
+        exx
+        djnz    6$
+        jp      10$
 7$:
         ld      a, (hl)
         inc     hl
@@ -726,6 +791,7 @@ static void draw_objects(void) __naked {
         ld      a, #64
 91$:
         ld      (_sat_n), a
+        pop     ix
         ret
     __endasm;
 }
@@ -760,6 +826,109 @@ static const uint8_t mod14[66] = {
 
 typedef struct { const uint8_t *p; uint8_t bank, set; } ColRef;
 
+// ---- cells with a second look (bg_stream.c): fading objects, by their place on the screen (faded with the left
+// edge at 43 .. 127), and bricks, gone when broken. swap_a .. swap_b - 1: the fading ones faded now
+#define BROKEN_MAX 8u                   // (as many as can still be on the screen)
+static uint16_t broken_c[BROKEN_MAX];
+static uint8_t broken_r[BROKEN_MAX];
+uint8_t broken_n;                       // (bg_stream.h)
+static uint8_t broken_i, broken_todo;
+static uint8_t swap_a, swap_b, swap_re;
+extern uint8_t view_rev;
+
+void brick_break(uint16_t col, uint8_t row) BANKED {
+    broken_c[broken_i] = col;
+    broken_r[broken_i] = row;
+    broken_todo |= (uint8_t)(1u << broken_i);
+    broken_i = (uint8_t)(broken_i + 1u) & (BROKEN_MAX - 1u);
+    if (broken_n < BROKEN_MAX) broken_n++;
+    col_loaded = 0xFFFF;
+}
+static const Swap *swap_brick(uint8_t i) {      // broken brick i in the list
+    const Swap *s = L.swaps;
+    uint16_t c = broken_c[i];
+    uint8_t r = broken_r[i];
+    while (s->c < c || (s->c == c && s->r != r)) s++;
+    return (s->c == c) ? s : 0;
+}
+static void swap_words(const Swap *s, uint8_t look, uint8_t *up, uint8_t *low) {
+    const uint8_t *w = (const uint8_t *)s->look[look];
+    if (view_rev) {
+        up[0] = w[2]; up[1] = w[3] ^ 2u; up[2] = w[0]; up[3] = w[1] ^ 2u;
+        low[0] = w[6]; low[1] = w[7] ^ 2u; low[2] = w[4]; low[3] = w[5] ^ 2u;
+    } else {
+        memcpy(up, w, 4);
+        memcpy(low, w + 4, 4);
+    }
+}
+static uint8_t swap_x(uint16_t c) {             // its byte in a name table row
+    uint8_t x = (uint8_t)c;
+    if (view_rev) x = (uint8_t)-x;
+    return (uint8_t)((uint8_t)(x & 15u) << 2);
+}
+static void swap_put(const Swap *s, uint8_t look) {     // this frame, if its row is there
+    uint8_t r = s->r;
+    if ((uint8_t)(r - band) >= 14u || (uint16_t)(col_next - 1u - s->c) > 15u) return;
+    static uint8_t *const at[CELLS_MAX] = { cell_buf, cell_buf + 10, cell_buf + 20, cell_buf + 30 };
+    uint8_t *q = at[cell_n++];
+    uint16_t a = 0x7800u + ((uint16_t)mod14[r] << 7) + swap_x(s->c);
+    q[0] = (uint8_t)a; q[1] = (uint8_t)(a >> 8);
+    swap_words(s, look, q + 2, q + 6);
+}
+// Once a frame in a level with them, after the map's row and columns of the frame are made
+static void swaps_update(void) {
+    SLOT2 = L.b_misc;
+    if (broken_todo) {
+        for (uint8_t i = 0, b = 1; i < BROKEN_MAX; i++, b <<= 1) {
+            if (!(broken_todo & b)) continue;
+            const Swap *s = swap_brick(i);
+            broken_todo &= (uint8_t)~b;
+            if (s) swap_put(s, 1);
+            break;
+        }
+    }
+    // screen x of a column: c * 16 - view (mirrored: 144 - that)
+    uint16_t in = view + (view_rev ? 102u : 128u), out = view + (view_rev ? 17u : 43u);
+    while (swap_b < L.n_swap && cell_n < CELLS_MAX) {
+        const Swap *s = L.swaps + swap_b;
+        if ((s->c << 4) >= in) break;
+        swap_b++;
+        if (!s->kind) swap_put(s, 1);
+    }
+    while (swap_a < swap_b && cell_n < CELLS_MAX) {
+        const Swap *s = L.swaps + swap_a;
+        if ((s->c << 4) >= out) break;
+        swap_a++;
+        if (!s->kind) swap_put(s, 0);
+    }
+    // everything was drawn anew (the view turned round): again
+    if (swap_re == 255u) return;
+    if (swap_re < swap_a) swap_re = swap_a;
+    while (swap_re < swap_b && cell_n < CELLS_MAX) {
+        const Swap *s = L.swaps + swap_re;
+        swap_re++;
+        if (!s->kind) swap_put(s, 1);
+    }
+    if (swap_re >= swap_b) swap_re = 255;
+}
+// map row r was made in ROW_BUF: its cells at their second look
+static void swaps_row(uint8_t r) {
+    SLOT2 = L.b_misc;
+    for (uint8_t i = swap_a; i < swap_b; i++) {
+        const Swap *s = L.swaps + i;
+        if (s->kind || s->r != r) continue;
+        uint8_t *q = ROW_BUF + swap_x(s->c);
+        swap_words(s, 1, q, q + 64);
+    }
+    for (uint8_t i = 0; i < broken_n; i++) {
+        if (broken_r[i] != r || (uint16_t)(col_next - broken_c[i]) > 15u) continue;
+        const Swap *s = swap_brick(i);
+        if (!s) continue;
+        uint8_t *q = ROW_BUF + swap_x(s->c);
+        swap_words(s, 1, q, q + 64);
+    }
+}
+
 static void map_columns_load(uint16_t c) {
     uint8_t r = (uint8_t)(player.y_base >> 4);
     ColRef k[2];
@@ -769,6 +938,11 @@ static void map_columns_load(uint16_t c) {
     memcpy(collision_columns, k[0].p + r, 16);
     SLOT2 = k[1].bank;
     memcpy(collision_columns + 16, k[1].p + r, 16);
+    for (uint8_t i = 0; i < broken_n; i++) {
+        uint16_t d = broken_c[i] - c;
+        uint8_t q = (uint8_t)(broken_r[i] - r);
+        if (d < 2u && q < 16u) collision_columns[(uint8_t)((uint8_t)d << 4) + q] = 0;
+    }
 }
 
 uint8_t view_rev;                       // the mirrored view is shown
@@ -868,6 +1042,7 @@ static void row_prepare(uint8_t r) {
         else expand_row(row_ids + i, out);
         i = j;
     }
+    if (L.n_swap) swaps_row(r);
     row_addr = 0x7800u + ((uint16_t)mod14[r] << 7);
     row_on = 1;
 }
@@ -1063,6 +1238,9 @@ static void player_draw(void) {
     if (fy < 0) fy = 0;
     else if (fy > 144) fy = 144;
     uint8_t y = (uint8_t)((uint8_t)fy + 23u);
+    hud_px = (uint8_t)(x - 48u);
+    hud_py = (uint8_t)fy;
+    hud_tilt = ship_tilt;
     uint8_t g = player.gravity_flipped;
     cube_mirror = g;
     if (player.mode == MODE_SHIP) ship_tilt_update();
@@ -1095,18 +1273,144 @@ static void player_draw(void) {
         x--;
     }
     queue_player(id);
-    SAT_Y[0] = SAT_Y[1] = y;
-    SAT_XT[0] = x; SAT_XT[1] = 0;
-    SAT_XT[2] = (uint8_t)(x + 8u); SAT_XT[3] = 2;
-    sat_n = 2;
+    uint8_t n = sat_n;
+    uint8_t *s = SAT_XT + (uint8_t)(n << 1);
+    SAT_Y[n] = y; SAT_Y[(uint8_t)(n + 1u)] = y;
+    s[0] = x; s[1] = 0;
+    s[2] = (uint8_t)(x + 8u); s[3] = 2;
+    sat_n = n + 2u;
+}
+
+// ---- coins (sp_draw.c): one the player touches flies up for 40 frames
+#define COINS 3u
+uint8_t coins_taken;             // bits
+static uint8_t cf_any, cf_t[COINS];             // frames flying, 0: not
+static uint16_t cf_x[COINS], cf_y[COINS], cf_v[COINS];
+static const uint8_t *cf_def[COINS];    // its drawing (gg/tools/convert.py: kinds 3..5), by state
+
+static void coins_reset(void) {
+    coins_taken = cf_any = 0;
+    SLOT2 = L.b_obj;
+    for (uint8_t i = 0; i < COINS; i++) cf_t[i] = 0;
+    for (const uint8_t *o = L.obj; o[1] != 0x70u; o += 8) {
+        uint8_t k = (uint8_t)(o[6] - 3u);
+        if (k < COINS) cf_def[k] = *(const uint8_t *const *)(o + 4);
+    }
+}
+static void coin_take(uint8_t k, uint16_t x, uint16_t y) {
+    coins_taken |= (uint8_t)(1u << k);
+    cf_any = cf_t[k] = 1; cf_x[k] = x; cf_y[k] = y << 8; cf_v[k] = 0x0200;
+}
+static void coins_fly(void) {
+    if (!cf_any) return;
+    cf_any = 0;
+    for (uint8_t k = 0; k < COINS; k++) {
+        if (!cf_t[k]) continue;
+        uint16_t y = cf_y[k] - (cf_v[k] & 0xFF00u);
+        cf_y[k] = y;
+        cf_v[k] -= 0x0040u;
+        if (++cf_t[k] >= 40u) { cf_t[k] = 0; continue; }
+        cf_any = 1;
+        uint16_t x = cf_x[k] - viewb;
+        uint8_t sy = (uint8_t)((uint8_t)(y >> 8) - (uint8_t)yb);
+        if (x < 33u || x > 208u || sy < 8u || sy > 168u) continue;
+        SLOT2 = L.b_obj;
+        const uint8_t *s = *(const uint8_t *const *)(cf_def[k] + coin_f);
+        // (not sat_n++ in the loop: SDCC took iy for it, where s was)
+        uint8_t i = sat_n;
+        for (uint8_t n = *s++; n; n--, s += 3, i++) {
+            SAT_Y[i] = sy;
+            uint8_t *t = SAT_XT + (uint8_t)(i << 1);
+            t[0] = (uint8_t)((uint8_t)x + s[1]);
+            t[1] = s[2];
+        }
+        sat_n = i;
+    }
 }
 
 // the objects the player touches (sp_draw.c process_sprite_logic: colour triggers are in the colour track)
 typedef struct { uint16_t x, y; uint8_t o, pad; } LObj;
+// The next one worth a look from os_p (its act entry: os_a) on: not used, x < os_end, x >= os_near (the gravity
+// portals, ids 16 .. 19, are wider: any), y within -50 .. 20 of the player's. 0: none (the list ends with x 0xFFFF)
+const LObj *os_p;
+uint8_t *os_a;
+uint16_t os_near, os_end, os_y;
+static uint8_t objects_scan(void) __naked {
+    __asm
+        ld      iy, (_os_end)
+        ld      de, (_os_near)
+        ld      bc, (_os_a)
+        ld      hl, (_os_p)
+1$:
+        ld      a, (hl)
+        .db     0xFD, 0x95              ; sub a, iyl
+        inc     hl
+        ld      a, (hl)
+        .db     0xFD, 0x9C              ; sbc a, iyh
+        jr      NC, 9$
+        ld      a, (bc)
+        or      a, a
+        jr      NZ, 5$
+        dec     hl
+        ld      a, (hl)
+        sub     a, e
+        inc     hl
+        ld      a, (hl)
+        sbc     a, d
+        jr      NC, 2$
+        inc     hl                      ; passed: only a gravity portal
+        inc     hl
+        inc     hl
+        ld      a, (hl)
+        dec     hl
+        dec     hl
+        dec     hl
+        sub     a, #16
+        cp      a, #4
+        jr      NC, 5$
+2$:
+        inc     hl
+        ld      a, (_os_y)
+        sub     a, (hl)
+        exx
+        ld      b, a
+        exx
+        inc     hl
+        ld      a, (_os_y + 1)
+        sbc     a, (hl)
+        jr      NZ, 6$
+        exx
+        ld      a, b
+        exx
+        cp      a, #71
+        jr      NC, 6$
+        dec     hl
+        dec     hl
+        dec     hl
+        ld      (_os_p), hl
+        ld      (_os_a), bc
+        ld      a, #1
+        ret
+5$:
+        inc     hl
+        inc     hl
+6$:
+        inc     hl
+        inc     hl
+        inc     hl
+        inc     bc
+        jr      1$
+9$:
+        xor     a, a
+        ret
+    __endasm;
+}
 static void objects_logic(uint8_t joy) {
     uint16_t px = player.world_x;
     uint16_t py = PLAYER_WORLD_Y();
-    uint16_t p_front, ahead = (uint16_t)(px + 32u), back = (px > 48u) ? (uint16_t)(px - 48u) : 0;
+    uint16_t p_front, back = (px > 48u) ? (uint16_t)(px - 48u) : 0;
+    os_near = (px > 24u) ? (uint16_t)(px - 24u) : 0;
+    os_end = px + 18u;
     t_px = px + 1u;
     if (player.mini) {
         py += MINI_BOX_TOP;
@@ -1122,24 +1426,28 @@ static void objects_logic(uint8_t joy) {
     SLOT2 = L.b_misc;
     const LObj *k = (const LObj *)L.logic + lo_i;
     while (lo_i < L.n_logic && k->x < back) { k++; lo_i++; }
-    for (uint8_t i = lo_i; i < L.n_logic; i++, k++) {
-        uint16_t x = k->x;
-        if (x > ahead) break;
-        if (act[i]) continue;
+    os_p = k;
+    os_a = act + lo_i;
+    os_y = py + 20u;
+    for (; objects_scan(); os_p++, os_a++) {
+        k = os_p;
+        uint8_t *used = os_a;
+        uint16_t x = k->x, y = k->y;
         uint8_t o = k->o;
-        uint16_t y = k->y;
-        int16_t dy = (int16_t)(py - y);
-        if (dy > 50 || dy < -20) continue;
         if ((uint8_t)(o - 16u) < 4u) {
             if (touch_box(x, y, 4, 40, 1, 14)) {
                 uint8_t f = (o >= 18u);
                 if (player.gravity_flipped != f) { player.gravity_flipped = f; player.vel_y.w /= 2; }
-                act[i] = 1;
+                *used = 1;
             }
         } else if (o == OBJ_COIN1 || o == OBJ_COIN2 || o == OBJ_COIN3) {
-            // (the speed test does not collect them)
+            // (p_front, py: the player's box; sp_draw.c)
+            if (x <= p_front && px <= x + 15u && py <= y + 15u && (uint16_t)(py + (player.mini ? 6u : 15u)) >= y) {
+                *used = 1;
+                coin_take((o == OBJ_COIN1) ? 0 : (o == OBJ_COIN2) ? 1u : 2u, x, y);
+            }
         } else if (x <= t_front && px <= x + 24u) {
-            touch_object(&player, o, x, y, joy, &act[i]);
+            touch_object(&player, o, x, y, joy, used);
         }
     }
 }
@@ -1241,12 +1549,17 @@ static void sprites_clip(uint8_t off, uint8_t w) __naked {     // hides those wi
         ld      h, #0
         push    hl
         pop     iy                      ; iyl = w
+        ld      hl, #_hud_n             ; (not the percentage)
+        ld      e, (hl)
         ld      a, (_sat_n)
-        or      a, a
+        sub     a, e
         ret     Z
         ld      b, a
-        ld      hl, #0xDB00
-        ld      de, #0xDA00
+        ld      d, #0xDA
+        ld      a, e
+        add     a, a
+        ld      l, a
+        ld      h, #0xDB
 1$:
         ld      a, (hl)
         sub     a, c
@@ -1270,11 +1583,16 @@ static void curtain_sprites(void) {
 // the mirrored view's sprites: x -> 248 - x
 static void sprites_turn(void) __naked {
     __asm
+        ld      hl, #_hud_n             ; (not the percentage)
+        ld      e, (hl)
         ld      a, (_sat_n)
-        or      a, a
+        sub     a, e
         ret     Z
         ld      b, a
-        ld      hl, #0xDB00
+        ld      a, e
+        add     a, a
+        ld      l, a
+        ld      h, #0xDB
 1$:
         ld      a, #248
         sub     a, (hl)
@@ -1458,7 +1776,9 @@ static void level_start(uint8_t n) {
     disable_interrupts();
     mus_on = 0;
     psg_off();
+    u_on = 0xA2;                        // the sky's colour until the level is there
     for (uint8_t i = 0; i < sizeof(regs); i++) VDP_CMD = regs[i];
+    if (n != level_no) attempt_count = 0;
     lv = &gg_levels[n];
     memcpy(&L, lv, sizeof(L));
     level_no = n;
@@ -1485,6 +1805,8 @@ static void level_start(uint8_t n) {
     player_draw_dy_snap();
     col_loaded = 0xFFFF;
     lo_i = 0;
+    broken_n = broken_i = broken_todo = swap_a = swap_b = cell_n = 0;
+    swap_re = 255;
     vis_a = (uint16_t)L.obj;
     vis_b = (uint16_t)L.deco;
     rod_pulse = rod_fake = deco_big = 0;
@@ -1504,6 +1826,8 @@ static void level_start(uint8_t n) {
     pal_addr = cur_pal; pal_bank = cur_pal_bank; pal_on = 1;
     sat_n = 0; a_n = 0; row_on = 0; col_on = 0;
     view_set();
+    coins_reset();
+    hud_start(max_scroll_px, cam_py);
     while (rec_i != rec_goal) { records_take(QUEUE_MAX - 2u); win_upload(); pal_on = 0; }
     q_n = 0;
     for (col_next = 0; col_next < 11u; col_next++) { col_on = 0; column_prepare(col_next); win_upload(); }
@@ -1517,8 +1841,38 @@ static void level_start(uint8_t n) {
         mus_on = 1;
     }
     vbl_n = 0;
+    u_on = 0xE2;
     (void)VDP_CMD;
     enable_interrupts();
+}
+
+// the player died: the music stops, a crash, the effect for 38 frames (death_effect.c)
+static void death_show(void) {
+    // the GBC's crash: volume 15, a step down every 2/64 s, as steps of 2 dB, by frame / 2
+    static const uint8_t vol[16] = { 0, 0, 1, 1, 2, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 15 };
+    mus_on = 0;
+    psg_off();
+    GG_SOUND_PAN = 0xFF;
+    PSG = 0xE4;
+    uint8_t hs = u_hs, vs = u_vs;
+    q_n = a_n = row_on = col_on = cv_n = cell_n = pal_on = 0;
+    for (uint8_t f = 0; f < 38u; f++) {
+        PSG = 0xF0u | ((f < 32u) ? vol[f >> 1] : 15u);
+        if (f < 6u) {
+            u_hs = (uint8_t)(hs - death_shake[f][0]);
+            uint8_t v = (uint8_t)(vs + death_shake[f][1]);
+            u_vs = (v == 0xFFu) ? 223u : (v == 224u) ? 0 : v;
+        }
+        sat_n = 0;
+        death_sprites(f);
+        uint8_t v;
+        do v = VCOUNTER; while (v < 168u || v >= 192u);
+        win_upload();
+        v = vbl_n;
+        enable_interrupts();
+        while (vbl_n == v) ;
+    }
+    psg_off();
 }
 
 const uint8_t start_level = 0;          // (gg/tools/route.py writes it into the ROM)
@@ -1595,6 +1949,7 @@ void main(void) {
         died = 0; player.dead = 0;
 #endif
         if (died) {
+            death_show();
             level_start(level_no);
             vis_n = vbl_n;
             continue;
@@ -1639,6 +1994,13 @@ void main(void) {
             uint8_t n = (uint8_t)(blocks + (uint8_t)(cv_n * 6u) + (row_on ? 6u : 0));
             if (n < 28u) blocks += pairs_reload((uint8_t)(28u - n));
         }
+        cell_n = 0;
+        if (L.n_swap) {
+            if (fx == FX_LOAD) {                // (once the columns are there)
+                swap_re = swap_a;
+                broken_todo = (uint8_t)(0xFFu >> (uint8_t)(BROKEN_MAX - broken_n));
+            } else if (fx != FX_CLOSE && fx != FX_CLOSED && !row_on) swaps_update();    // (a row is sent after the cells)
+        }
         pal_on = 0;
         if (cam_px >= pal_next) {
             SLOT2 = L.b_idx;
@@ -1672,16 +2034,24 @@ void main(void) {
         if (++obj_tick >= 5u) { obj_tick = 0; obj_f = (uint8_t)(obj_f + 2u) & 7u; }
         ST_OFS[2] = obj_f;
         if (++coin_tick >= 5u) { coin_tick = 0; coin_f += 2; if (coin_f >= 12u) coin_f = 0; }
-        ST_OFS[3] = coin_f;
+        ST_OFS[3] = (coins_taken & 1u) ? 12u : coin_f;
+        ST_OFS[4] = (coins_taken & 2u) ? 12u : coin_f;
+        ST_OFS[5] = (coins_taken & 4u) ? 12u : coin_f;
+        hud_percent(cam_px);
         {
             uint8_t q0 = q_n;
             player_draw();
             if (q_n != q0) blocks += 4;
         }
-        if (fx == FX_CLOSED || fx == FX_LOAD) sat_n = 0;    // nothing shows
+        if (fx == FX_CLOSED || fx == FX_LOAD) sat_n = hud_n;    // nothing of the level shows
         else {
+            hud_attempt();
+            coins_fly();
             vis_p = vis_a; draw_objects(); vis_a = vis_p;
             if (sat_n < SPR_MAX) { vis_p = vis_b; draw_objects(); vis_b = vis_p; }
+            // the trail gets what the others left: sprites, and time in the frame (as on the GBC)
+            if (fx != FX_IDLE) hud_trail_reset();
+            else if ((int8_t)(uint8_t)(vbl_n - vis_n) <= 0 && VCOUNTER < TRAIL_LINE) hud_trail();
             if (view_rev) sprites_turn();
             if (fx == FX_CLOSE) curtain_sprites();
         }
