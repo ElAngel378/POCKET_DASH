@@ -1,11 +1,12 @@
-# Game Gear version (steps 2 to 5)
+# Game Gear version
 
 All 21 levels complete: the game's real physics and objects, music, scrolling, animated tiles, colour triggers, the
 mirrored view, percentage, ATTEMPT, death effect, coins, trail, fading objects, bricks and the level's end. Menus,
-saves, pause, practice mode, NEW BEST, LEVEL COMPLETE and the sounds: below. No parallax yet.
+saves, pause, practice mode, NEW BEST, LEVEL COMPLETE, the sounds and the parallax: below.
 
     python gg/tools/songs.py            # songs -> gg/gen (needs ../fur2gb; minutes the first time, then cached)
     python gg/tools/convert.py          # levels -> gg/gen/data.bin (5 s)
+    python gg/tools/looks.py            # icons, players, sounds -> gg/gen/looks.bin (after convert.py)
     python gg/tools/build.py native     # -> gg/build/native.gg  (the whole game)
 
 Measuring (whole levels along their portals and pads, collision on, no death; prints drops and cycles):

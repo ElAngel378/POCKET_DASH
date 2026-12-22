@@ -160,6 +160,7 @@ def make():
     """{name: data} (kept in gg/build until something changes)"""
     key = hashlib.md5(Path(__file__).read_bytes() + b"".join((ROOT / "src/sfx" / s[1]).read_bytes() for s in SOUNDS)).hexdigest()
     c = ROOT / "gg/build/sfx.json"
+    c.parent.mkdir(exist_ok=True)
     if c.exists():
         j = json.loads(c.read_text())
         if j["key"] == key:
