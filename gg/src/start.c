@@ -14,6 +14,7 @@
 #include "look.h"
 #include "icon_catalog.h"
 #include "over.h"
+#include "finish.h"
 
 #define SLOT2 (*(volatile uint8_t *)0xFFFF)
 #define ST_OFS  ((uint8_t *)0xDBF0)     // 6: byte offset of the state shown, by object kind
@@ -76,6 +77,7 @@ uint8_t level_joypad(void) {
 }
 uint8_t practice;                       // practice mode
 uint8_t jump_off;
+uint8_t entering;                       // the level comes out of the dark
 
 
 void psg_off(void) { PSG = 0x9F; PSG = 0xBF; PSG = 0xDF; PSG = 0xFF; }
@@ -100,6 +102,10 @@ void level_start(uint8_t n) {
     jump_off = 0;
     u_on = 0xA2;                        // the sky's colour until the level is there
     for (uint8_t i = 0; i < sizeof(regs); i++) VDP_CMD = regs[i];
+    if (entering) {                     // black, whatever the menus left
+        VDP_CMD = 0; VDP_CMD = 0xC0;
+        for (uint8_t i = 0; i < 64u; i++) VDP_DATA = 0;
+    }
     if (n != level_no) attempt_count = 0;
     lv = &gg_levels[n];
     memcpy(&L, lv, sizeof(L));
@@ -147,6 +153,7 @@ void level_start(uint8_t n) {
     player_draw_dy_snap();
     look_take();
     pal_take();
+    if (entering) { memset(fx_pal, 0, 64); FX_PAL_SEND(); }
     sat_n = 0; a_n = 0; row_on = 0; col_on = 0;
     view_set();
     SLOT2 = L.b_misc;
@@ -167,6 +174,12 @@ void level_start(uint8_t n) {
         if (keep) enable_interrupts();
     }
     col_on = 0;
+    if (entering) {
+        entering = 0;
+        u_on = 0xE2;
+        enable_interrupts();
+        level_fade(1);
+    }
     if (!keep) {
     beat_bank = L.b_misc; beat_0 = L.beats;
     mus_again = 1;
@@ -189,6 +202,7 @@ void level_start(uint8_t n) {
 
 // the player died: the music stops, a crash, the effect for 38 frames (death_effect.c)
 void death_show(void) {
+    run_save();
     // the GBC's crash: volume 15, a step down every 2/64 s, as steps of 2 dB, by frame / 2
     static const uint8_t vol[16] = { 0, 0, 1, 1, 2, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 15 };
     uint8_t keep = practice && mus_on, prev = 0xFF, away = 0;
@@ -196,21 +210,25 @@ void death_show(void) {
     if (setting_sfx_enabled) PSG = 0xE4;
     uint8_t hs = u_hs, vs = u_vs;
     q_n = a_n = row_on = col_on = cv_n = cell_n = pal_on = 0;
-    for (uint8_t f = 0; f < 38u; f++) {
+    // INST RESPWN: no effect, only the crash's start
+    uint8_t n = !setting_effects_enabled ? 8u : new_best ? NEW_BEST_FRAMES : 38u;
+    for (uint8_t f = 0; f < n; f++) {
         if (f < 32u && setting_sfx_enabled) PSG = 0xF0u | vol[f >> 1];     // (over the practice song's drums)
         else if (f == 32u) PSG = 0xFF;
-        if (practice) {                 // DOWN, SELECT: a checkpoint less
-            uint8_t j = buttons();
-            if (j & (uint8_t)~prev & (J_DOWN | J_SELECT)) away++;
-            prev = j;
+        uint8_t j = buttons(), down = j & (uint8_t)~prev;
+        prev = j;
+        if (practice && (down & (J_DOWN | J_SELECT))) away++;       // a checkpoint less
+        if (f >= 38u && (down & (J_A | J_START))) break;            // a new best stays a bit longer
+        sat_n = q_n = pal_on = 0;
+        if (setting_effects_enabled) {
+            if (f < 6u) {
+                u_hs = (uint8_t)(hs - death_shake[f][0]);
+                uint8_t v = (uint8_t)(vs + death_shake[f][1]);
+                u_vs = (v == 0xFFu) ? 223u : (v == 224u) ? 0 : v;
+            }
+            if (new_best) new_best_frame(f);
+            death_sprites(f);
         }
-        if (f < 6u) {
-            u_hs = (uint8_t)(hs - death_shake[f][0]);
-            uint8_t v = (uint8_t)(vs + death_shake[f][1]);
-            u_vs = (v == 0xFFu) ? 223u : (v == 224u) ? 0 : v;
-        }
-        sat_n = 0;
-        death_sprites(f);
         uint8_t v;
         do v = VCOUNTER; while (v < 168u || v >= 192u);
         win_upload();

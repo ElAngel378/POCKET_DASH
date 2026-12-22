@@ -12,6 +12,7 @@
 
 uint8_t hud_n, hud_px, hud_py, hud_tilt;
 uint16_t attempt_count;
+extern uint16_t stat_attempts;           // (src/stats.c)
 
 static void put(uint8_t x, uint8_t y, uint8_t tile) {
     uint8_t n = sat_n;
@@ -79,6 +80,7 @@ void hud_start(uint16_t max_scroll, uint16_t cam_y) {
     pct_next();
     pct_digits();
     if (attempt_count < 9999u) attempt_count++;
+    stat_attempts++;
     uint16_t v = attempt_count;
     uint8_t n = 0;
     uint8_t d[4];

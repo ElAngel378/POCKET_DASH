@@ -20,6 +20,7 @@
 #include "settings.h"
 #include "look.h"
 #include "over.h"
+#include "finish.h"
 
 #define SLOT2 (*(volatile uint8_t *)0xFFFF)
 
@@ -1504,8 +1505,12 @@ volatile uint8_t dbg_cp;
 static uint8_t level_next(void) { return ((uint8_t)(level_no + 1u) < gg_level_count) ? (uint8_t)(level_no + 1u) : 0; }
 
 static void play(uint8_t n) {
+again:
     practice = cp_n = 0;
     attempt_count = 0;
+#ifndef DEBUG_PROFILE
+    entering = 1;
+#endif
     level_start(n);
     uint8_t vis_n = vbl_n, prev = 0;
 
@@ -1531,7 +1536,7 @@ static void play(uint8_t n) {
 #ifndef DEBUG_PROFILE
         if ((down & J_START) && !end_st && fx == FX_IDLE) {
             uint8_t r = pause_run();
-            if (r == PAUSE_MENU) return;
+            if (r == PAUSE_MENU) { stats_save(); level_fade(0); return; }
             if (r) { prev = 0; level_start(level_no); }
             else {
                 prev = level_joypad();
@@ -1556,6 +1561,13 @@ static void play(uint8_t n) {
             pal_x += SCROLL_SPEED_FP >> 8;
             uint8_t s = end_step();
             if (!s) {
+#ifndef DEBUG_PROFILE
+                s = level_complete();
+                mus_on = 0;
+                psg_off();
+                if (s) goto again;
+                return;
+#endif
                 level_start(level_next());
                 vis_n = vbl_n;
                 continue;

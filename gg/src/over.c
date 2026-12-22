@@ -170,8 +170,12 @@ uint8_t pause_run(void) BANKED {
     }
     sat_n = 0;
     frame();
-    if (out != PAUSE_MENU) {
-        cells_write(0);
+    cells_write(0);
+    if (out == PAUSE_MENU) {
+        u_hs = hs; u_vs = vs;
+        pal_addr = PAL_RAM; pal_on = 1;
+        frame();
+    } else {
         if (practice) mus_on = mus;
         if (!out) {
             fixed_load();
