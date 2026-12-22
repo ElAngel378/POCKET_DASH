@@ -19,6 +19,7 @@
 #include "play.h"
 #include "settings.h"
 #include "look.h"
+#include "over.h"
 
 #define SLOT2 (*(volatile uint8_t *)0xFFFF)
 
@@ -86,6 +87,8 @@ static void vbl(void) {
             SLOT2 = mus_bank = mus_loop_bank;
             q = mus_loop;
             h = *q++;
+            mus_frame = 0;
+            mus_again = 1;
         }
         if (h == 0x7E) {
             mus_on = 0;
@@ -112,11 +115,14 @@ GgLevel L;                       // a copy in RAM: fixed addresses
 // ---- the song's hits
 const uint8_t *beat_p;
 uint16_t beat_f;
-uint8_t beat_c;
+uint8_t beat_c, beat_bank;
+const uint8_t *beat_0;
+volatile uint8_t mus_again;
 static uint8_t fur_beats_poll(void) {
+    if (mus_again) { mus_again = 0; beat_p = beat_0; beat_f = 0; beat_c = 0; }
     if (mus_frame < beat_f) return 0;
     uint8_t c = beat_c;
-    SLOT2 = L.b_misc;
+    SLOT2 = beat_bank;
     beat_f = *(const uint16_t *)beat_p;
     beat_c = beat_p[2];
     beat_p += 3;
@@ -1495,6 +1501,8 @@ const uint8_t start_level = 0;          // (gg/tools/route.py writes it into the
 static uint8_t level_next(void) { return ((uint8_t)(level_no + 1u) < gg_level_count) ? (uint8_t)(level_no + 1u) : 0; }
 
 static void play(uint8_t n) {
+    practice = cp_n = 0;
+    attempt_count = 0;
     level_start(n);
     uint8_t vis_n = vbl_n, prev = 0;
 
@@ -1505,15 +1513,23 @@ static void play(uint8_t n) {
         joy = bot_joy;
 #endif
         uint8_t down = joy & (uint8_t)~prev;
+        prev = joy;
 #ifndef DEBUG_PROFILE
-        if (down & J_START) { mus_on = 0; psg_off(); return; }
-#endif
-        if (down & (J_RIGHT | J_LEFT)) {      // the next level, or the one before
-            level_start((down & J_LEFT) ? (uint8_t)((level_no ? level_no : gg_level_count) - 1u) : level_next());
-            vis_n = vbl_n; prev = joy;
+        if ((down & J_START) && !end_st && fx == FX_IDLE) {
+            uint8_t r = pause_run();
+            if (r == PAUSE_MENU) return;
+            if (r) { prev = 0; level_start(level_no); }
+            else {
+                prev = level_joypad();
+                player.last_joy = prev;
+                jump_off = 1;
+                hud_again();
+            }
+            vis_n = vbl_n;
             continue;
         }
-        prev = joy;
+        if (practice && !end_st) cp_frame(down);
+#endif
         uint8_t below = 0;
         if (!end_st) {
             uint16_t s = (uint16_t)scroll_acc + SCROLL_SPEED_FP;
@@ -1571,7 +1587,7 @@ static void play(uint8_t n) {
         if (died) {
             death_show();
             level_start(level_no);
-            vis_n = vbl_n;
+            vis_n = vbl_n; prev = 0;
             continue;
         }
         }
@@ -1678,6 +1694,7 @@ static void play(uint8_t n) {
         if (fx == FX_CLOSED || fx == FX_LOAD) sat_n = hud_n;    // nothing of the level shows
         else {
             hud_attempt();
+            if (practice) cp_draw();
             coins_fly();
             vis_p = vis_a; draw_objects(); vis_a = vis_p;
             if (sat_n < SPR_MAX) { vis_p = vis_b; draw_objects(); vis_b = vis_p; }

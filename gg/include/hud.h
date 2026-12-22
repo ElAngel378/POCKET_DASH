@@ -24,6 +24,7 @@ void hud_attempt(void);
 void hud_trail(void);                   // last
 void hud_trail_reset(void);
 void death_sprites(uint8_t frame);
+void hud_again(void);
 void hud_complete(void);                // 100%
 // the level's end (gg/src/end.c)
 #define END_AHEAD 104u

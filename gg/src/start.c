@@ -13,6 +13,7 @@
 #include "settings.h"
 #include "look.h"
 #include "icon_catalog.h"
+#include "over.h"
 
 #define SLOT2 (*(volatile uint8_t *)0xFFFF)
 #define ST_OFS  ((uint8_t *)0xDBF0)     // 6: byte offset of the state shown, by object kind
@@ -61,15 +62,20 @@ void pal_take(void) {
 
 // Up jumps too, and button 1 (GBDK: J_B) unless it places checkpoints; FLIP A/B: the other button does
 uint8_t level_joypad(void) {
-    uint8_t joy = joypad();
+    uint8_t joy = buttons();
     if (setting_flip_ab) {
         uint8_t ab = joy & (J_A | J_B);
         if (ab == J_A || ab == J_B) joy ^= (J_A | J_B);
     }
     if ((joy & J_UP) || (!practice && (joy & J_B))) joy |= J_A;
+    if (jump_off) {
+        if (joy & J_A) joy &= (uint8_t)~J_A;
+        else jump_off = 0;
+    }
     return joy;
 }
 uint8_t practice;                       // practice mode
+uint8_t jump_off;
 
 
 void psg_off(void) { PSG = 0x9F; PSG = 0xBF; PSG = 0xDF; PSG = 0xFF; }
@@ -87,9 +93,11 @@ static void look_take(void) {
 
 void level_start(uint8_t n) {
     static const uint8_t regs[] = { 0x26, 0x80, 0xA2, 0x81, 0xFF, 0x82, 0xFF, 0x85, 0xFB, 0x86, 0x00, 0x87, 0xFF, 0x8A };
+    // practice mode: the song goes on, from the last checkpoint
+    uint8_t cp = practice && cp_n, keep = practice && mus_on, coins = (cp && n == level_no) ? coins_taken : 0;
     disable_interrupts();
-    mus_on = 0;
-    psg_off();
+    if (!keep) { mus_on = 0; psg_off(); }
+    jump_off = 0;
     u_on = 0xA2;                        // the sky's colour until the level is there
     for (uint8_t i = 0; i < sizeof(regs); i++) VDP_CMD = regs[i];
     if (n != level_no) attempt_count = 0;
@@ -100,7 +108,6 @@ void level_start(uint8_t n) {
     memset(pair_tab, 0, sizeof(pair_tab));
     SLOT2 = L.b_misc;
     memcpy(scratch_buf, L.coltab, 256);
-    beat_p = L.beats; beat_f = 0; beat_c = 0;
     memset(act, 0, sizeof(act));
     memset(anim_tab, 0, sizeof(anim_tab));
     anim_hi = anim_i = anim_f = anim_tick = 0;
@@ -116,7 +123,6 @@ void level_start(uint8_t n) {
     player_init(&player, 0, 240);
     player.orb_buffered = 0;
     player.y_base = Y_BASE_MAX;
-    player_draw_dy_snap();
     col_loaded = 0xFFFF;
     lo_i = 0;
     broken_n = broken_i = broken_todo = swap_a = swap_b = cell_n = 0;
@@ -137,6 +143,8 @@ void level_start(uint8_t n) {
     cur_pal = *(const uint8_t *const *)(pal_q + 2); cur_pal_bank = pal_q[4];
     pal_q += 5;
     pal_next = *(const uint16_t *)pal_q;
+    if (cp) { cp_take(); band = band_for(cam_py); }
+    player_draw_dy_snap();
     look_take();
     pal_take();
     sat_n = 0; a_n = 0; row_on = 0; col_on = 0;
@@ -145,19 +153,34 @@ void level_start(uint8_t n) {
     memcpy(end_tile, L.endt, sizeof(end_tile));
     end_reset();
     coins_reset();
+    coins_taken = coins;
     hud_start(max_scroll_px, cam_py);
+    if (cp) cp_tiles();
     while (rec_i != rec_goal) { records_take(QUEUE_MAX - 2u); win_upload(); pal_on = 0; }
     q_n = 0;
-    for (col_next = 0; col_next < 11u; col_next++) { col_on = 0; column_prepare(col_next); win_upload(); }
-    col_goal = 11;
+    col_goal = cam_col + 11u;
+    if (col_goal > L.w) col_goal = L.w;
+    for (col_next = view >> 4; col_next < col_goal; col_next++) {
+        col_on = 0;
+        column_prepare(col_next);
+        win_upload();
+        if (keep) enable_interrupts();
+    }
     col_on = 0;
+    if (!keep) {
+    beat_bank = L.b_misc; beat_0 = L.beats;
+    mus_again = 1;
     mus_frame = 0;
-    if (L.song != 255u && setting_music_enabled) {
+    if (practice) {
+        if (setting_music_enabled) { practice_song(); mus_on = 1; }
+    } else if (L.song != 255u && setting_music_enabled) {
         const GgSong *s = &gg_songs[L.song];
         mus_bank = s->bank; mus_p = s->p;
         mus_loop_bank = s->loop_bank; mus_loop = s->loop;
         mus_on = 1;
     }
+    }
+    disable_interrupts();
     vbl_n = 0;
     u_on = 0xE2;
     (void)VDP_CMD;
@@ -168,14 +191,19 @@ void level_start(uint8_t n) {
 void death_show(void) {
     // the GBC's crash: volume 15, a step down every 2/64 s, as steps of 2 dB, by frame / 2
     static const uint8_t vol[16] = { 0, 0, 1, 1, 2, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 15 };
-    mus_on = 0;
-    psg_off();
-    GG_SOUND_PAN = 0xFF;
+    uint8_t keep = practice && mus_on, prev = 0xFF, away = 0;
+    if (!keep) { mus_on = 0; psg_off(); GG_SOUND_PAN = 0xFF; }
     if (setting_sfx_enabled) PSG = 0xE4;
     uint8_t hs = u_hs, vs = u_vs;
     q_n = a_n = row_on = col_on = cv_n = cell_n = pal_on = 0;
     for (uint8_t f = 0; f < 38u; f++) {
-        PSG = 0xF0u | ((f < 32u && setting_sfx_enabled) ? vol[f >> 1] : 15u);
+        if (f < 32u && setting_sfx_enabled) PSG = 0xF0u | vol[f >> 1];     // (over the practice song's drums)
+        else if (f == 32u) PSG = 0xFF;
+        if (practice) {                 // DOWN, SELECT: a checkpoint less
+            uint8_t j = buttons();
+            if (j & (uint8_t)~prev & (J_DOWN | J_SELECT)) away++;
+            prev = j;
+        }
         if (f < 6u) {
             u_hs = (uint8_t)(hs - death_shake[f][0]);
             uint8_t v = (uint8_t)(vs + death_shake[f][1]);
@@ -190,5 +218,6 @@ void death_show(void) {
         enable_interrupts();
         while (vbl_n == v) ;
     }
-    psg_off();
+    if (!keep) psg_off();
+    while (away--) cp_remove();
 }

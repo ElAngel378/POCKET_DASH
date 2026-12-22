@@ -49,6 +49,7 @@ void hud_complete(void) {
     pct_n = 4;
     pct_x = 48u + 80u - 16u;
 }
+void hud_again(void) { pct_new = 1; }       // the sprite table was used for something else
 void hud_percent(uint16_t cam_x) {
     if (cam_x >= thr && pct < 99u) {
         do { pct++; pct_next(); } while (cam_x >= thr && pct < 99u);
@@ -86,6 +87,7 @@ void hud_start(uint16_t max_scroll, uint16_t cam_y) {
     for (uint8_t i = 0; i < n; i++) att_num[i] = FIX_TILE(d[(uint8_t)(n - 1u - i)]);
     if (n == 1u) { att_x = 60; att_dx = 64; att_dy = 0; }
     else { att_x = 68; att_dx = (uint8_t)(28u - (uint8_t)(n << 2)); att_dy = 10; }
+    att_x += viewb + 48u;
     att_y = cam_y + ATT_Y;
     att_on = 1;
     hud_trail_reset();

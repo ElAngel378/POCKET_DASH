@@ -21,6 +21,7 @@ SUBS = {
     "save_manager.c": [("((volatile uint8_t *)0xA000)", "((volatile uint8_t *)0x8000)"),
                        # (the Z80 library has no 16 x 16 -> 32 multiplication)
                        ("((uint32_t)cam_x * 100u)", "(((uint32_t)cam_x << 6) + ((uint32_t)cam_x << 5) + ((uint32_t)cam_x << 2))")],
+    "stats_page.c": [("#define BG_BANK 28 ", "#define BG_BANK 3 ")],
     "stats.c": [("(0xA000u + STATS_OFS)", "(0x8000u + STATS_OFS)")],
     "state_intro.c": [("#define PAGE_SCY    144 ", "#define PAGE_SCY    0 "), ("uint8_t mapy = t & 31u;", "uint8_t mapy = (uint8_t)(t - STRIP_ROWS);"),
                       ('"`GAME BOY AND",\n    "`GAME BOY COLOR",', '"`GAME GEAR",\n    "",')],

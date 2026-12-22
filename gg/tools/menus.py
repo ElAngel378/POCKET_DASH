@@ -19,7 +19,7 @@ local K={%s} local function rd(a) return emu.read(a,M) end local function w16(a)
 %s
 emu.addEventCallback(function() local i={} for _,k in ipairs(K) do if f>=k[1] and f<=k[2] then i[k[3]]=true end end emu.setInput(i,0) end, emu.eventType.inputPolled)
 emu.addEventCallback(function() f=f+1 if S[f] then local s=emu.takeScreenshot() print("P "..f.." "..rd(%d).." "..(s:gsub('.',function(c) return string.format('%%02x',c:byte()) end))) end if f>%d then emu.stop(0) end end, emu.eventType.endFrame)
-""" % (",".join(map(str, shots)), ",".join("{%d,%d,'%s'}" % k for k in keys), re.sub(r"\$(\w+)", lambda m: str(sym[m[1]]), lua), sym["sh_over"], max(shots)))
+""" % (",".join(map(str, shots)), ",".join("{%d,%d,'%s'}" % (a, b, "pause" if k == "start" else k) for a, b, k in keys), re.sub(r"\$(\w+)", lambda m: str(sym[m[1]]), lua), sym["sh_over"], max(shots)))
         o = subprocess.run([R.MESEN, "--testrunner", str(Path(t) / "n.gg"), str(Path(t) / "n.lua")], capture_output=True, text=True, timeout=200).stdout.splitlines()
     im, rest = {}, []
     for l in dict.fromkeys(o):

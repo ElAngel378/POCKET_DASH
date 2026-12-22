@@ -80,6 +80,8 @@ extern uint8_t cur_pal_bank;
 extern uint8_t pl_rgb[2][3], practice;
 void pal_take(void);
 uint8_t level_joypad(void);
+// GBDK's joypad() has no START on the Game Gear
+#define buttons() ((uint8_t)((uint8_t)(~JOY_PORT1 & 0x3Fu) | ((GG_STATE & 0x80u) ? 0 : J_START)))
 // The menus' memory (shim.c), theirs again after a level: the level's colours with the player's (64), the
 // curtain's (64)
 extern uint8_t level_ram[];
