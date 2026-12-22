@@ -155,12 +155,12 @@ def colour_track(level, objs, lay, end_x):
         return p0, p1 + [0] * (16 - len(p1))
     out = [(0,) + words()]
     fp, cam, k, frame = 0, 0, 0, 0
-    while cam < end_x:
+    while cam < end_x + 480:                # (the level's end: the camera stands, the fades go on)
         fp += SPEED
         cam = fp >> 8
         frame += 1
         hit = False
-        while k < len(trig) and cam + 160 >= trig[k][0]:
+        while k < len(trig) and min(cam, end_x) + 160 >= trig[k][0]:
             x, o, y = trig[k]
             k += 1
             if o < 176:
@@ -434,6 +434,11 @@ def convert(name, ident_no):
             else:
                 iv.append([a, b])
         pair_iv[p] = iv
+    # the end wall's glow and particles (gg/src/end.c): each tile pair in its 4 flips, there for the last stretch
+    end_col = (w - 10) * 16 - 104 >> 4
+    end_p = [pair_of([(0, 36 + 2 * k, 7, f & 1, f >> 1)]) for k in range(14) for f in range(4)]
+    for i, p in enumerate(dict.fromkeys(end_p)):
+        pair_iv.setdefault(p, []).append([end_col - 12 + i // 4, w])
 
     # ------------ background tiles
     tile_no, tiles = {}, []           # frames -> number
@@ -637,7 +642,7 @@ def convert(name, ident_no):
     mtop = min(top, 48)
     lc = (ROOT / "src" / "level_collision.c").read_text()
     saws = int(re.search(r"\{ level_col_%s, \w+, \d+, \d+, (\d)," % name, lc).group(1))     # (bg_level_info)
-    return dict(n_swap=n_swap, swaps=swaps, flags=flags, saws=saws, deco_ofs=8 * (len(inst[0]) + 1), shown=[(x, y, o, st) for (x, y, _, st), o in zip(shown, ids)], name=name, w=w, top=top, song=song, sky=lay.pal0.index("S"), n_logic=n_logic, rec=rec, rec_n=rec_n,
+    return dict(endt=bytes(at(place_p[p], w - 1) for p in end_p), n_swap=n_swap, swaps=swaps, flags=flags, saws=saws, deco_ofs=8 * (len(inst[0]) + 1), shown=[(x, y, o, st) for (x, y, _, st), o in zip(shown, ids)], name=name, w=w, top=top, song=song, sky=lay.pal0.index("S"), n_logic=n_logic, rec=rec, rec_n=rec_n,
                 sets=set_data, col_set=col_set, vmap=vmap, map=[bytes(c[mtop:]) for c in cols], mtop=mtop,
                 obj=bytes(ob), reloc=reloc, pal=pal, logic=logic, beats=beats, coltab=bytes(coltab))
 
@@ -718,6 +723,12 @@ def player_images():
     for k in range(5):
         im[192 + k] = image(79 + k)
 
+    # the ship's spin into the end wall, 15 degrees a step (gameplay.c ship_spin_img)
+    for s in range(24):
+        k = (15, 10, 5, 0, 31, 32, 33, 34, 35, 30, 25, 20)[s % 12]
+        t = image(24 + k if k < 31 else 100 + k - 31)
+        im[95 + s] = turn(t) if (s % 12 >= 9) != (s >= 12) else t
+
     def mini(t):                # one 8 x 8 image in the top half
         return [t, blank, blank, blank]
     for k in range(16):
@@ -731,11 +742,15 @@ def player_images():
     for k in range(12):
         t = GC.gb_tiles(mc[(32 * 12 + k) * n_mc:(32 * 12 + k) * n_mc + 16])[0]
         im[216 + k], im[228 + k] = mini(t), mini(hflip(vflip(t)))
+    for s in range(12):         # the mini ship's, 30 degrees a step (mini_spin_img)
+        k = (2, 0, 16, 17, 18, 4)[s % 6]
+        t = image(84 + k if k < 16 else 105 + k - 16)[0]
+        im[176 + s] = mini(hflip(vflip(t)) if (s % 6 == 5) != (s >= 6) else t)
     out = bytearray()
     for g in range(4):          # upright, upside down, both again for the mirrored view
         for i in range(256):
             m = im.get(i, [blank] * 4)
-            tilted = 64 <= i < 128 or 192 <= i < 197 or 200 <= i < 205 or 213 <= i < 216 or 240 <= i < 243
+            tilted = 64 <= i < 128 or 176 <= i < 188 or 192 <= i < 197 or 200 <= i < 205 or 213 <= i < 216 or 240 <= i < 243
             if g & 1 and tilted:
                 m = flip_y(m)
             if g & 2:
@@ -791,6 +806,12 @@ def main():
     d = player_images()
     b_player = 2 + len(rom)
     rom += [d[k:k + 16384] for k in range(0, len(d), 16384)]
+    b_end = 2 + len(rom)
+    v = re.search(r"end_particle_steps\[[^=]*=\s*\{(.*)\};", (ROOT / "src" / "graphics" / "end_particles.c").read_text(), re.S)[1]
+    v = [int(x, 0) for x in re.findall(r"0x[0-9a-fA-F]+|\d+", re.sub(r"//[^\n]*|/\*.*?\*/", "", v))]
+    assert len(v) == 128 * 16 * 4
+    # y, x, tile pair * 4 + flips
+    rom += [b"".join(bytes((v[i], v[i + 1], (v[i + 2] - 36) * 2 + (v[i + 3] >> 5 & 3))) for i in range(0, len(v), 4)).ljust(16384, b"\xff")]
     b_sets, sets = 2 + len(rom), {}
     for r in levels:
         r["set_no"] = [sets.setdefault(s, len(sets)) for s in r["sets"]]
@@ -811,7 +832,7 @@ def main():
             pool.add(d)
         r["misc"], r["off"] = bytearray(), {}
         for tag, d in (("recn", struct.pack("<%dH" % len(r["rec_n"]), *r["rec_n"])), ("logic", r["logic"]),
-                       ("beats", r["beats"]), ("coltab", r["coltab"]), ("swaps", r["swaps"])):
+                       ("beats", r["beats"]), ("coltab", r["coltab"]), ("swaps", r["swaps"]), ("endt", r["endt"])):
             r["off"][tag] = len(r["misc"])
             r["misc"] += d
         assert len(r["misc"]) <= 16384, r["name"]
@@ -856,14 +877,14 @@ def main():
         rows.append("    { %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %s }," % (
             bo, rb, bm, bi, r["top"], r["n_logic"], list(songs).index(r["song"]) if r["song"] else 255, r["sky"], r["flags"], r["saws"], r["n_swap"], r["w"],
             len(r["rec_n"]), ", ".join("0x%04X" % v for v in (
-                ao, ao + r["deco_ofs"], ra, *(am + r["off"][t] for t in ("recn", "logic", "beats", "coltab", "swaps")),
+                ao, ao + r["deco_ofs"], ra, *(am + r["off"][t] for t in ("recn", "logic", "beats", "coltab", "swaps", "endt")),
                 ai, ai + 4 * r["w"], ai + 8 * r["w"]))))
     rom += [bytes(b) for b in pb]
     rom += [bytes(recs[k:k + 16384]).ljust(16384, b"\xff") for k in range(0, len(recs), 16384)]
     assert len(rom) + 2 <= 256, "more than 4 MB"
     (OUT / "data.bin").write_bytes(b"".join(rom))
     H = ["/* Generated by gg/tools/convert.py - do not edit */", "#include \"gglevel.h\"", "",
-         "const uint8_t gg_player_bank = %d, gg_sets_bank = %d, gg_level_count = %d;" % (b_player, b_sets, len(levels)),
+         "const uint8_t gg_player_bank = %d, gg_sets_bank = %d, gg_end_bank = %d, gg_level_count = %d;" % (b_player, b_sets, b_end, len(levels)),
          "const GgLevel gg_levels[] = {"] + rows + ["};", "const GgSong gg_songs[] = {"]
     H += ["    { %d, 0x%04X, %d, 0x%04X }," % (b_songs + b, 0x8000 + a, b_songs + lb if lb >= 0 else 0, 0x8000 + la)
           for b, a, lb, la in songs.values()] + ["};", ""]

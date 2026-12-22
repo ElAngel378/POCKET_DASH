@@ -41,6 +41,13 @@ static void pct_digits(void) {
     pct_new = 1;
     pct_x = (uint8_t)(48u + 80u - (uint8_t)(n << 2));
 }
+void hud_complete(void) {
+    pct = 100;
+    pct_digits();
+    pct_t[0] = FIX_TILE(1); pct_t[1] = pct_t[2] = FIX_TILE(0); pct_t[3] = FIX_TILE(FIX_PERCENT);
+    pct_n = 4;
+    pct_x = 48u + 80u - 16u;
+}
 void hud_percent(uint16_t cam_x) {
     if (cam_x >= thr && pct < 99u) {
         do { pct++; pct_next(); } while (cam_x >= thr && pct < 99u);
@@ -133,7 +140,7 @@ void hud_trail(void) {
         if (!fly && tr_air > 6u) n = BURST;
         tr_air = 0;
     } else if (tr_air != 0xFFu) tr_air++;
-    if (n) {
+    if (n && !end_st) {
         uint8_t m = player.mini ? 1u : 0u;
         uint8_t bottom = m ? MINI_BOX_BOTTOM : 16u, top = m ? MINI_BOX_TOP : 0u;
         uint8_t y = (uint8_t)(hud_py + 20u + cam);

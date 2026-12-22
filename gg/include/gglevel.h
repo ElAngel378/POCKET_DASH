@@ -24,6 +24,7 @@ typedef struct {
     const uint8_t *beats;   // frame, code
     const uint8_t *coltab;  // 256 collision types
     const struct Swap *swaps;   // cells with a second look (fading objects, bricks), by column
+    const uint8_t *endt;    // the sprite tiles of the end wall's glow and particles: 14 x 4 flips
     // b_idx
     const uint8_t *vcol;    // by column, 4 bytes: address of its metatiles (row 0), bank, set
     const uint8_t *mcol;    // by column, 4 bytes: address of its collision ids (row 0), bank, 0
@@ -32,5 +33,5 @@ typedef struct {
 typedef struct { uint8_t bank; const uint8_t *p; uint8_t loop_bank; const uint8_t *loop; } GgSong;
 extern const GgLevel gg_levels[];
 extern const GgSong gg_songs[];
-extern const uint8_t gg_player_bank, gg_sets_bank, gg_level_count;
+extern const uint8_t gg_player_bank, gg_sets_bank, gg_end_bank, gg_level_count;
 #endif

@@ -799,7 +799,7 @@ static void draw_objects(void) __naked {
 // ---- level state
 uint16_t cam_px, view;
 static uint8_t scroll_acc;
-static uint16_t max_scroll_px;
+uint16_t max_scroll_px;
 uint16_t rec_i, rec_goal;        // upload records done, to do up to this camera column
 const uint8_t *rec_p, *rec_q;
 uint8_t rec_bank;
@@ -808,7 +808,7 @@ static uint8_t band;                    // first map row in the name table's 14
 uint8_t anim_hi;                 // entries of anim_tab in use
 static uint8_t anim_i, anim_f, anim_tick;
 static const uint8_t *pal_q;            // the next colour step
-static uint16_t pal_next;
+static uint16_t pal_next, pal_x;         // the next colour step; the camera's x for them (it goes on at the level's end)
 static uint8_t img_shown_l, img_shown_h;
 static uint8_t obj_tick, obj_f, coin_tick, coin_f;
 static uint8_t act[256];                // touchable objects used
@@ -1232,18 +1232,32 @@ static void queue_player(uint8_t id) {
     q_n++;
 }
 
+// the level's end: the picture without what is behind the wall
+static void queue_cut(uint8_t id) {
+    SLOT2 = (uint8_t)(gg_player_bank + (id >> 7) + (player.gravity_flipped ? 2u : 0) + (view_rev ? 4u : 0));
+    uint16_t a = (uint16_t)end_cut((const uint8_t *)(0x8000u + ((uint16_t)(id & 127u) << 7)));
+    img_shown_l = img_shown_h = 0xFF;
+    uint8_t *q = QUEUE + (uint8_t)((uint8_t)(q_n << 2) + (uint8_t)(q_n << 1));
+    q[0] = 0; q[1] = 0x40;
+    q[2] = gg_player_bank;
+    q[3] = (uint8_t)a; q[4] = (uint8_t)(a >> 8);
+    q[5] = 4;
+    q_n++;
+}
+
 static void player_draw(void) {
     uint8_t id, x = (uint8_t)((cam_px < PLAYER_SCREEN_X ? (uint8_t)cam_px : PLAYER_SCREEN_X) + 48u);
     int16_t fy = (int16_t)PLAYER_WORLD_Y() + player_draw_dy - (int16_t)cam_py;
     if (fy < 0) fy = 0;
     else if (fy > 144) fy = 144;
+    if (end_st) { x = (uint8_t)(end_x + 48u); fy = end_y; }
     uint8_t y = (uint8_t)((uint8_t)fy + 23u);
     hud_px = (uint8_t)(x - 48u);
     hud_py = (uint8_t)fy;
     hud_tilt = ship_tilt;
     uint8_t g = player.gravity_flipped;
     cube_mirror = g;
-    if (player.mode == MODE_SHIP) ship_tilt_update();
+    if (player.mode == MODE_SHIP) { if (!end_st) ship_tilt_update(); }
     else if (player.mode == MODE_UFO) ufo_tilt_update();
     if (player.mini) {
         y += 3;
@@ -1253,13 +1267,13 @@ static void player_draw(void) {
             while (st >= 3u) { st -= 3u; k++; }
             id = (k >= MINI_BALL_FRAMES) ? (uint8_t)(243u + k - MINI_BALL_FRAMES) : (uint8_t)(PL_MINI + MINI_BALL_FIRST + k);
         } else {
-            if (player.mode == MODE_SHIP) id = (uint8_t)(PL_MINI + MINI_SHIP_FIRST + mini_ship_img[ship_tilt]);
+            if (player.mode == MODE_SHIP) id = end_st ? (uint8_t)(176u + (player.anim_frame >> 1)) : (uint8_t)(PL_MINI + MINI_SHIP_FIRST + mini_ship_img[ship_tilt]);
             else if (ufo_tilt > UFO_FRAME_LEVEL) id = (uint8_t)(240u + ufo_tilt - UFO_FRAME_LEVEL);
             else id = (uint8_t)(PL_MINI + MINI_UFO_FIRST + UFO_FRAME_LEVEL - ufo_tilt);
             if (g) y -= 8;
         }
     } else if (player.mode == MODE_SHIP) {
-        id = (uint8_t)(PL_SHIP + ship_tilt);
+        id = end_st ? (uint8_t)(PL_SHIP_SPIN + player.anim_frame) : (uint8_t)(PL_SHIP + ship_tilt);
         y = g ? (uint8_t)(y - 3u) : (uint8_t)(y + 1u);
         x--;
     } else if (player.mode == MODE_UFO) {
@@ -1272,7 +1286,7 @@ static void player_draw(void) {
         id = cube_turn(cube_step());
         x--;
     }
-    queue_player(id);
+    if (end_vis < 16u) queue_cut(id); else queue_player(id);
     uint8_t n = sat_n;
     uint8_t *s = SAT_XT + (uint8_t)(n << 1);
     SAT_Y[n] = y; SAT_Y[(uint8_t)(n + 1u)] = y;
@@ -1826,6 +1840,9 @@ static void level_start(uint8_t n) {
     pal_addr = cur_pal; pal_bank = cur_pal_bank; pal_on = 1;
     sat_n = 0; a_n = 0; row_on = 0; col_on = 0;
     view_set();
+    SLOT2 = L.b_misc;
+    memcpy(end_tile, L.endt, sizeof(end_tile));
+    end_reset();
     coins_reset();
     hud_start(max_scroll_px, cam_py);
     while (rec_i != rec_goal) { records_take(QUEUE_MAX - 2u); win_upload(); pal_on = 0; }
@@ -1904,14 +1921,23 @@ void main(void) {
             continue;
         }
         prev = joy;
-        if (cam_px < max_scroll_px) {
+        uint8_t below = 0;
+        if (!end_st) {
             uint16_t s = (uint16_t)scroll_acc + SCROLL_SPEED_FP;
             cam_px += (uint8_t)(s >> 8);
             scroll_acc = (uint8_t)s;
-        } else {
-            level_start(level_next());
-            vis_n = vbl_n;
-            continue;
+            if (cam_px >= max_scroll_px) { cam_px = max_scroll_px; end_start(); }
+            pal_x = cam_px;
+        }
+        if (end_st) {
+            pal_x += SCROLL_SPEED_FP >> 8;
+            uint8_t s = end_step();
+            if (!s) {
+                level_start(level_next());
+                vis_n = vbl_n;
+                continue;
+            }
+            below = (s == 2u);
         }
         player.world_x = cam_px;
         uint16_t cc = cam_px >> 4;
@@ -1924,6 +1950,7 @@ void main(void) {
         }
 
         PROF(2);    // objects
+        if (!end_st) {
         if ((joy & J_A) && !(player.last_joy & J_A) && player.vel_y.w != 0 &&
             player.mode != MODE_UFO && player.mode != MODE_SHIP) player.orb_buffered = 1;
         objects_logic(joy);
@@ -1954,10 +1981,18 @@ void main(void) {
             vis_n = vbl_n;
             continue;
         }
+        }
 
         PROF(4);    // camera
-        update_camera_y();
+        if (!end_st) update_camera_y();
         view_set();
+        if (end_st == 2u) {                     // the shake
+            viewb += end_sx;
+            yb += end_sy;
+            u_hs = view_rev ? (uint8_t)(u_hs + end_sx) : (uint8_t)(u_hs - end_sx);
+            uint8_t v = (uint8_t)(u_vs + end_sy);
+            u_vs = (v >= 240u) ? (uint8_t)(v - 32u) : (v >= 224u) ? (uint8_t)(v - 224u) : v;
+        }
 
         PROF(5);    // what the window sends: tiles, a column or a row of the map, colours, animated tiles
         // they take turns: a row at once; the tiles of the next columns; a column when its tiles are there
@@ -1979,6 +2014,10 @@ void main(void) {
             if (r) {
                 if (fx != FX_CLOSED) row_prepare(r);
                 if (fx == FX_CLOSE || fx == FX_CLOSED) curtain_row(r);
+            } else if (below && band == 51u) {  // the shake shows up to 2 px below the last row: more ground
+                row_prepare(64);
+                memcpy(ROW_BUF, ROW_BUF + 64, 64);
+                row_addr = 0x7800u + ((uint16_t)mod14[51] << 7);
             }
         }
         uint8_t blocks = 0;
@@ -2002,14 +2041,14 @@ void main(void) {
             } else if (fx != FX_CLOSE && fx != FX_CLOSED && !row_on) swaps_update();    // (a row is sent after the cells)
         }
         pal_on = 0;
-        if (cam_px >= pal_next) {
+        if (pal_x >= pal_next) {
             SLOT2 = L.b_idx;
             const uint8_t *q = pal_q;
             do {
                 cur_pal = *(const uint8_t *const *)(q + 2); cur_pal_bank = q[4];
                 q += 5;
                 pal_next = *(const uint16_t *)q;
-            } while (cam_px >= pal_next);
+            } while (pal_x >= pal_next);
             pal_q = q;
             pal_addr = cur_pal; pal_bank = cur_pal_bank; pal_on = 1;
         }
@@ -2040,7 +2079,7 @@ void main(void) {
         hud_percent(cam_px);
         {
             uint8_t q0 = q_n;
-            player_draw();
+            if (end_vis) player_draw();
             if (q_n != q0) blocks += 4;
         }
         if (fx == FX_CLOSED || fx == FX_LOAD) sat_n = hud_n;    // nothing of the level shows
@@ -2049,6 +2088,7 @@ void main(void) {
             coins_fly();
             vis_p = vis_a; draw_objects(); vis_a = vis_p;
             if (sat_n < SPR_MAX) { vis_p = vis_b; draw_objects(); vis_b = vis_p; }
+            if (max_scroll_px - cam_px <= END_AHEAD) end_particles();
             // the trail gets what the others left: sprites, and time in the frame (as on the GBC)
             if (fx != FX_IDLE) hud_trail_reset();
             else if ((int8_t)(uint8_t)(vbl_n - vis_n) <= 0 && VCOUNTER < TRAIL_LINE) hud_trail();

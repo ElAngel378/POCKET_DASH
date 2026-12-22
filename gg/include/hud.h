@@ -23,5 +23,15 @@ void hud_attempt(void);
 void hud_trail(void);                   // last
 void hud_trail_reset(void);
 void death_sprites(uint8_t frame);
+void hud_complete(void);                // 100%
+// the level's end (gg/src/end.c)
+#define END_AHEAD 104u
+extern uint8_t end_st, end_x, end_y, end_vis, end_tile[56];
+extern int8_t end_sx, end_sy;
+void end_reset(void);
+void end_start(void);
+uint8_t end_step(void);
+uint8_t *end_cut(const uint8_t *src);
+void end_particles(void);
 extern const int8_t death_shake[6][2];
 #endif
