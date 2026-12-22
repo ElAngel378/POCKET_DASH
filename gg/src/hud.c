@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include "player.h"
 #include "hud.h"
+#include "settings.h"
 #include "../gen/death_tables.h"
 
 #define DEATH(k) FIX_TILE(FIX_DEATH + (k))
@@ -53,7 +54,8 @@ void hud_percent(uint16_t cam_x) {
         do { pct++; pct_next(); } while (cam_x >= thr && pct < 99u);
         pct_digits();
     }
-    if (pct_new) {                          // (they stay in the sprite table: nothing else writes the first hud_n)
+    if (!setting_show_percent) hud_n = 0;
+    else if (pct_new) {                          // (they stay in the sprite table: nothing else writes the first hud_n)
         uint8_t x = pct_x;
         pct_new = 0;
         sat_n = 0;

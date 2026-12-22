@@ -60,7 +60,13 @@ SUBS = {
         ("        mc_s.no_flip = CUBE_NO_FLIP(icon);\n", "        mc_bank = (uint8_t)(gg_icon_bank + icon);\n"),
     ],
     # there is no parallax yet, nor a chip that needs the fix, nor a DMG look
-    "state_settings.c": [],
+    "state_settings.c": [
+        ('    { "MUSIC FIX",    SETTING_TYPE_TOGGLE, &setting_music_fix,        0, 1, toggle_labels, on_music_fix, 0 },\n', ""),
+        ('&ui_show_bg,               0, 2,', '&ui_show_bg,               0, 1,'), ('&ui_bg_mode,               0, 3,', '&ui_bg_mode,               0, 1,')],
+    # (the levels take the colours themselves: gg/src/start.c)
+    # (called in a level: the shim's functions are not there)
+    "look.c": [("uint16_t r = ((uint16_t)DIV_REG << 8) ^ sys_time;", "extern volatile uint8_t vbl_n;\n    static uint16_t seed;\n    seed = seed * 5u + 1u + (((uint16_t)rnd_v << 8) ^ vbl_n);\n    uint16_t r = seed;"),
+               ("#define DMG_SHADES 3u", "__sfr __at 0x7E rnd_v;       // the line counter\n#define DMG_SHADES 3u"), ("                 : pick(&r, DMG_SHADES, sgb_present ? 2u : look_1, LOOK_RANDOM);\n    look_palette();\n", "                 : pick(&r, DMG_SHADES, sgb_present ? 2u : look_1, LOOK_RANDOM);\n")],
 }
 
 # from one text up to (not with) another: replaced

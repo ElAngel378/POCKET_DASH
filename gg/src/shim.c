@@ -54,9 +54,11 @@ extern uint8_t anim_tab[800], pair_tab[512], act[256];
 #define slot_a     (pair_tab + 256)
 #define slot_next  act
 #define slot_first ((uint8_t *)0xDA00)
-static uint8_t wcell[2][WROWS * COLS];
-static uint8_t wwords[WROWS][COLS * 2];     // the window's rows as name table words
-static uint8_t ccell[ROWS * COLS];          // commit: each cell's slot
+// (the levels keep their practice mode and more in it: gg/include/play.h)
+uint8_t level_ram[WROWS * COLS * 4u + ROWS * COLS];
+#define wcell(k) (level_ram + ((k) ? WROWS * COLS : 0))
+#define wwords(y) (level_ram + WROWS * COLS * 2u + (uint16_t)(y) * (COLS * 2u))     // the window's rows as name table words
+#define ccell (level_ram + WROWS * COLS * 4u)          // commit: each cell's slot
 static uint8_t win_row_new[WROWS];
 static uint8_t slot_max;                    // slots for cells (the title's buttons have the others)
 static uint8_t fixd[64];                    // colours with a place that never changes
@@ -480,7 +482,7 @@ static void cell_show(uint8_t x, uint8_t y) {
     uint16_t i;
     if (y >= win_row) {
         i = (uint16_t)(uint8_t)(y - win_row) * COLS + x;
-        if ((uint8_t)(y - win_row) < WROWS) map_put(x, y, wcell[0][i], wcell[1][i]);
+        if ((uint8_t)(y - win_row) < WROWS) map_put(x, y, wcell(0)[i], wcell(1)[i]);
         return;
     }
     i = (uint16_t)y * COLS + x;
@@ -533,7 +535,7 @@ void fill_bkg_rect(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t tile) {
 
 void set_win_tile_xy(uint8_t x, uint8_t y, uint8_t tile) {
     if (x >= COLS || y >= WROWS) return;
-    wcell[VBK_REG & 1u][(uint16_t)y * COLS + x] = tile;
+    wcell(VBK_REG & 1u)[(uint16_t)y * COLS + x] = tile;
     win_dirty = win_row_new[y] = 1;
 }
 void set_win_tiles(uint8_t x, uint8_t y, uint8_t w, uint8_t h, const uint8_t *tiles) {
@@ -1120,8 +1122,8 @@ static void win_words(uint8_t y) {      // a changed row of the window as name t
     if (!win_row_new[y]) return;
     win_row_new[y] = 0;
     split_poll();
-    const uint8_t *c = wcell[0] + (uint16_t)y * COLS;
-    uint8_t *w = wwords[y];
+    const uint8_t *c = wcell(0) + (uint16_t)y * COLS;
+    uint8_t *w = wwords(y);
     for (uint8_t x = COLS; x; x--, c++) {
         uint8_t a = c[WROWS * COLS];
         *w++ = slot_find(*c, a, 1);
@@ -1190,7 +1192,7 @@ static void win_show(void) {
                 cells_slots(cell_t + (uint16_t)r * COLS, ccell);
                 row_words(ccell, w);
                 vp = w;
-            } else if ((uint8_t)(r - wr) < WROWS) vp = wwords[(uint8_t)(r - wr)];
+            } else if ((uint8_t)(r - wr) < WROWS) vp = wwords((uint8_t)(r - wr));
             else break;
             va = V_MAP + 12u + ((uint16_t)(uint8_t)(r + 3u) << 6); vn = COLS * 2;
             v_write();
@@ -1282,7 +1284,7 @@ static void commit(void) {
         cells_slots(cell_t + o, ccell + o);
     }
     slot_find(out_t, out_a, 0);
-    if (bb_on) for (uint8_t i = 0; i < 6u * COLS; i++) slot_find(wcell[0][i], wcell[1][i], 0);    // the help box
+    if (bb_on) for (uint8_t i = 0; i < 6u * COLS; i++) slot_find(wcell(0)[i], wcell(1)[i], 0);    // the help box
     for (uint8_t s = 0; s < (uint8_t)slot_n; s++) {
         uint8_t p = slot_a[s];
         if (need[p] == 15u) continue;

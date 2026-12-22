@@ -30,7 +30,9 @@ extern uint8_t a_n, a_ofs;
 extern uint8_t col_on, row_on, pal_on, pal_bank;
 extern const uint8_t *pal_addr;
 extern uint8_t cell_n;
-extern uint8_t cv_n, cv_x[3];
+extern uint8_t cv_n, cv_x[3], cv_rows[28];
+extern const uint8_t mod14[66];
+extern uint16_t row_addr;
 extern uint8_t anim_tab[160 * 5];
 extern uint16_t vis_a, vis_b;
 extern uint16_t cam_px, view;
@@ -61,8 +63,28 @@ extern uint8_t coins_taken;
 extern uint8_t cf_any, cf_t[COINS];
 extern const uint8_t *cf_def[COINS];
 extern uint8_t fx, fx_k, fx_pair;
+// the mirror portals' effect (curtain.c)
+#define fx_pal ((uint16_t *)(level_ram + 64))
+#define FX_PAL_SEND() (pal_addr = (const uint8_t *)fx_pal, pal_on = 1)
+extern uint8_t cu_open_l, cu_open_r;
+void curtain_start(void);
+void curtain_frame(void);
+void curtain_row(uint8_t r);
+void curtain_sprites(void);
+void sprites_turn(void) __naked;
+void fx_colours(uint8_t k);
+void view_turn(void);
+uint8_t pairs_reload(uint8_t room);
 extern const uint8_t *cur_pal;
 extern uint8_t cur_pal_bank;
+extern uint8_t pl_rgb[2][3], practice;
+void pal_take(void);
+uint8_t level_joypad(void);
+// The menus' memory (shim.c), theirs again after a level: the level's colours with the player's (64), the
+// curtain's (64)
+extern uint8_t level_ram[];
+#define PAL_RAM level_ram
+#define pl_word ((uint16_t *)(level_ram + 128))      // the player's two colours for the VDP
 void win_upload(void) __naked;
 void column_prepare(uint16_t c);
 uint8_t records_take(uint8_t room);

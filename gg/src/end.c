@@ -6,6 +6,7 @@
 #include "player.h"
 #include "gglevel.h"
 #include "hud.h"
+#include "settings.h"
 #define SLOT2 (*(volatile uint8_t *)0xFFFF)
 #define PLAYER_WORLD_Y() ((uint16_t)(player.y_base + player.world_y.b.h))
 #define PULL_FRAMES 60u
@@ -103,7 +104,7 @@ uint8_t end_step(void) {
     }
     if (!end_f) return 0;
     end_f--;
-    shake_next();
+    if (setting_effects_enabled) shake_next();
     return 1;
 }
 
@@ -117,6 +118,7 @@ uint8_t *end_cut(const uint8_t *src) {
     uint8_t *p = scratch_buf;           // (the collision table was there: no physics any more)
     uint8_t i;
     for (i = 64u; i; i--) *p++ = *src++ & l;
+    if (player.mini && player.mode == MODE_CUBE) r = 0;     // (its picture has only the left half)
     for (i = 64u; i; i--) *p++ = *src++ & r;
     return scratch_buf;
 }

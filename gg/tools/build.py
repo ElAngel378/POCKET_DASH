@@ -24,7 +24,7 @@ def run(a):
 
 def main():
     name, flags = sys.argv[1], sys.argv[2:]
-    flags.append("-Wf--max-allocs-per-node%d" % (2000 if "--fast" in flags else 50000))   # --fast: to try things
+    flags.append("-Wf--max-allocs-per-node%d" % (1000 if "--fast" in flags else 50000))   # --fast: to try things
     flags = [f for f in flags if f != "--fast"]
     subprocess.run([sys.executable, str(ROOT / "gg/tools/shared.py")], check=True)
     subprocess.run([sys.executable, str(ROOT / "gg/tools/menusrc.py")], check=True)

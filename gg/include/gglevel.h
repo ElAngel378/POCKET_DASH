@@ -13,6 +13,7 @@ typedef struct {
     uint8_t flags;          // the game's level flags (player.h: LEVEL_MAX_FALL_7, ...)
     uint8_t saws;           // the level has saws: only then their metatile ids are saws (player.c saw_on)
     uint8_t n_swap;         // swaps
+    uint8_t acc1, acc2;     // colours (0..31, 0: none) that are the player's primary (besides 5), secondary + sky
     uint16_t w;             // metatile columns
     uint16_t rec_cols;      // camera columns with an upload count
     const uint8_t *obj;     // b_obj: what is drawn, by x: portals, orbs, pads, coins
@@ -33,5 +34,6 @@ typedef struct {
 typedef struct { uint8_t bank; const uint8_t *p; uint8_t loop_bank; const uint8_t *loop; } GgSong;
 extern const GgLevel gg_levels[];
 extern const GgSong gg_songs[];
-extern const uint8_t gg_player_bank, gg_sets_bank, gg_end_bank, gg_level_count;
+extern const uint8_t gg_player_bank, gg_sets_bank, gg_end_bank, gg_level_count, gg_title_bank, gg_icon_bank, gg_beats_bank;
+extern const uint8_t *const gg_beats;
 #endif

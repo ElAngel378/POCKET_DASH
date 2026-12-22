@@ -10,6 +10,9 @@
 #include "cube_icon_frames.h"
 #include "hud.h"
 #include "play.h"
+#include "settings.h"
+#include "look.h"
+#include "icon_catalog.h"
 
 #define SLOT2 (*(volatile uint8_t *)0xFFFF)
 #define ST_OFS  ((uint8_t *)0xDBF0)     // 6: byte offset of the state shown, by object kind
@@ -25,7 +28,62 @@ void coins_reset(void) {
     }
 }
 
+uint8_t pl_rgb[2][3];                   // the player's: primary, secondary, 5 bits a channel
+static uint16_t accent(const uint8_t *c) {      // with a quarter of the sky (famidash_bg.c add_sky)
+    uint8_t s = PAL_RAM[0], r = (uint8_t)(c[0] + ((s & 15u) >> 1)), g = (uint8_t)(c[1] + (s >> 5)), b = (uint8_t)(c[2] + (PAL_RAM[1] >> 1));
+    if (r > 31u) r = 31;
+    if (g > 31u) g = 31;
+    if (b > 31u) b = 31;
+    uint16_t v = b >> 1;
+    return (v << 8) | (uint8_t)((uint8_t)(g >> 1 << 4) | (r >> 1));
+}
+// cur_pal -> PAL_RAM, with the player's colours and what the settings change
+void pal_take(void) {
+    SLOT2 = cur_pal_bank;
+    memcpy(PAL_RAM, cur_pal, 64);
+    uint16_t *q = (uint16_t *)PAL_RAM;
+    uint8_t s = PAL_RAM[0];
+    q[17] = pl_word[1]; q[18] = pl_word[0];
+    uint16_t a = accent(pl_rgb[0]);
+    q[5] = a;
+    if (L.acc1) q[L.acc1] = a;
+    if (L.acc2) q[L.acc2] = accent(pl_rgb[1]);
+    if (!setting_show_bg_enabled) q[6] = q[7] = q[0];
+    else if (!setting_bg_shades) {      // BG MODE B: the sky x 133 / 256, x 174 / 256
+        static const uint8_t edge[16] = { 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 7, 7, 8 }, body[16] = { 0, 1, 1, 2, 3, 3, 4, 5, 5, 6, 7, 7, 8, 9, 9, 10 };
+        uint8_t h = PAL_RAM[1];
+        PAL_RAM[12] = (uint8_t)(edge[s >> 4] << 4) | edge[s & 15u]; PAL_RAM[13] = edge[h];
+        PAL_RAM[14] = (uint8_t)(body[s >> 4] << 4) | body[s & 15u]; PAL_RAM[15] = body[h];
+    }
+    pal_addr = PAL_RAM; pal_on = 1;
+}
+
+
+// Up jumps too, and button 1 (GBDK: J_B) unless it places checkpoints; FLIP A/B: the other button does
+uint8_t level_joypad(void) {
+    uint8_t joy = joypad();
+    if (setting_flip_ab) {
+        uint8_t ab = joy & (J_A | J_B);
+        if (ab == J_A || ab == J_B) joy ^= (J_A | J_B);
+    }
+    if ((joy & J_UP) || (!practice && (joy & J_B))) joy |= J_A;
+    return joy;
+}
+uint8_t practice;                       // practice mode
+
+
 void psg_off(void) { PSG = 0x9F; PSG = 0xBF; PSG = 0xDF; PSG = 0xFF; }
+
+// The icon and the colours of this attempt
+static void look_take(void) {
+    look_new();
+    for (uint8_t i = 0; i < 2u; i++) {
+        uint16_t c = icon_color(i ? look_2 : look_1);
+        uint8_t *q = pl_rgb[i];
+        q[0] = (uint8_t)c & 31u; q[1] = (uint8_t)(c >> 5) & 31u; q[2] = (uint8_t)(c >> 10) & 31u;
+        pl_word[i] = ((uint16_t)(q[2] >> 1) << 8) | (uint8_t)((uint8_t)(q[1] >> 1 << 4) | (q[0] >> 1));
+    }
+}
 
 void level_start(uint8_t n) {
     static const uint8_t regs[] = { 0x26, 0x80, 0xA2, 0x81, 0xFF, 0x82, 0xFF, 0x85, 0xFB, 0x86, 0x00, 0x87, 0xFF, 0x8A };
@@ -79,7 +137,8 @@ void level_start(uint8_t n) {
     cur_pal = *(const uint8_t *const *)(pal_q + 2); cur_pal_bank = pal_q[4];
     pal_q += 5;
     pal_next = *(const uint16_t *)pal_q;
-    pal_addr = cur_pal; pal_bank = cur_pal_bank; pal_on = 1;
+    look_take();
+    pal_take();
     sat_n = 0; a_n = 0; row_on = 0; col_on = 0;
     view_set();
     SLOT2 = L.b_misc;
@@ -93,7 +152,7 @@ void level_start(uint8_t n) {
     col_goal = 11;
     col_on = 0;
     mus_frame = 0;
-    if (L.song != 255u) {
+    if (L.song != 255u && setting_music_enabled) {
         const GgSong *s = &gg_songs[L.song];
         mus_bank = s->bank; mus_p = s->p;
         mus_loop_bank = s->loop_bank; mus_loop = s->loop;
@@ -112,11 +171,11 @@ void death_show(void) {
     mus_on = 0;
     psg_off();
     GG_SOUND_PAN = 0xFF;
-    PSG = 0xE4;
+    if (setting_sfx_enabled) PSG = 0xE4;
     uint8_t hs = u_hs, vs = u_vs;
     q_n = a_n = row_on = col_on = cv_n = cell_n = pal_on = 0;
     for (uint8_t f = 0; f < 38u; f++) {
-        PSG = 0xF0u | ((f < 32u) ? vol[f >> 1] : 15u);
+        PSG = 0xF0u | ((f < 32u && setting_sfx_enabled) ? vol[f >> 1] : 15u);
         if (f < 6u) {
             u_hs = (uint8_t)(hs - death_shake[f][0]);
             uint8_t v = (uint8_t)(vs + death_shake[f][1]);

@@ -17,6 +17,8 @@
 #include "gglevel.h"
 #include "hud.h"
 #include "play.h"
+#include "settings.h"
+#include "look.h"
 
 #define SLOT2 (*(volatile uint8_t *)0xFFFF)
 
@@ -47,10 +49,10 @@ uint8_t collision_columns[32];
 uint8_t scratch_buf[256];               // col_tab
 uint8_t saw_on;
 extern uint16_t stat_jumps;             // (src/stats.c)
+extern uint8_t practice;
 uint8_t debug_mode;
 uint8_t mirror_instant;
 uint16_t cam_portal_y;
-static uint8_t setting_cube_cam, setting_old_ship_cam;
 static uint16_t level_map_h = 64;
 
 // ---- music (one frame of register writes each VBlank)
@@ -823,7 +825,7 @@ uint8_t level_no;
 uint8_t anim_steps;                     // (tools/profile.py: how often a full turn step is done)
 #endif
 
-static const uint8_t mod14[66] = {
+const uint8_t mod14[66] = {
     0,1,2,3,4,5,6,7,8,9,10,11,12,13, 0,1,2,3,4,5,6,7,8,9,10,11,12,13, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,
     0,1,2,3,4,5,6,7,8,9,10,11,12,13, 0,1,2,3,4,5,6,7,8,9
 };
@@ -1223,6 +1225,10 @@ uint8_t records_take(uint8_t room) {
     return (uint8_t)(room - rec_room);
 }
 
+// The cube, big and mini, has the chosen icon's bank (gg/tools/looks.py). It is never mirrored: the mirrored view
+// turns it the other way
+static uint8_t cube_id(uint8_t step) { return (view_rev && step) ? (uint8_t)(48u - step) : step; }
+
 static void queue_player(uint8_t id) {
     uint8_t g = player.gravity_flipped;
     if (id == img_shown_l && g == img_shown_h) return;
@@ -1231,15 +1237,23 @@ static void queue_player(uint8_t id) {
     uint16_t a = 0x8000u + ((uint16_t)(id & 127u) << 7);
     q[0] = 0; q[1] = 0x40;
     q[2] = (uint8_t)(gg_player_bank + (id >> 7) + (g ? 2u : 0) + (view_rev ? 4u : 0));
-    q[3] = (uint8_t)a; q[4] = (uint8_t)(a >> 8);
     q[5] = 4;
+    if (player.mode == MODE_CUBE) {
+        q[2] = (uint8_t)(gg_icon_bank + look_icon);
+        if (player.mini) { a = 0x8000u + 12288u + ((uint16_t)id << 6); q[5] = 2; }
+    }
+    q[3] = (uint8_t)a; q[4] = (uint8_t)(a >> 8);
     q_n++;
 }
 
 // the level's end: the picture without what is behind the wall
 static void queue_cut(uint8_t id) {
-    SLOT2 = (uint8_t)(gg_player_bank + (id >> 7) + (player.gravity_flipped ? 2u : 0) + (view_rev ? 4u : 0));
-    uint16_t a = (uint16_t)end_cut((const uint8_t *)(0x8000u + ((uint16_t)(id & 127u) << 7)));
+    uint16_t a = 0x8000u + ((uint16_t)(id & 127u) << 7);
+    if (player.mode == MODE_CUBE) {
+        SLOT2 = (uint8_t)(gg_icon_bank + look_icon);
+        if (player.mini) a = 0x8000u + 12288u + ((uint16_t)id << 6);
+    } else SLOT2 = (uint8_t)(gg_player_bank + (id >> 7) + (player.gravity_flipped ? 2u : 0) + (view_rev ? 4u : 0));
+    a = (uint16_t)end_cut((const uint8_t *)a);
     img_shown_l = img_shown_h = 0xFF;
     uint8_t *q = QUEUE + (uint8_t)((uint8_t)(q_n << 2) + (uint8_t)(q_n << 1));
     q[0] = 0; q[1] = 0x40;
@@ -1265,7 +1279,7 @@ static void player_draw(void) {
     else if (player.mode == MODE_UFO) ufo_tilt_update();
     if (player.mini) {
         y += 3;
-        if (player.mode == MODE_CUBE) id = (uint8_t)(PL_MINI_CUBE + (cube_turn(cube_step()) >> 1));
+        if (player.mode == MODE_CUBE) id = (uint8_t)(cube_id(cube_turn(cube_step())) >> 1);
         else if (player.mode == MODE_BALL) {
             uint8_t k = 0, st = cube_turn(ball_step());
             while (st >= 3u) { st -= 3u; k++; }
@@ -1287,7 +1301,7 @@ static void player_draw(void) {
     } else if (player.mode == MODE_BALL) {
         id = (uint8_t)(PL_BALL + cube_turn(ball_step()));
     } else {
-        id = cube_turn(cube_step());
+        id = cube_id(cube_turn(cube_step()));
         x--;
     }
     if (end_vis < 16u) queue_cut(id); else queue_player(id);
@@ -1295,6 +1309,7 @@ static void player_draw(void) {
     uint8_t *s = SAT_XT + (uint8_t)(n << 1);
     SAT_Y[n] = y; SAT_Y[(uint8_t)(n + 1u)] = y;
     s[0] = x; s[1] = 0;
+    if (player.mini && player.mode == MODE_CUBE) { sat_n = n + 1u; return; }     // (one sprite wide)
     s[2] = (uint8_t)(x + 8u); s[3] = 2;
     sat_n = n + 2u;
 }
@@ -1475,307 +1490,6 @@ uint8_t band_for(uint16_t y) {
     return (b > 51u) ? 51u : b;
 }
 
-// ---- mirror portals (the GBC's src/fade.c): the view closes like a curtain, sky from both edges to the middle in
-// CU_FRAMES frames; the sprites' flipped tiles are loaded; with every colour the sky's the mirrored map is written;
-// then the colours come back in 8 frames
-uint8_t fx, fx_k, fx_pair;
-static uint8_t cu_s, cu_open_l, cu_open_r, cu_cov_l, cu_cov_r;
-#define CU_FRAMES 14u
-static const uint8_t cu_left[CU_FRAMES + 1u] = {0, 1, 2, 3, 4, 4, 5, 6, 7, 8, 8, 9, 10, 11, 11};
-static const uint8_t cu_right[CU_FRAMES + 1u] = {0, 1, 2, 3, 3, 4, 5, 5, 6, 7, 8, 8, 9, 10, 10};
-static uint16_t fx_pal[32];
-const uint8_t *cur_pal;          // the level's colours now
-uint8_t cur_pal_bank;
-
-#define VIEW_TILE() ((uint8_t)((uint8_t)(48u - u_hs) >> 3))     // name table column at the screen's left edge
-
-
-static void curtain_rows(void) {        // the pattern repeats every 3 map rows
-    uint8_t k = mod14[band], b = (uint8_t)((uint8_t)(band + 1u) % 3u);
-    b = (uint8_t)(b << 4) + (uint8_t)(SKY_AT & 255u);
-    for (uint8_t i = 14; i; i--) {
-        cv_rows[(uint8_t)(k << 1)] = b;
-        cv_rows[(uint8_t)(k << 1) + 1u] = (uint8_t)(b + 8u);
-        if (++k == 14u) k = 0;
-        b += 16u;
-        if (b == (uint8_t)((SKY_AT & 255u) + 48u)) b = (uint8_t)(SKY_AT & 255u);
-    }
-
-}
-
-static void curtain_start(void) {
-    curtain_rows();
-    cu_s = VIEW_TILE() + 64u;
-    cu_open_l = cu_cov_l = cu_s;
-    cu_open_r = cu_cov_r = (uint8_t)(cu_s + 21u);
-    fx_k = 0;
-    fx = FX_CLOSE;
-}
-
-static void curtain_frame(void) {
-    uint8_t s = cu_s, d = (uint8_t)(VIEW_TILE() - s) & 31u, n = 0;
-    if (d & 16u) d |= 0xE0u;
-    s += d;
-    cu_s = s;
-    if ((int8_t)(cu_open_l - s) < 0) cu_open_l = s;
-    if ((int8_t)(cu_open_r - (uint8_t)(s + 21u)) > 0) cu_open_r = (uint8_t)(s + 21u);
-    if ((int8_t)(cu_open_r - cu_open_l) < 0) cu_open_r = cu_open_l;
-    while (n < 3u && (int8_t)(cu_cov_r - (uint8_t)(s + 22u)) < 0) cv_x[n++] = (uint8_t)(cu_cov_r++ & 31u);
-    while (n < 3u && (int8_t)(cu_cov_l - (uint8_t)(s - 1u)) > 0) cv_x[n++] = (uint8_t)(--cu_cov_l & 31u);
-    if (fx_k < CU_FRAMES) fx_k++;
-    uint8_t l = (uint8_t)(s + cu_left[fx_k]), r = (uint8_t)(s + 21u - cu_right[fx_k]);
-    while (n < 3u && cu_open_l != cu_open_r) {
-        if ((int8_t)(cu_open_l - l) < 0) cv_x[n++] = (uint8_t)(cu_open_l++ & 31u);
-        else if ((int8_t)(cu_open_r - r) > 0) cv_x[n++] = (uint8_t)(--cu_open_r & 31u);
-        else break;
-    }
-    cv_n = n;
-}
-
-// map row r while the view closes: sky outside the opening
-static void curtain_row(uint8_t r) {
-    curtain_rows();
-    uint8_t b = cv_rows[(uint8_t)(mod14[r] << 1)], x = cu_open_r & 31u;
-    for (uint8_t n = (uint8_t)(32u - (uint8_t)(cu_open_r - cu_open_l)); n; n--) {
-        uint8_t *q = ROW_BUF + (uint8_t)(x << 1);
-        uint8_t v = (uint8_t)(b + (x & 7u));
-        *q++ = v; *q = 1;
-        q = (uint8_t *)((uint16_t)q | 64u);
-        *q-- = 1; *q = (uint8_t)(v + 8u);
-        x = (uint8_t)(x + 1u) & 31u;
-    }
-    row_addr = 0x7800u + ((uint16_t)mod14[r] << 7);
-    row_on = 1;
-}
-
-// the sprites whose middle is outside the opening
-static void sprites_clip(uint8_t off, uint8_t w) __naked {     // hides those with x - off >= w
-    (void)off; (void)w;
-    __asm
-        ld      c, a                    ; c = off
-        ld      h, #0
-        push    hl
-        pop     iy                      ; iyl = w
-        ld      hl, #_hud_n             ; (not the percentage)
-        ld      e, (hl)
-        ld      a, (_sat_n)
-        sub     a, e
-        ret     Z
-        ld      b, a
-        ld      d, #0xDA
-        ld      a, e
-        add     a, a
-        ld      l, a
-        ld      h, #0xDB
-1$:
-        ld      a, (hl)
-        sub     a, c
-        .db     0xFD, 0xBD              ; cp a, iyl
-        jr      C, 2$
-        ld      a, #200
-        ld      (de), a
-2$:
-        inc     l
-        inc     l
-        inc     e
-        djnz    1$
-        ret
-    __endasm;
-}
-static void curtain_sprites(void) {
-    sprites_clip((uint8_t)((uint8_t)((uint8_t)(cu_open_l - cu_s) << 3) - ((uint8_t)(48u - u_hs) & 7u) + 44u),
-                 (uint8_t)((uint8_t)(cu_open_r - cu_open_l) << 3));
-}
-
-// the mirrored view's sprites: x -> 248 - x
-static void sprites_turn(void) __naked {
-    __asm
-        ld      hl, #_hud_n             ; (not the percentage)
-        ld      e, (hl)
-        ld      a, (_sat_n)
-        sub     a, e
-        ret     Z
-        ld      b, a
-        ld      a, e
-        add     a, a
-        ld      l, a
-        ld      h, #0xDB
-1$:
-        ld      a, #248
-        sub     a, (hl)
-        ld      (hl), a
-        inc     l
-        inc     l
-        djnz    1$
-        ret
-    __endasm;
-}
-
-// fx_pal: the colours k quarters of the way from the sky's to their own
-#define FX_LUT ((uint8_t *)0xDBA0)      // 3 x 16: red, green, blue
-static void fx_mix(const uint8_t *p, uint8_t *q) __naked {
-    (void)p; (void)q;
-    __asm
-        push    de
-        pop     iy
-        ld      d, #0xDB
-        exx
-        ld      b, #32
-1$:
-        exx
-        ld      a, (hl)
-        inc     hl
-        ld      c, a
-        and     a, #0x0F
-        or      a, #0xA0
-        ld      e, a
-        ld      a, (de)
-        ld      b, a
-        ld      a, c
-        rrca
-        rrca
-        rrca
-        rrca
-        and     a, #0x0F
-        or      a, #0xB0
-        ld      e, a
-        ld      a, (de)
-        or      a, b
-        ld      0 (iy), a
-        inc     iy
-        ld      a, (hl)
-        inc     hl
-        and     a, #0x0F
-        or      a, #0xC0
-        ld      e, a
-        ld      a, (de)
-        ld      0 (iy), a
-        inc     iy
-        exx
-        djnz    1$
-        ret
-    __endasm;
-}
-static void fx_colours(uint8_t k) {
-    SLOT2 = cur_pal_bank;
-    const uint8_t *p = cur_pal + (uint8_t)(L.sky << 1);
-    uint8_t a = p[0], b = p[1], i = (uint8_t)(4u - k);
-    if (!k) {
-        uint8_t *q = (uint8_t *)fx_pal;
-        q[0] = a; q[1] = b;
-        memcpy(q + 2, q, sizeof(fx_pal) - 2u);
-        return;
-    }
-    uint8_t vr = 0, vg = 0, vb = 0;
-    for (; i; i--) { vr += a & 15u; vg += a >> 4; vb += b; }
-    uint8_t *q = FX_LUT;
-    for (i = 16; i; i--) {
-        q[0] = vr >> 2; q[16] = (uint8_t)(vg << 2) & 0xF0u; q[32] = vb >> 2;
-        q++;
-        vr += k; vg += k; vb += k;
-    }
-    fx_mix(cur_pal, (uint8_t *)fx_pal);
-}
-#define FX_PAL_SEND() (pal_addr = (const uint8_t *)fx_pal, pal_on = 1)
-
-// the closed view turns round: everything is loaded again
-static void view_turn(void) {
-    view_rev = pair_rev;
-    view_set();
-    fx = FX_LOAD;
-    fx_k = 0;
-    img_shown_l = img_shown_h = 0xFF;
-    col_next = view >> 4;
-    fx_colours(0);
-}
-
-// sprite pairs of the new view, up to pr_n -> queued (pr_n: what is left of it)
-uint8_t pr_n;
-uint8_t *pr_q;
-static void pairs_copy(void) __naked {
-    __asm
-        ld      a, (_fx_pair)
-        ld      c, a                    ; c = the pair
-        ld      l, a
-        ld      h, #0
-        add     hl, hl
-        add     hl, hl
-        ld      de, #_pair_tab + 3
-        add     hl, de
-        ld      de, (_pr_q)
-1$:
-        bit     7, c
-        jr      NZ, 9$
-        ld      a, (hl)
-        or      a, a
-        jr      Z, 3$
-        ld      a, (_pr_n)
-        or      a, a
-        jr      Z, 9$
-        dec     a
-        ld      (_pr_n), a
-        ; VRAM: 0x4000 + 64 x the pair
-        ld      a, c
-        rrca
-        rrca
-        ld      b, a
-        and     a, #0xC0
-        ld      (de), a
-        inc     e
-        ld      a, b
-        and     a, #0x3F
-        or      a, #0x40
-        ld      (de), a
-        inc     e
-        dec     hl
-        ld      a, (hl)                 ; bank
-        ld      (de), a
-        inc     e
-        dec     hl
-        dec     hl
-        ld      a, (_pair_rev)
-        or      a, a
-        jr      Z, 2$
-        ld      a, #64
-2$:
-        add     a, (hl)
-        ld      (de), a
-        inc     e
-        inc     hl
-        ld      a, #0
-        adc     a, (hl)
-        ld      (de), a
-        inc     e
-        inc     hl
-        inc     hl
-        ld      a, #2
-        ld      (de), a
-        inc     e
-        ld      a, (_q_n)
-        inc     a
-        ld      (_q_n), a
-3$:
-        inc     hl
-        inc     hl
-        inc     hl
-        inc     hl
-        inc     c
-        jr      1$
-9$:
-        ld      a, c
-        ld      (_fx_pair), a
-        ret
-    __endasm;
-}
-static uint8_t pairs_reload(uint8_t room) {     // blocks -> blocks queued
-    uint8_t n = room >> 1;
-    if (n > (uint8_t)(QUEUE_MAX - q_n)) n = (uint8_t)(QUEUE_MAX - q_n);
-    pr_n = n;
-    pr_q = QUEUE + (uint8_t)((uint8_t)(q_n << 2) + (uint8_t)(q_n << 1));
-    pairs_copy();
-    return (uint8_t)((uint8_t)(n - pr_n) << 1);
-}
-
 const uint8_t start_level = 0;          // (gg/tools/route.py writes it into the ROM)
 
 static uint8_t level_next(void) { return ((uint8_t)(level_no + 1u) < gg_level_count) ? (uint8_t)(level_no + 1u) : 0; }
@@ -1786,8 +1500,7 @@ static void play(uint8_t n) {
 
     for (;;) {
         PROF(1);    // input, scrolling
-        uint8_t joy = joypad();
-        if (joy & J_B) joy |= J_A;              // both buttons jump (GBDK: J_B is button 1)
+        uint8_t joy = level_joypad();
 #ifdef DEBUG_PROFILE
         joy = bot_joy;
 #endif
@@ -1930,7 +1643,7 @@ static void play(uint8_t n) {
                 pal_next = *(const uint16_t *)q;
             } while (pal_x >= pal_next);
             pal_q = q;
-            pal_addr = cur_pal; pal_bank = cur_pal_bank; pal_on = 1;
+            pal_take();
         }
         if (fx == FX_LOAD) {
             if (pal_on) fx_colours(0);
@@ -1942,7 +1655,7 @@ static void play(uint8_t n) {
             if (!(fx_k & 1u) && (row_on || blocks > 6u)) ;      // a busy frame: the colours wait for the next
             else if (++fx_k == 8u || mirror_instant) {
                 fx = FX_IDLE;
-                pal_addr = cur_pal; pal_bank = cur_pal_bank; pal_on = 1;
+                pal_addr = PAL_RAM; pal_on = 1;
             } else if (fx_k & 1u) fx_colours((uint8_t)((uint8_t)(fx_k + 1u) >> 1));
             else FX_PAL_SEND();
         }
@@ -1973,7 +1686,7 @@ static void play(uint8_t n) {
             if (fx != FX_IDLE) hud_trail_reset();
             else if ((int8_t)(uint8_t)(vbl_n - vis_n) <= 0) {
                 uint8_t v = VCOUNTER;           // (192 and up: an early frame, the counter is not at 0 yet)
-                if (v < TRAIL_LINE || v >= 192u) hud_trail();
+                if (setting_trail && (v < TRAIL_LINE || v >= 192u)) hud_trail();
             }
             if (view_rev) sprites_turn();
             if (fx == FX_CLOSE) curtain_sprites();
