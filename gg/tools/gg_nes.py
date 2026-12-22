@@ -208,9 +208,12 @@ def hits(log, names):
     r, keys = replay(log)
     out = []
     up = np.diff(r["nv"], prepend=0) >= 3
+    # songs that hardly use the kick sample: the noise's accents are the strong ones
+    kicks = sum(k is not None and names.get("%d,%d" % k[1:]) == "fdkick" for k in keys)
+    accent = np.median(r["nv"][up]) + 3 if up.any() and kicks < len(keys) / FPS * .5 else 99
     for f, k in enumerate(keys):
         s = names.get("%d,%d" % k[1:], "") if k else ""
-        c = 2 if s == "fdkick" else 1 if s == "snare" or up[f] else 0
+        c = 2 if s == "fdkick" or (up[f] and r["nv"][f] >= accent) else 1 if s == "snare" or up[f] else 0
         if c and not (out and f - out[-1][0] < 4 and out[-1][1] >= c):
             out.append((f, c))
     return out
