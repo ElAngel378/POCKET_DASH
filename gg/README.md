@@ -38,6 +38,6 @@ interrupt in `play.c` plays it. Keep a song's tempo and length: the level pulses
 In songs over 60 ticks a second (Jumper, CantLetGo, hexagon force, Electroman Adventures) some ticks are not heard, as
 the game updates the chip once a frame.
 
-`python gg/tools/fur_gb2gg.py` made these files from the Game Boy songs (its text explains the channels: the
-bass keeps channel 4, kicks go on channel 3 between bass notes). It never overwrites a file that was edited (`--force NAME` does). `DryOut.fur` is the
-user's own arrangement. A song without a file here is arranged by `gg_arrange.py`.
+`python gg/tools/fur_direct.py` made these files from the Game Boy songs, channel by channel (its text says what
+changes). It never overwrites a file that was edited (`--force NAME` does). `DryOut.fur` is the user's own
+arrangement. A song without a file here is arranged by `gg_arrange.py`.

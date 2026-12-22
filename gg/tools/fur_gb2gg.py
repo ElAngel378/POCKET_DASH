@@ -1,25 +1,7 @@
 #!/usr/bin/env python3
-"""Game Boy Furnace songs (.fur) -> Game Gear (SN76489) ones, to be edited by hand in Furnace.
-
-    python gg/tools/fur_gb2gg.py                     every song of music/Furnace -> music/GameGear
-    python gg/tools/fur_gb2gg.py Cycles "Stereo Madness"      only these
-    python gg/tools/fur_gb2gg.py Cycles --force      also over a file that was edited by hand
-
-A file edited in Furnace is never overwritten without --force (music/GameGear/converted.json knows
-what this program wrote).
-
-The levels and drums are gg_from_gb.py's (its v3 rules), who plays where is decided here (ticks()).
-Orders, rows and tempo are the GB song's; each GB note starts a row on the channels that play it, a voice
-that takes over inside a row is a delayed one (EDxx), and OFF or a cut (ECxx) ends a note, so one
-instrument does for all its lengths. Slides, vibrato and most arpeggios are in the instruments' macros,
-the rest are 00xy effects.
-
-  1, 2, 3   squares. 3 is silent under the low bass, which takes its pitch; kicks play there between bass notes
-  4         bass: periodic noise (duty 2), sounds four octaves under the same note on 1-3
-            drums: white noise (duty 1), C, C#, D = low, middle, high
-            both: a drum, then the bass goes on, one instrument ("Snare+Bass")
+"""Reading, playing and writing .fur songs for fur_direct.py (its Converter base). The Converter here also
+arranges by rules (bass on the noise channel, kicks on square 3): the user did not like that, nothing runs it.
 """
-import argparse
 import bisect
 import hashlib
 import json
@@ -675,44 +657,24 @@ class Converter:
         return bytes(b) + b"\xff"
 
 
-def one(f):
-    """(the converted file or None, what to say)"""
-    try:
-        s = Song(f)
-        c = Converter(s, f.stem)
-    except ValueError as e:
-        return None, f"NOT CONVERTED: {e}"
-    return c.write(), f"{len(s.ins)} -> {len(c.new)} instruments (tolerance {c.exact}), {len(c.pats)} patterns, " \
-        f"{c.ticks / s.hz:.0f} s" + "".join(f"\n    {n} {w}" for w, n in c.warn.items())
-
-
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("songs", nargs="*", help="names (all without)")
-    ap.add_argument("-o", "--out", default=str(OUT))
-    ap.add_argument("--force", action="store_true", help="also over files edited by hand")
-    a = ap.parse_args()
-    out = Path(a.out)
+def convert_all(one, names, out, force):
+    """one(name) -> (file or None, what to say), for these songs or all; edited files are kept"""
     out.mkdir(parents=True, exist_ok=True)
     book = out / "converted.json"
     made = json.loads(book.read_text()) if book.exists() else {}
     todo, bad = [], 0
-    for f in [SRC / f"{Path(n).stem}.fur" for n in a.songs] or sorted(SRC.glob("*.fur")):
-        dst = out / f.name
-        if dst.exists() and not a.force and hashlib.sha256(dst.read_bytes()).hexdigest() != made.get(f.name):
-            print(f"{f.stem}: kept, it was edited by hand")
+    for n in [Path(n).stem for n in names] or sorted(f.stem for f in SRC.glob("*.fur")):
+        dst = out / f"{n}.fur"
+        if dst.exists() and not force and hashlib.sha256(dst.read_bytes()).hexdigest() != made.get(dst.name):
+            print(f"{n}: kept, it was edited by hand")
         else:
-            todo.append(f)
-    with ProcessPoolExecutor(6) as ex:
-        for f, (data, text) in zip(todo, ex.map(one, todo)):
-            print(f"{f.stem}: {text}")
+            todo.append(n)
+    with ProcessPoolExecutor(4) as ex:
+        for n, (data, text) in zip(todo, ex.map(one, todo)):
+            print(f"{n}: {text}")
             if data:
-                (out / f.name).write_bytes(data)
-                made[f.name] = hashlib.sha256(data).hexdigest()
+                (out / f"{n}.fur").write_bytes(data)
+                made[f"{n}.fur"] = hashlib.sha256(data).hexdigest()
             bad |= not data
     book.write_text(json.dumps(made, indent=1, sort_keys=True) + "\n")
     sys.exit(bad)
-
-
-if __name__ == "__main__":
-    main()
