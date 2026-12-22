@@ -49,3 +49,5 @@ bin/POCKETDASH_god.*
 *.tmx.bak
 tools/libretro/cores/
 tools/libretro/run/
+# Traces, test results and objects of the PC Engine tools
+.cache/

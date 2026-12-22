@@ -31,3 +31,18 @@ smoothed from the GB's 16 heights to the PCE's 32; only waves that get cleaner a
 - **Very fast noise** plays at the PCE's highest rate, turned down to match, since slower noise is louder.
 - **Extra subsongs** are left out (Deadlocked has two).
 - The files ask for the HuC6280A (fewer pops). Chip Manager in Furnace can switch it.
+
+## Playing them
+
+    sh pce/tools/build_trace.sh            # once: Furnace that also logs the chip's writes (needs fur2gb's build)
+    python pce/tools/build_jukebox.py      # pce/bin/PDMUSIC.pce, the music test ROM
+    python pce/tools/check_player.py       # plays every song in Mesen, compares it with Furnace tick by tick
+
+- `tools/mus_compile.py` packs what Furnace writes into one byte stream per channel (format at its top),
+  `src/music.s` plays them from the timer interrupt. About 470 KB for one set of songs.
+- **Clicks:** a wave loaded into a sounding note must start where the old one was. The compiler works that
+  out from the timer's real tick lengths and the player's own cycle counts (`COST`): after changing
+  `music.s`, look at check_player.py's phase numbers. Nothing may hold up the timer interrupt either.
+- Electrodynamix and Scheming weasel have an uneven tempo, so their loop is a tick off, as on the GB.
+- check_player.py plays only what changed; everything takes about 4 minutes.
+- Assembler: ca65 from famidash-main/BIN (`CC65_BIN` for another place).
