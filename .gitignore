@@ -49,3 +49,4 @@ bin/POCKETDASH_god.*
 *.tmx.bak
 tools/libretro/cores/
 tools/libretro/run/
+/.cache/
