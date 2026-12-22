@@ -1498,6 +1498,9 @@ uint8_t band_for(uint16_t y) {
 
 const uint8_t start_level = 0;          // (gg/tools/route.py writes it into the ROM)
 
+#ifdef DEBUG_PROFILE
+volatile uint8_t dbg_cp;
+#endif
 static uint8_t level_next(void) { return ((uint8_t)(level_no + 1u) < gg_level_count) ? (uint8_t)(level_no + 1u) : 0; }
 
 static void play(uint8_t n) {
@@ -1514,6 +1517,17 @@ static void play(uint8_t n) {
 #endif
         uint8_t down = joy & (uint8_t)~prev;
         prev = joy;
+#ifdef DEBUG_PROFILE
+        if (dbg_cp && fx == FX_IDLE && !end_st) {       // (tests: practice mode's way back to this place)
+            dbg_cp = 0;
+            practice = 1; cp_n = 0;
+            cp_frame(J_B);
+            level_start(level_no);
+            practice = 0;
+            vis_n = vbl_n; prev = 0;
+            continue;
+        }
+#endif
 #ifndef DEBUG_PROFILE
         if ((down & J_START) && !end_st && fx == FX_IDLE) {
             uint8_t r = pause_run();
