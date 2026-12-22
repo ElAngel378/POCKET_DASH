@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The game's songs as SN76489 streams (gg_from_gb.py), several at a time: gg/gen/mu_songs.bin, one
+"""The game's songs as SN76489 streams (gg_songs.stream), several at a time: gg/gen/mu_songs.bin, one
 after the other from a bank's start on (0x7F: on in the next bank), and mu_songs.json: {song: [bank, offset, the loop's
 bank or -1, its offset]}. Cached in .cache/gg_streams."""
 import json, sys
@@ -22,7 +22,7 @@ def main():
     for f in OUT.glob("mu_*"):
         f.unlink()
     jobs = [(n, str(furs[n]), end != 0) for n, end in S.game_songs()]
-    with ProcessPoolExecutor(5) as ex:
+    with ProcessPoolExecutor(8) as ex:
         res = list(ex.map(one, jobs))
     data, at = [bytearray()], {}
     for name, frames, loop in res:

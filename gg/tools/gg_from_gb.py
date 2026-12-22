@@ -36,7 +36,9 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).parent))
-os.environ.setdefault("FUR2GB_DIR", str(REPO.parent / "fur2gb"))
+# (next to the repository; a git worktree of it is some folders further down)
+os.environ.setdefault("FUR2GB_DIR", str(next((d / "fur2gb" for d in REPO.parents if (d / "fur2gb").is_dir()),
+                                              REPO.parent / "fur2gb")))
 import gg_music_analyse as gba  # noqa: E402  (songs: music/Furnace, converted: music/Furnace/converted)
 import gg_stream  # noqa: E402  (stream packing and C output)
 
@@ -73,7 +75,7 @@ NOISE_BASS_GAIN = .5 / math.sqrt(1 / 16 * 15 / 16)     # 1/16 pulse vs square, ~
 
 
 FURNACE = Path(os.environ.get("FUR2GB_FURNACE") or
-               REPO.parent / "fur2gb" / ".build" / "furnace-0682-build" / "furnace.exe")
+               Path(os.environ["FUR2GB_DIR"]) / ".build" / "furnace-0682-build" / "furnace.exe")
 RENDERS = REPO / ".cache" / "gg_furnace_renders"   # Furnace's per-channel WAVs, per song hash
 
 

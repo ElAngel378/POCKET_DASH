@@ -4,7 +4,7 @@ All 21 levels complete: the game's real physics and objects, music, scrolling, a
 mirrored view, percentage, ATTEMPT, death effect, coins, trail, fading objects, bricks and the level's end. Menus,
 saves, pause, practice mode, NEW BEST, LEVEL COMPLETE, the sounds and the parallax: below.
 
-    python gg/tools/songs.py            # songs -> gg/gen (needs ../fur2gb; minutes the first time, then cached)
+    python gg/tools/songs.py            # songs -> gg/gen (needs fur2gb next to the repository; cached)
     python gg/tools/convert.py          # levels -> gg/gen/data.bin (5 s)
     python gg/tools/looks.py            # icons, players, sounds -> gg/gen/looks.bin (after convert.py)
     python gg/tools/build.py            # -> gg/build/POCKETDASH.gg  (the whole game)
@@ -36,8 +36,8 @@ SDCC: gen.c internal errors in gg/src/end.c came from byte sums cast to int8_t i
 - sky_fits: a step only if the longest of the last 6 frames (work + upload) still fits behind it. Otherwise the pattern goes
   with the level for a frame and catches up. This rests on upload_lines being close to the real cost of an upload: guesses that
   are too high drop frames by themselves. SKY_SPARE = the margin in lines (32; 20 dropped more frames, 44 only skipped more).
-- Results with it and main of 2026-12-22 (all spinning objects): 32 dropped frames in 21 levels, 15 levels none; Clubstep 13,
-  Electroman 5, Lightning Road 5, Clutterfunk 4, Theory of Everything 4, Best Automatic Lvl 1. Steps skipped: 13 % in Theory of
+- Results of 2026-12-22 (all spinning objects, the songs of music/GameGear): 29 dropped frames in 21 levels, 15 levels none;
+  Clubstep 11, Theory of Everything 7, Lightning Road 5, Clutterfunk 4, Electroman 1, Best Automatic Lvl 1. Steps skipped: 13 % in Theory of
   Everything and Electroman, 10 % in Clubstep, 3 % in Clutterfunk, about 1 % or less elsewhere.
 - route.py's DROP is now frames of the screen minus frames of the game. Before, it counted frames without an upload
   mark, which gave more (the 16 of the older result above were 10 to 14).
@@ -62,3 +62,19 @@ one every two lines, by a loop counted in cycles with the interrupts off. The pi
 - A level leaves the menus' song stopped: menu_run starts it again.
 - Missed frames: title none (sky step late in about 2 of 100), list 4 a step down and 1 up, icon select 4 a move, help
   pages 7 to 8 a page; screens load in 15 to 43 frames of black.
+
+## Music
+
+The game plays the Furnace songs in `music/GameGear/` (Game Gear system, named like the Game Boy songs in
+`music/Furnace/`). To change a song: edit its `.fur` in Furnace, save, then
+
+    python gg/tools/songs.py && python gg/tools/convert.py && python gg/tools/looks.py && python gg/tools/build.py
+
+`songs.py` has Furnace export each song (VGM: its sound chip writes) and packs that, one entry per frame; the
+interrupt in `play.c` plays it. Keep a song's tempo and length: the level pulses follow the Game Boy song.
+In songs over 60 ticks a second (Jumper, CantLetGo, hexagon force, Electroman Adventures) some ticks are not heard, as
+the game updates the chip once a frame.
+
+`python gg/tools/fur_direct.py` made these files from the Game Boy songs, channel by channel (its text says what
+changes). It never overwrites a file that was edited (`--force NAME` does). `DryOut.fur` and `BaseAfterBase.fur` are arranged
+by hand. A song without a file here is arranged by `gg_arrange.py`.
