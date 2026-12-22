@@ -39,9 +39,8 @@ OPT = dict(
     bass_gain=2.4,       # periodic noise against a square (2.07: same RMS)
     headroom=3.5,        # dB the squares may step back for the bass
     drum_gain=0.88,
-    cut=1.5, up1=0.35, up2=0.6,  # cost a second: a periodic bass times the share drums take; a square 1, 2+ octaves higher
-    change=4.0,          # ... and of changing the bass's sound
-    line_top=330.0,      # a bass line moved up stays under this
+    soft=0.8,            # a drum under this share of the bass's level is a soft one
+    bass_share=0.55,     # what drums leave of a bass note at least
     drum_keep=0.4,       # a hit has the noise channel down to this share of its peak ...
     drum_max=0.11,       # ... for this long at most (s) when a bass waits for it
     drum_bass=0.5,       # ... and to this share of the bass's level
@@ -179,6 +178,18 @@ def extract(stem, song, o):
     return V, dict(rate=rate, amp=np.where(lv[:, 3] > 0, namp, 0) * o["drum_gain"], pan=npan, trig=ntrig)
 
 
+def kick_end(v, a, b):
+    """The end of a drum's body at a (a note falling fast), 0: it isn't one"""
+    lg = np.log2(np.maximum(v.hz[a:min(b, a + 24)], 1))
+    st = np.diff(lg)
+    up = np.flatnonzero((st > .2) | (v.amp[a:a + len(st)] <= 0))
+    e = int(up[0]) + 1 if len(up) else len(lg)
+    st = st[:e - 1][:5]
+    if len(st) < 2 or (st < -.1).sum() < 2 or st.sum() > -.6 or (st > .01).any():
+        return 0
+    return a + e if e < len(lg) else b
+
+
 def shape_notes(v, n):
     """v.note (starts, jumps) and v.play: the pitch on a square, slides without octave jumps"""
     sound = v.amp > 0
@@ -188,6 +199,14 @@ def shape_notes(v, n):
         if v.trig[t] and sound[t] or (sound[t] and (t == 0 or not sound[t - 1])):
             cur += 1
         v.note[t] = cur
+    # a kick that goes on as another note: the rest is a note of its own
+    ed = np.flatnonzero(np.diff(v.note, prepend=-1))
+    more = np.zeros(n, int)
+    for a, b in zip(ed, np.r_[ed[1:], n]):
+        k = kick_end(v, a, b)
+        if k and k < b:
+            more[k] = 1
+    v.note += np.cumsum(more)
     h = np.where(sound, v.hz, np.inf)
     v.low = h.copy()
     for k in range(1, 6):
@@ -285,83 +304,27 @@ def drum_hits(D, hz, o):
     return hit, hits
 
 
-def sections(V, D, bass, groups, spans, hits, hz, o):
-    """The bass keeps one sound for a whole section: periodic noise where drums hardly cut into it, else
-    a square for all of it. Returns the periodic bass per tick (or -1); a line on squares is moved up by
-    the same octaves as a whole (v.play)"""
-    n = len(bass)
-    loud = np.zeros(n)
-    for s, l, e, _, _ in hits:
-        l = min(l, s + max(1, round(o["drum_max"] * hz)))
-        loud[s:l] = D["amp"][s:l].max()
-    notes = [(a, b, c, g) for c, a, b, g in sorted(spans, key=lambda x: x[1])
-             if (bass[a:b] == c).mean() > .5]
-    # only lines that go under the squares' lowest note: the notes a voice plays within 2 s of each
-    # other are one line (an arpeggio or a line at 131-196 Hz is no bass for the noise)
-    deep = []
-    for i, (a, b, c, g) in enumerate(notes):
-        near = [(min(y - x, hz), V[c].low[x] < LOWEST * .97) for x, y, z, _ in notes[max(0, i - 40):i + 40]
-                if z == c and abs(x - a) < 2 * hz]
-        if sum(d for d, q in near if q) >= .4 * sum(d for d, _ in near):
-            deep.append((a, b, c, g))
-    notes = deep
-    # what each kind of note costs a second, the same wherever it comes
-    cut, up = {}, {}
-    for a, b, c, g in notes:
-        v = V[c]
-        cut.setdefault(g, []).append((loud[a:b] >= o["drum_min"] * v.amp[a:b].max()).mean())
-        k = round(math.log2(octave_up(v.low[a]) / v.low[a]))
-        up[g] = (0, o["up1"], o["up2"])[min(k, 2)]
-    # the cheapest way through the song
-    cost, way = [0.0, 0.0], []
-    for a, b, c, g in notes:
-        d = min(b - a, hz) / hz
-        here = d * (o["cut"] * np.mean(cut[g]) + .02), d * up[g]
-        new, frm = [], []
-        for k in (0, 1):
-            stay, move = cost[k], cost[1 - k] + o["change"]
-            frm.append(k if stay <= move else 1 - k)
-            new.append(min(stay, move) + here[k])
-        cost = new
-        way.append(frm)
-    k = int(cost[1] <= cost[0])
-    kinds = []
-    for frm in reversed(way):
-        kinds.append(k)
-        k = frm[k]
-    kinds.reverse()
-    out = np.full(n, -1)
-    line = []
+def finer(name, x, k):
+    y = np.repeat(x, k)
+    if name == "trig":
+        y[np.arange(len(y)) % k > 0] = False
+    return y
 
-    def flush():
-        """a line on squares: the same octaves up for all its notes, if they don't get too high"""
-        need = [(round(math.log2(octave_up(V[c].low[a]) / V[c].low[a])), b - a) for a, b, c in line]
-        if need:
-            tot = sum(d for _, d in need)
-            k = next(k for k in range(9) if sum(d for q, d in need if q <= k) >= .9 * tot)
-            for (a, b, c), (q, _) in zip(line, need):
-                m = k
-                while m > q and V[c].low[a] * 2 ** m > o["line_top"]:
-                    m -= 1
-                if not V[c].slide[a:b].any():
-                    V[c].play[a:b] = V[c].hz[a:b] * 2.0 ** max(m, q)
-            # what else those voices play down there meanwhile moves with it
-            for (a, b, c), z in zip(line, [x[0] for x in line[1:]] + [line[-1][1]]):
-                for c2, a2, b2, _ in spans:
-                    if c2 == c and b <= a2 < z and V[c].low[a2] < o["bass_max"] and not V[c].slide[a2:b2].any():
-                        f = V[c].play[a] / V[c].hz[a]
-                        if V[c].low[a2] * f >= LOWEST * .995:
-                            V[c].play[a2:b2] = V[c].hz[a2:b2] * f
-        line.clear()
 
-    for (a, b, c, g), k in zip(notes, kinds):
-        if k == 0:
-            flush()
-            out[a:b][V[c].amp[a:b] > 0] = c
-        else:
-            line.append((a, b, c))
-    flush()
-    return out
+def stretch(v, k):
+    w = Voice(len(v.hz) * k)
+    for q in ("hz", "amp", "even", "pan", "trig"):
+        setattr(w, q, finer(q, getattr(v, q), k))
+    return w
+
+
+def song_voices(stem, song, o):
+    """(V, D, ticks a second), slow songs with several ticks a tick: drums are shorter than one"""
+    V, D = extract(stem, song, o)
+    k = round(FRAME_RATE / song["hz"])
+    if k > 1:
+        V, D = [stretch(v, k) for v in V], {q: finer(q, x, k) for q, x in D.items()}
+    return V, D, song["hz"] * max(k, 1)
 
 
 def arrange(V, D, hz, o):
@@ -370,35 +333,37 @@ def arrange(V, D, hz, o):
     for v in V:
         shape_notes(v, n)
     hit, hits = drum_hits(D, hz, o)
-    # ---- the bass voice per tick
-    def find_bass(never):
-        bass = np.full(n, -1)
-        last = -1
-        for t in range(n):
-            low = [(v.low[t], c) for c, v in enumerate(V)
-                   if v.amp[t] > 0 and groups[c][t] not in never and v.hz[t] < o["bass_max"] * o["bass_keep"] and v.low[t] < o["bass_max"] * (o["bass_keep"] if c == last else 1)]
-            if any(not V[c].slide[t] for _, c in low):
-                low = [x for x in low if not V[x[1]].slide[t] or x[1] == last and V[last].note[t] == V[last].note[t - 1]]
-            if low:
-                b = min(low)[1]
-                if last >= 0 and any(c == last for _, c in low) and b != last:
-                    # another voice dives under the bass: it takes over with a note of its own, not in a slide
-                    if not (V[b].trig[t] and V[b].hz[t] < V[last].hz[t] * .97) and V[last].note[t] == V[last].note[t - 1]:
-                        b = last
-                last = b
-                bass[t] = b
-            elif any(V[c].amp[t] > 0 for c in range(len(V))):
-                last = -1
-        return bass
-
+    # ---- the bass voice: the lowest one, but the role stays with a voice (two low voices don't swap it
+    # note by note), and a kick's body (falling fast) is never it
     groups, spans = note_groups(V, n)
-    bass = find_bass(())
-    share = {}
-    for c, a, b, g in spans:
-        q = V[c].amp[a:b] > 0
-        share.setdefault(g, []).append((bass[a:b][q] == c).mean())
-    bass = find_bass({g for g, x in share.items() if np.mean(x) < .5})
-    bass = sections(V, D, bass, groups, spans, hits, hz, o)
+    want, seen = np.zeros((n, 3)), {}
+    for c in range(3):
+        v = V[c]
+        low = [(a, b, g) for k, a, b, g in spans if k == c and v.low[a] < o["bass_max"] and not kick_end(v, a, b)]
+        for i, (a, b, g) in enumerate(low):
+            # only lines that go under the squares' lowest note: the notes a voice plays within 2 s of
+            # each other are one line (one at 131-196 Hz is no bass for the noise)
+            near = [(min(y - x, hz), v.low[x] < LOWEST * .97) for x, y, _ in low[max(0, i - 40):i + 40] if abs(x - a) < 2 * hz]
+            if sum(d for d, q in near if q) < .4 * sum(d for d, _ in near):
+                continue
+            m = np.arange(a, b)[v.amp[a:b] > 0]
+            under = np.mean([all(u is v or u.amp[k] == 0 or u.low[k] > v.low[k] * 1.03 for u in V) for k in m])
+            seen.setdefault(g, []).append((m, under))
+    for g, l in seen.items():
+        c = next(c for c in range(3) if (groups[c][l[0][0]] == g).any())
+        w = .3 + np.mean([u for _, u in l])
+        for m, _ in l:
+            want[m, c] = w * np.minimum(V[c].amp[m] * 2, 1)
+    score, frm = np.zeros(3), np.zeros((n, 3), int)
+    for t in range(n):
+        k = int(np.argmax(score))
+        frm[t] = np.where(score >= score[k] - hz, np.arange(3), k)
+        score = np.maximum(score, score[k] - hz) + want[t]
+    k, bass = int(np.argmax(score)), np.full(n, -1)
+    for t in range(n - 1, -1, -1):
+        if want[t, k] > 0:
+            bass[t] = k
+        k = frm[t, k]
     # ---- which ticks the drums have the noise channel, and square 3
     noise = np.zeros(n, bool)
     exact = np.zeros(n, bool)
@@ -418,7 +383,12 @@ def arrange(V, D, hz, o):
             k = s + 1
             while k < loud and (k < s + max(1, round(.03 * hz)) or D["amp"][k:k + 2].max() >= share * ba):
                 k += 1
-            end = min(k, s + max(1, round(o["drum_max"] * hz)))
+            # a short bass note keeps half of its time
+            c = bass[loud - 1] if bass[loud - 1] >= 0 else max(bass[s:loud])
+            z = s
+            while z < n and bass[z] in (c, -1) and z < s + hz and not (z > s and V[c].note[z] != V[c].note[z - 1] and z >= s + 3):
+                z += 1
+            end = min(k, s + max(1, round(o["drum_max"] * hz)), s + max(2, (z - s) // 2))
         elif busy3 and ex and not long:
             end = loud
         else:
@@ -442,7 +412,7 @@ def arrange(V, D, hz, o):
             if skip and bassy:
                 plans[i] = None
             elif got:
-                end = min(s + median(size), e) if size and bassy else p[0] if p else loud
+                end = min(s + median(size), e) if size and (bassy or len(size) * 2 >= len(l)) else p[0] if p else loud
                 plans[i] = end, ex, bassy
     for (s, loud, e, _, long), p in zip(hits, plans):
         if p is None:
@@ -467,6 +437,25 @@ def arrange(V, D, hz, o):
                     q *= .3
                 sc.append(q)
             drop[s:end] = int(np.argmin(sc))
+    # soft hits (hats) leave the bass most of each note: a frame each, the loudest first, one that
+    # doesn't fit isn't played. Loud drums are always the same
+    for c, a, b, g in spans:
+        m = [t for t in range(a, b) if bass[t] == c]
+        if len(m) < 3 or not noise[m].any():
+            continue
+        left = int((1 - o["bass_share"]) * len(m)) or 1
+        runs = {}
+        for t in m:
+            if noise[t]:
+                runs.setdefault(hit[t], []).append(t)
+        for i, k in sorted(runs.items(), key=lambda x: -D["amp"][hits[x[0]][0]] if x[0] >= 0 else 0):
+            if k[0] < 0 or D["amp"][hits[i][0]:hits[i][1]].max() >= o["soft"] * V[c].amp[m].max():
+                left -= len(k)
+                continue
+            keep = max(0, min(len(k), left, max(1, round(hz / FRAME_RATE)) if k[0] == hits[i][0] else 0))
+            left -= keep
+            if keep < len(k):
+                noise[k[keep:]] = False
     # a bit of bass before or after a drum is a stutter, not a note: the bass waits
     wait = np.zeros(n, bool)
     on = (bass >= 0) & ~noise
@@ -551,9 +540,9 @@ def options(name):
 def convert(name, key_frame=None, **over):
     """(stem, song, chunks); key_frame: a frame that writes every register (the loop start)"""
     stem, song = next((n, s) for n, s in gba.songs(name) if n.lower() == name.lower())
-    hz, n = song["hz"], song["ticks"]
     o = {**options(stem), **over}
-    V, D = extract(stem, song, o)
+    V, D, hz = song_voices(stem, song, o)
+    n = len(D["amp"])
     ticks = arrange(V, D, hz, o)
     st = G.Stream()
     t, state = 0, None
