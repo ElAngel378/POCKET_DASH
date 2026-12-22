@@ -1,7 +1,8 @@
-# Game Gear version: the level renderer (step 2)
+# Game Gear version: the levels (steps 2 to 4)
 
-All 21 levels with the game's real physics and objects, music, scrolling, animated tiles, colour triggers and the
-mirrored view. No menus, saves, HUD, trail, fading blocks, coin pickup, brick breaking or parallax yet.
+All 21 levels complete: the game's real physics and objects, music, scrolling, animated tiles, colour triggers, the
+mirrored view, percentage, ATTEMPT, death effect, coins, trail, fading objects, bricks and the level's end. No menus,
+saves, pause, practice mode, NEW BEST, LEVEL COMPLETE screen or its sound yet; no parallax.
 
     python gg/tools/songs.py            # songs -> gg/gen (needs ../fur2gb; minutes the first time, then cached)
     python gg/tools/convert.py          # levels -> gg/gen/data.bin (5 s)
@@ -18,8 +19,10 @@ How it works: gg/src/play.c. Everything is converted to the VDP's formats at bui
 levels, the same bytes stored once); each frame's uploads go out with the screen off between line 168 and line 24, the
 lines a Game Gear never shows. Tile loads, map rows and map columns take turns.
 
-Results (Mesen, 2026-12-22): 2.8 MB with every level and song. 16 levels without a dropped frame; Theory of
-Everything 6, Lightning Road 4, Electroman 2, Clubstep and Clutterfunk 1 each. The player's path and every spot that
+Results (Mesen, 2026-12-22, everything of step 4 on): 2.8 MB with every level and song. 17 levels without a dropped
+frame; Theory of Everything 7, Lightning Road and Electroman 3, Clutterfunk 1. The player's path and every spot that
 kills are the GBC's in all 21 levels (same route on both, compared step by step). More than 8 sprites on a line: Clubstep 13 % of
 frames, Lightning Road 17 %, Electroman 8 %; what the player uses is drawn first, so mostly decorations lose pieces.
 (The first speed test's counts were wrong: the music interrupt hid some drops and doubled the sprite counts.)
+Known difference: in Best Automatic Lvl's strobe the GBC starts its fades ~8 frames late, this version on time.
+SDCC: gen.c internal errors in gg/src/end.c came from byte sums cast to int8_t in a big function; it is split up.

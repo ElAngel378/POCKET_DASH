@@ -142,7 +142,7 @@ def colour_track(level, objs, lay, end_x):
     col.ground(g)
     cur = dict(col.target)
     start, left, total = dict(cur), 0, 1
-    trig = sorted((x, o, y) for x, y, o in objs if o >= 128)
+    trig = sorted(((x, o, y) for x, y, o in objs if o >= 128), key=lambda t: t[0])     # (at one x: the level's order)
     extra = [s for s in lay.pal1[len(GC.SPR_BASE) - len(lay.merged):]]
     spr = sprite_colours()
 
@@ -154,7 +154,7 @@ def colour_track(level, objs, lay, end_x):
         p1 = [0 if d[s] == 0x8000 else gg_colour(d[s] & 0x7FFF) for s in lay.pal1]
         return p0, p1 + [0] * (16 - len(p1))
     out = [(0,) + words()]
-    fp, cam, k, frame = 0, 0, 0, 0
+    fp, cam, k, frame, setup = 0, 0, 0, 0, 0
     while cam < end_x + 480:                # (the level's end: the camera stands, the fades go on)
         fp += SPEED
         cam = fp >> 8
@@ -176,15 +176,17 @@ def colour_track(level, objs, lay, end_x):
             hit = True
             t = FADE[y] if y < len(FADE) else FADE[0]
         if hit:
-            start, left, total = dict(cur), t, t
-        if left:
+            start, left, total, setup = dict(cur), t, t, 2      # (famidash_bg_fade_step: 2 frames to set up)
+        if setup:
+            setup -= 1
+        elif left:
             left -= 1
             for n, b in col.target.items():
                 if b == 0x8000 or start[n] == 0x8000 or not left:
                     cur[n] = b
                 else:
                     cur[n] = word([s + (e - s) * (total - left) // total for s, e in zip(rgb(start[n]), rgb(b))])
-        if frame & 1 or hit:
+        if frame & 1 or not left:
             w = words()
             if w != out[-1][1:]:
                 out.append((cam,) + w)
