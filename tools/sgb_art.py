@@ -104,7 +104,9 @@ for cy in (0, 1):
         logo.append(cell(a, TITLE, cx, cy, 1)[1])
 for cy in (16, 17):
     for cx in range(20):
-        atf[cy][cx] = 3                                # (the small buttons, sprites, too: cyan and yellow on the ground)
+        # the small buttons (sprites) are cyan and yellow: palette 3. The ground beside them: palette 0, it
+        # has the pillars' sky colour (behind the buttons there are none: menu_ground_map_sgb)
+        atf[cy][cx] = 3 if cx in (5, 6, 9, 10, 13, 14) else 0
 maps = {"TITLE": atf}
 
 # the sky: the parallax blocks, 64 x 48, scrolled by choosing tiles (no SCX: the buttons stay)
@@ -136,15 +138,16 @@ plain = [sky_tile(f, r, c % 8) for f in range(8) for r in range(6) for c in rang
 baked = [bt.of[buttons[c, r][1]] if (c, r) in buttons else sky_tile(p, r, c) for p in range(64) for r in range(6, 11) for c in range(20)]
 print("title: %d tiles, %d of the sky" % (len(bt.data), len(bt.data) - first_sky))
 
-# the ground: row 15 in palette 0, rows 16, 17 in palette 3. A period of 64: an 8 wide pillar, else uniform
+# the ground, as on GBC: a bar and pillars (the sky's colour; black at their left), dots in the bottom row.
+# Palette 0; behind the small buttons 3, whose colour 2 is the same. A period of 64: an 8 wide pillar, else uniform
 ground = []
 for k in range(3):
     def px(x, y, pillar):
         """x, y in the tile (the dots stay still on the screen); pillar: from its left edge"""
-        if k == 0:
-            if y == 0: return 3
-            return 2 if y < 4 or 1 <= pillar <= 6 or not (x + y) & 1 else 0   # (the dots: about the rows' below colour)
-        return 0 if pillar in (0, 7) or k == 2 and (x + y) & 1 else 2
+        if k == 0 and y < 4: return 1 if y else 3
+        if k == 2 and (x + y) & 1: return 0
+        if 1 <= pillar <= 6: return 1
+        return 0 if pillar == 0 or k == 0 and y == 4 else 2
     uniform = [px(i % 8, i // 8, 99) for i in range(64)]
     lefts, rights = [], []
     for o in range(8):
