@@ -8,17 +8,19 @@
 A file edited in Furnace is never overwritten without --force (music/GameGear/converted.json knows
 what this program wrote).
 
-What is played is gg_from_gb.py's version (its v3 rules, tick by tick), written down as rows, notes
-and instruments. Orders, rows and tempo are the GB song's; each GB note starts a row on the channels
-that play it, a voice that takes over inside a row is a delayed one (EDxx). Slides, vibrato and most
-arpeggios are in the instruments' macros, the rest are 00xy effects.
+The levels and drums are gg_from_gb.py's (its v3 rules), who plays where is decided here (ticks()).
+Orders, rows and tempo are the GB song's; each GB note starts a row on the channels that play it, a voice
+that takes over inside a row is a delayed one (EDxx), and OFF or a cut (ECxx) ends a note, so one
+instrument does for all its lengths. Slides, vibrato and most arpeggios are in the instruments' macros,
+the rest are 00xy effects.
 
-  1, 2, 3   squares. 3 is silent under the low bass: the noise channel takes its pitch
+  1, 2, 3   squares. 3 is silent under the low bass, which takes its pitch; kicks play there between bass notes
   4         bass: periodic noise (duty 2), sounds four octaves under the same note on 1-3
             drums: white noise (duty 1), C, C#, D = low, middle, high
             both: a drum, then the bass goes on, one instrument ("Snare+Bass")
 """
 import argparse
+import bisect
 import hashlib
 import json
 import math
@@ -27,8 +29,12 @@ import sys
 import zlib
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gg_arrange as A  # noqa: E402
 import gg_from_gb as G  # noqa: E402
 from furfile_gb import ARP, DUTY, PHASE, PITCH, VOL, Ins, Macro, Row, Song, fix  # noqa: E402
 
@@ -36,7 +42,7 @@ REPO = Path(__file__).resolve().parents[2]
 SRC, OUT = REPO / "music" / "Furnace", REPO / "music" / "GameGear"
 CLK = 3579545
 NOTE_OFF = 180
-MANY = 170                   # instruments; more: similar ones are merged
+MANY = 64                    # instruments; more: similar ones are merged
 
 
 def heard(v, base):
@@ -52,8 +58,6 @@ def levels(stem, hz, n, starts):
     """gg_from_gb.furnace_levels, but a note's level never looks into the next note, and it only
     changes when it does by more than 1.5 dB"""
     import wave
-
-    import numpy as np
     G.furnace_levels(SRC / f"{stem}.fur", hz, 1)         # renders it
     key = hashlib.sha256((SRC / f"{stem}.fur").read_bytes()).hexdigest()[:16] + "_l1"
     lv = np.zeros((n, 4))
@@ -85,60 +89,184 @@ def steady(lv, starts):
                 lv[t, ch] = a
 
 
-def ticks(stem, song, rows):
-    """gg_from_gb's state per tick: (tone, att, noise mode, pan, retrigger, source of each channel,
-    their (note, off pitch))"""
+BASS, HIGH = 196.0, 392.0    # the bass voice of a section plays under BASS; its notes up to HIGH stay bass
+DRUM = 3                     # ticks a drum keeps the noise channel from the bass
+
+
+def voices_of(stem, song, rows, wave_ins):
+    """what the GB plays per tick: ({channel: (Hz, amplitude, pan, pitch base)}, noise voice, noise hit)"""
     hz, n = song["hz"], song["ticks"]
 
     def model():
         return G.gba.PlayerModel(song["chunks"], song["entries"], song["waves"], hz, song["anticlick"]), G.gba.APU()
     m, apu = model()
     trig, starts = [], [list(r) for r in rows]           # (rows: ticks with a note in the song)
+    share = {}                                           # per wave instrument: how high its waves are heard
     for t in range(n):
         w = m.tick()
         for a, v in w:
             apu.write(a, v)
         for ch in range(4):
             b = 0x10 + 5 * ch
-            if any(a == b + 4 and v & 0x80 for a, v in w):
-                if ch != 2:                              # (the wave is triggered over and over)
-                    starts[ch].append(t)
-                if ch != 2 and sum(a == b + 2 for a, _ in w) <= 1:
+            if any(a == b + 4 and v & 0x80 for a, v in w) and ch != 2:   # (the wave's come all the time)
+                starts[ch].append(t)
+                if sum(a == b + 2 for a, _ in w) <= 1:
                     trig.append((t, ch, apu.r[b + 2] >> 4))
+        k = share.setdefault(wave_ins[t] if t < len(wave_ins) else -1, {})
+        level = {0: 0, 1: 4, 2: 2, 3: 1}[apu.r[0x1C] >> 5 & 3]
+        c = G.wave_info(apu.r)[0]
+        k[c] = k.get(c, 0) + level
         apu.advance(1 / hz)
     lv = levels(stem, hz, n, starts)
     lv /= G.calibrate(lv, trig)
     steady(lv, starts)
     m, apu = model()
-    mapper, out = G.Mapper("noise", 3), []
+    out = []
+    layer, G.LAYER = G.LAYER, False
     for t in range(n):
         hit = False
         for a, v in m.tick():
             hit |= a == 0x23 and bool(v & 0x80)
             apu.write(a, v)
-        voices = G.gb_voices(apu, lv[t])
-        st = mapper.tick(voices, hit)
-        src, notes = [None] * 4, [None] * 4
-
-        def note(v, k, add):
-            m_ = G.wave_info(apu.r)[0] if v[0] == 2 else 1
-            r, q = heard(v, 65536 * m_ if v[0] == 2 else 131072)
-            r += 12 * (k == 2)
-            while add and r < 33:                        # A-2, the squares' lowest
-                r += 12
-            return r - 24 if add else r + 24, q
-        for s in range(3):
-            if st[1][s] < 15:                            # the voice with this pitch, or its octave layer
-                hit_ = next(((v, k) for k in (1, 2) for v in voices
-                             if v[0] != 3 and G.period(G.octave_up(v[1] * k)) == st[0][s]), None)
-                if hit_:
-                    src[s], notes[s] = hit_[0][0], note(*hit_, True)
-        if st[1][3] < 15:
-            src[3] = 3 if st[2] != 3 else mapper.bass_ch
-            if st[2] == 3:
-                notes[3] = note(next(v for v in voices if v[0] == mapper.bass_ch), 1, False)
-        out.append((*st, src, notes))
+        tonal, drum = {}, None
+        for v in G.gb_voices(apu, lv[t]):
+            ch, f, amp, left, right = v[:5]
+            pan = left << 1 | right
+            if ch == 3:
+                drum = v
+                continue
+            base = 131072
+            if ch == 2:                                  # an instrument is heard at one height, not tick by tick
+                k = share[wave_ins[t] if t < len(wave_ins) else -1]
+                k = max(k, key=k.get)
+                f, base = f / G.wave_info(apu.r)[0] * k, 65536 * k
+            tonal[ch] = (f, amp, pan, base)
+        out.append((tonal, drum, hit))
         apu.advance(1 / hz)
+    G.LAYER = layer
+    return out
+
+
+def kicks(gb, rows, hz):
+    """per channel: {tick: (kick's first tick, whether it still falls)}"""
+    n, out = len(gb), [{} for _ in range(3)]
+    for ch in range(3):
+        v = SimpleNamespace(hz=np.array([g[0][ch][0] if ch in g[0] else 1.0 for g in gb]),
+                            amp=np.array([g[0][ch][1] if ch in g[0] else 0.0 for g in gb]))
+        lg = np.log2(v.hz)
+        st = sorted(set(rows[ch])) + [n]
+        for a, b in zip(st, st[1:]):
+            while a < b and not v.amp[a]:
+                a += 1
+            e = A.kick_end(v, a, b) if b - a > 2 else 0
+            if not e or (lg[e:min(b, e + 6)] >= lg[a] - .1).any():      # (up again: an arpeggio)
+                continue
+            low = a + int(np.argmin(lg[a:e] - 1e-6 * np.arange(e - a)[::-1]))
+            end = min(e, max(low + 2, a + round(.08 * hz)))
+            for t in range(a, b):
+                if v.amp[t]:
+                    out[ch][t] = (a, t < end)
+    return out
+
+
+def ticks(stem, song, rows, orders, wave_ins):
+    """what the Game Gear plays per tick: (tone, att, noise mode, pan, noise hit, voice of each channel,
+    their (note, off pitch)). gg_from_gb's levels and drums, but every voice has its own channel:
+
+      the bass voice of a section (an order row) plays periodic noise; no other voice takes its role
+      the others stay on squares 1 and 2 (3 for the third one when there is no bass)
+      a note that only doubles the bass, or an octave under it, is left out
+      a kick (falling fast) is on square 3 if the periodic bass is silent then: with a drum or in the
+      bass voice itself. The bass comes back when it has fallen"""
+    gb, hz = voices_of(stem, song, rows, wave_ins), song["hz"]
+    n, kick = len(gb), kicks(gb, rows, song["hz"])
+    # the bass voice: of the song, and of each section
+    spans = [(a, b) for a, b in zip(orders, orders[1:] + [n])]
+    low, on = np.zeros((len(spans), 3)), np.zeros((len(spans), 3))
+    for i, (a, b) in enumerate(spans):
+        for t in range(a, min(b, n)):
+            v = {c: x[0] for c, x in gb[t][0].items() if t not in kick[c]}
+            for c, f in v.items():
+                on[i, c] += 1
+                low[i, c] += f < BASS and (f <= min(v.values()) * 1.03 or .5)
+    song_bass = int(np.argmax(low.sum(0))) if low.sum() else None
+    bass_at = [None] * n
+    for i, (a, b) in enumerate(spans):
+        good = [c for c in range(3) if low[i, c] > .25 * on[i, c]]
+        c = song_bass if song_bass in good else max(good, key=lambda c: low[i, c], default=None)
+        bass_at[a:b] = [c] * (min(b, n) - a)
+    home = {0: 0, 1: 1, 2: 2}
+    if song_bass is not None:
+        home = {c: k for k, c in enumerate(c for c in range(3) if c != song_bass)} | {song_bass: 2}
+    chord = [set() for _ in range(3)]                    # notes that jump above the bass: a chord, for a square
+    for c in range(3):
+        st = sorted(set(rows[c])) + [n]
+        for a, b in zip(st, st[1:]):
+            f = [gb[t][0][c][0] for t in range(a, min(b, n)) if c in gb[t][0] and t not in kick[c]]
+            if f and sum(x >= HIGH for x in f) > .2 * len(f):
+                chord[c].update(range(a, b))
+    double = [set() for _ in range(3)]                   # notes that only double the bass: left out
+    for c in range(3):
+        st = sorted(set(rows[c])) + [n]
+        for a, b in zip(st, st[1:]):
+            k = same = 0
+            for t in range(a, min(b, n)):
+                v, w = gb[t][0].get(c), gb[t][0].get(bass_at[t]) if bass_at[t] != c else None
+                if v and v[1] and t not in kick[c]:
+                    k += 1
+                    d = 12 * math.log2(v[0] / w[0]) if w and w[1] and t not in chord[bass_at[t]] else 99
+                    same += v[0] < BASS and min(abs(d), abs(d + 12)) < .5
+            if k and same >= .7 * k:
+                double[c].update(range(a, b))
+    out, age, on3 = [], 99, {}
+    for t, (tonal, drum, hit) in enumerate(gb):
+        age = 0 if hit else age + 1
+        tone, att, pan, mode = [None] * 3, [15] * 4, 0, None
+        src, notes = [None] * 4, [None] * 4
+        b = bass_at[t]
+        place = dict(home)
+        if b is not None and b != song_bass:             # another voice has the bass here: they change places
+            place[song_bass], place[b] = place[b], 2
+        v = tonal.get(b)
+        bass = v if v and t not in kick[b] and t not in chord[b] and v[0] < HIGH else None
+        falling = None                                   # the kick on square 3
+        for c in range(3):
+            if t in kick[c] and c in tonal:
+                a, falls = kick[c][t]
+                if (c, a) not in on3:
+                    on3[c, a] = c == b or bass is None or drum is not None and age < DRUM
+                if on3[c, a] and (falls or bass is None):
+                    falling = c
+        wait = falling is not None
+        for c, x in tonal.items():
+            if x is bass or bass and t in double[c] and t not in kick[c]:
+                continue
+            is_kick = t in kick[c]
+            s_ = 2 if c == falling else place[c]
+            if c != falling and (is_kick and on3[c, kick[c][t][0]] or s_ == 2 and (falling is not None or bass)):
+                continue                                 # a kick's end, or square 3 is taken
+            r, q = heard((c, x[0]), x[3])
+            if is_kick:
+                r = max(r, 33)
+            while r < 33:                                # A-2, the squares' lowest
+                r += 12
+            tone[s_], att[s_] = 1, G.att_of(x[1])
+            src[s_], notes[s_] = c, (r - 24, q)
+            pan |= (x[2] >> 1) << (4 + s_) | (x[2] & 1) << s_
+        if drum is not None and (bass is None or age < DRUM or wait):
+            shift = G.drum_rate(drum)
+            mode = 4 | min(range(3), key=lambda i: abs(math.log(G.NOISE_PRESETS[i] / shift)))
+            att[3], src[3] = G.att_of(drum[2]), 3
+            pan |= drum[3] << 7 | drum[4] << 3
+        elif bass and not wait:
+            r, q = heard((b, bass[0]), bass[3])
+            mode, att[3], src[3] = 3, G.att_of(bass[1] * G.NOISE_BASS_GAIN), b
+            notes[3] = (r + 24, q)
+            pan |= (bass[2] >> 1) << 7 | (bass[2] & 1) << 3
+        for k in range(4):
+            if att[k] == 15:
+                src[k] = notes[k] = None
+        out.append((tone, att, mode, pan, hit, src, notes))
     return out
 
 
@@ -185,7 +313,8 @@ class Part:
         x, y = self.arp >> 4, self.arp & 15
         if self.arp and tonal and self.base is not None:
             base = min((k for k in {p[0] for p in tonal} if (k - self.base) % 12 == 0), default=None)
-            if base is not None and all(p[0] - base in (0, x, y) for p in tonal):
+            if base is not None and all(p[0] - base in (0, x, y) for p in tonal) \
+                    and (len(tonal) < 4 or len({p[0] for p in tonal}) == len({0, x, y})):
                 self.note, self.fx = base, self.arp
         self.sound, last = [], (0, 0, 2 if self.ch == 3 and tonal else 1)
         for v, p, m in zip(self.lv, self.pitch, self.mode):
@@ -193,23 +322,36 @@ class Part:
                 last = (0 if self.fx else p[0] - self.note, p[1], 2 if m == 3 else 0)
             elif v:
                 last = (fix(50 - (m & 3)), 0, 1) if m is not None else last
+            elif self.ch == 3 and self.sound and tonal:
+                last = (fix(50), 0, 1)                   # (periodic noise would go on setting square 3's pitch)
             self.sound.append((v and v + 15 - self.vol, *last))
-        if n < whole:
-            self.sound.append((0, *last))                # it ends before the next note
+        self.ends = n < whole                            # before the next note
         self.beat = tuple(self.hits[:n])
 
 
 def like(a, b, tol, fine):
-    """the shorter sound is the start of the longer one"""
-    if a.ch == 3 and a.beat != b.beat:
-        return False
+    """b can play a's instrument (a is the longer one; a note cut ends b): how much louder than b's peak says, or None"""
+    n = len(b.sound)
+    if a.ch == 3 and a.beat[:n] != b.beat[:n]:
+        return None
+    if b.ends and not b.cut and len(a.sound) > n and a.sound[n][0]:
+        return None
+    if len(a.sound) == n and not b.ends and a.ends and not a.cut:
+        return None
+    off = 0
+    d = sorted(y[0] - x[0] for x, y in zip(a.sound, b.sound) if x[0] and y[0])
+    up = min(15 - b.vol, max(1 - b.vol, d[len(d) // 2])) if d else 0
     for x, y in zip(a.sound, b.sound):
+        if not x[0] and not y[0]:
+            continue
         if x[3] != y[3] or x[3] == 1 and x[1] != y[1]:
-            return False
-        if x[3] != 1 and abs((x[1] - y[1]) * 128 + x[2] - y[2]) > fine or abs(x[0] - y[0]) > tol + 2 * (not x[0] or not y[0]) \
-                or (x[0] == 0) != (y[0] == 0) and tol < 3:
-            return False
-    return True
+            return None
+        d = abs(x[0] + up - y[0]) if x[0] and y[0] else abs(x[0] - y[0])
+        if x[3] != 1 and abs((x[1] - y[1]) * 128 + x[2] - y[2]) > fine or d > tol + 2 \
+                or (not x[0] or not y[0]) and d > 3:
+            return None
+        off += d
+    return up if off <= tol * n else None
 
 
 class Converter:
@@ -221,7 +363,8 @@ class Converter:
         if song.tempo[0] < song.tempo[1]:                # a virtual tempo under 1: the first row is a tick late
             self.seq = [(o, r, t + 1, n) for o, r, t, n in self.seq]
         self.state = ticks(stem, next(s for n, s in G.gba.songs(stem) if n == stem),
-                           [[t for o, r, t, _ in self.seq if 0 <= song.rows[c][o][r].note < NOTE_OFF] for c in range(4)])
+                           [[t for o, r, t, _ in self.seq if 0 <= song.rows[c][o][r].note < NOTE_OFF] for c in range(4)],
+                           self.sections(), self.wave_ins())
         self.out = [{} for _ in range(4)]
         parts = [self.parts(ch) for ch in range(4)]
         self.instruments([p for l in parts for p in l if p.sounds])
@@ -262,6 +405,24 @@ class Converter:
                 if r >= s.plen:
                     o, r = o + 1, 0
         self.ticks = t
+
+    def sections(self):
+        """the first tick of each order row that plays"""
+        out, was = [], None
+        for o, r, t, n in self.seq:
+            if o != was:
+                out.append(t)
+                was = o
+        return [0] + out[1:]
+
+    def wave_ins(self):
+        """the wave channel's instrument at each tick"""
+        out, i = [-1] * self.seq[0][2], -1
+        for o, r, t, n in self.seq:
+            R = self.s.rows[2][o][r]
+            i = R.ins if R.ins >= 0 else i
+            out += [i] * n
+        return out
 
     def parts(self, ch):
         s, out, was = self.s, [], None
@@ -314,20 +475,32 @@ class Converter:
         for P in out:
             P.pan = next((self.state[P.tick + k][3] for k, v in enumerate(P.lv) if v), 0)
             P.close()
+        used = {P.at for P in out}
+        starts = [t for _, _, t, _ in self.seq]
+        for P in out:                                    # where a note cut can end it: (row, tick in it)
+            P.cut = None
+            if P.sounds and P.ends:
+                k = bisect.bisect_right(starts, P.tick + len(P.lv)) - 1
+                at, j = self.seq[k][:2], P.tick + len(P.lv) - starts[k]
+                if at not in used or at == P.at and not P.delay:
+                    P.cut = (at, j)
         return out
 
     def instruments(self, parts):
         """one instrument for all parts that sound the same"""
-        for tol, fine in ((1, 8), (2, 16), (2, 24), (3, 24), (3, 32), (4, 32), (4, 48), (5, 64)):
+        for tol, fine in ((.4, 16), (.6, 24), (.8, 24), (1, 32), (1.25, 32)):
             sets = {}
             for P in sorted(parts, key=lambda P: -len(P.sound)):
                 l = sets.setdefault((P.ch == 3, P.sound[0][3]), [])
                 for group in l:
-                    if like(group[0], P, tol, fine):
+                    up = like(group[0], P, tol, fine)
+                    if up is not None:
                         group.append(P)
+                        P.up = up
                         break
                 else:
                     l.append([P])
+                    P.up = 0
             groups = [g for l in sets.values() for g in l]
             if len(groups) <= MANY:
                 break
@@ -342,7 +515,7 @@ class Converter:
             if P.ch == 3 and seen and 3 not in seen:
                 N.name += " (bass)"
             lv, arp, fine, duty = zip(*P.sound)
-            N.macros[VOL] = shrink(list(lv) + [0] * (lv[-1] > 0), False)
+            N.macros[VOL] = shrink(list(lv) + [0] * (P.ends and not P.cut), False)
             if any(arp):
                 if set(duty) == {1} and len(set(arp)) == 1:
                     pass                                 # a drum with one noise rate: the note says it
@@ -358,6 +531,9 @@ class Converter:
             N.src = (1000 if P.ch == 3 and 3 in seen else 500 if P.ch == 3 else 0) + (seen[0] if seen else 0) * 50
             for q in g:
                 q.ins = len(self.new)
+                q.vol += q.up
+                if not q.cut or not q.ends:
+                    q.cut = None
             self.new.append(N)
 
     def rows(self, ch, parts):
@@ -379,7 +555,14 @@ class Converter:
                     arp = P.fx
                 if P.delay:
                     R.fx.append((0xED, P.delay))
-                on = True
+                on = not P.cut
+                if P.cut:
+                    at, j = P.cut
+                    Q = R if at == P.at else self.out[ch].setdefault(at, Row())
+                    if j:
+                        Q.fx.append((0xEC, j))
+                    else:
+                        Q.note = NOTE_OFF
             elif on:
                 R.note, on = NOTE_OFF, False
             self.out[ch][P.at] = R
