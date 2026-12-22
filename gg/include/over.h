@@ -10,7 +10,7 @@ extern uint8_t beat_bank;       // the hits of the song that plays
 extern const uint8_t *beat_0;
 extern volatile uint8_t mus_again;      // the song starts (again)
 extern uint8_t jump_off;        // a held button does not jump until it is let go
-extern const uint8_t gg_over_bank;
+extern const uint8_t gg_over_bank, gg_pcm_bank;
 extern volatile uint8_t sfx_on;
 void sfx_play(const uint8_t *p);        // A_SFX_... (gen/looks.h), over the song if there is one
 void sfx_stop(void);

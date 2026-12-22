@@ -33,7 +33,11 @@ The GBC's menu files (src/state_*.c, stats, saves) run as they are; gg/tools/men
 the few replacements they need, each with its ROM bank. gg/src/shim.c (bank 7, slot 2; its assembler that did not fit is in
 gg/src/shim0.c, bank 0) is GBDK's drawing calls for the VDP: every pair (tile, palette) in use becomes a Game Gear tile.
 Pause, NEW BEST: gg/src/over.c; the level's end and LEVEL COMPLETE: gg/src/finish.c; the chosen icons: gg/tools/looks.py;
-the recorded sounds as notes for the chip: gg/tools/sfx.py (compared up to 14 kHz: squares have sharp overtones).
+the level complete sound as notes for the chip: gg/tools/sfx.py (compared up to 14 kHz: squares have sharp overtones).
+
+The play and quit sounds are the recordings themselves (gg/tools/pcm.py, pcm_run in gg/src/shim0.c): 7866 samples a second,
+one every two lines, by a loop counted in cycles with the interrupts off. The picture and the song stand still for those
+0.8 s, but the fade to black runs in the same loop. pcm_play in play.c; in the menus a sound waits for the fade after it.
 
 - The chip draws lines 0..191, also those the screen doesn't show: fast writes (16 cycles a byte) only on lines 192..261.
 - The title: sky, ground and buttons have their own scroll (line interrupt in play.c). The buttons' tiles are sent for

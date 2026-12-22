@@ -252,3 +252,113 @@ void flip_v(void) __naked {
         ret
     __endasm;
 }
+
+// A recording (gg/tools/pcm.py's bank is in slot 2, interrupts are off): 2 lines a sample, 131 samples a frame,
+// counted in cycles; the frame's colours go out in the lines the chip doesn't draw, through the fade's table
+const uint8_t *pcm_p, *pcm_pal;
+uint8_t pcm_n, pcm_fade;            // frames; 0: with the fade to black, 128: without
+void pcm_run(void) __naked {
+    __asm
+    .macro  .pcm_out                ; 83 cycles: the three volumes
+        ld      e, (hl)
+        inc     hl
+        ld      a, (de)
+        out     (0x7F), a
+        inc     d
+        ld      a, (de)
+        out     (0x7F), a
+        inc     d
+        ld      a, (de)
+        out     (0x7F), a
+        dec     d
+        dec     d
+    .endm
+        ld      a, #0x9F            ; silent, then three squares that stand still
+        out     (0x7F), a
+        ld      a, #0xBF
+        out     (0x7F), a
+        ld      a, #0xDF
+        out     (0x7F), a
+        ld      a, #0xFF
+        out     (0x7F), a
+        ld      a, #0x81
+        out     (0x7F), a
+        xor     a, a
+        out     (0x7F), a
+        ld      a, #0xA1
+        out     (0x7F), a
+        xor     a, a
+        out     (0x7F), a
+        ld      a, #0xC1
+        out     (0x7F), a
+        xor     a, a
+        out     (0x7F), a
+        ld      a, (_pcm_fade)
+        exx
+        ld      c, a
+        exx
+        ld      a, (_pcm_n)
+        ld      c, a
+        ld      hl, (_pcm_p)
+        ld      d, #0x80
+    1$: in      a, (0x7E)
+        cp      a, #192
+        jr      NZ, 1$
+    2$:                             ; a frame. Its first sample: which fade, where the colours are
+        .pcm_out
+        exx
+        ld      e, c
+        ld      d, #0x83
+        ld      a, (de)
+        ld      d, a
+        inc     c
+        ld      hl, (_pcm_pal)
+        xor     a, a
+        out     (0xBF), a
+        ld      a, #0xC0
+        out     (0xBF), a
+        exx
+        ld      b, #8
+        ld      a, #16
+    3$: dec     a
+        jr      NZ, 3$
+        ld      a, #0
+        ld      a, #0
+    4$:                             ; 8 samples with 8 bytes of colours each
+        .pcm_out
+        exx
+        .rept 8
+        ld      e, (hl)
+        inc     hl
+        ld      a, (de)
+        out     (0xBE), a
+        .endm
+        exx
+        ld      a, #5
+    5$: dec     a
+        jr      NZ, 5$
+        inc     hl
+        dec     hl
+        jp      6$
+    6$: djnz    4$
+        ld      b, #122
+    7$:                             ; the others
+        .pcm_out
+        ld      a, #21
+    8$: dec     a
+        jr      NZ, 8$
+        inc     hl
+        dec     hl
+        jp      9$
+    9$: djnz    7$
+        dec     c
+        jp      NZ, 2$
+        ld      a, #0x9F
+        out     (0x7F), a
+        ld      a, #0xBF
+        out     (0x7F), a
+        ld      a, #0xDF
+        out     (0x7F), a
+        ret
+    __endasm;
+}

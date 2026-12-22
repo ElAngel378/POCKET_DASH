@@ -85,6 +85,7 @@ extern uint8_t entering, hud_n;
 // The menus' memory (shim.c), theirs again after a level: the level's colours with the player's (64), the
 // curtain's (64)
 extern uint8_t level_ram[];
+uint8_t pcm_play(uint8_t quit, uint8_t fade, const uint8_t *p);
 #define PAL_RAM level_ram
 #define pl_word ((uint16_t *)(level_ram + 128))      // the player's two colours for the VDP
 void win_upload(void) __naked;

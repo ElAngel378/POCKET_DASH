@@ -92,6 +92,32 @@ void sfx_stop(void) {
     PSG = 0x9F; PSG = 0xBF; PSG = 0xDF; PSG = 0xFF;
     enable_interrupts();
 }
+// The play (0) or quit (1) recording as it is, with a fade to black of the colours at p or without one. All stands
+// still until it is over (0.8 s). 0: the sounds are off, nothing happened
+extern const uint8_t *pcm_p, *pcm_pal;
+extern uint8_t pcm_n, pcm_fade;
+void pcm_run(void);
+uint8_t pcm_play(uint8_t quit, uint8_t fade, const uint8_t *p) {
+    if (!setting_sfx_enabled) return 0;
+    disable_interrupts();
+    uint8_t s2 = SLOT2, rc = RAM_CONTROL;
+    RAM_CONTROL = 0;
+    SLOT2 = gg_pcm_bank;
+    GG_SOUND_PAN = 0xFF;
+    sfx_on = 0;
+    pcm_p = (const uint8_t *)(quit ? A_PCM_QUIT : A_PCM_PLAY);
+    pcm_n = quit ? N_PCM_QUIT : N_PCM_PLAY;
+    pcm_fade = fade ? 0 : 128u;
+    pcm_pal = p;
+    pcm_run();
+    held = mus_on ? 15u : 0;            // (the song's channels: silent up to its next notes)
+    if (mus_on) GG_SOUND_PAN = mus_pan;
+    memset(sh, 0, 8); memset(sh_hi, 0, 4);
+    SLOT2 = s2;
+    RAM_CONTROL = rc;
+    enable_interrupts();
+    return 1;
+}
 static const uint8_t ch_bit[4] = { 1, 2, 4, 8 };
 static void mus_held(const uint8_t *q, uint8_t n) {
     for (; n; n--) {
@@ -1628,9 +1654,7 @@ again:
                 stats_save();
                 mus_on = 0;
                 psg_off();
-                sfx_play((const uint8_t *)A_SFX_QUIT);
-                level_fade(0);
-                while (sfx_on) ;
+                if (!pcm_play(1, 1, PAL_RAM)) level_fade(0);
                 return;
             }
             if (r) { prev = 0; level_start(level_no); }

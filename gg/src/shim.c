@@ -84,6 +84,8 @@ static uint8_t half[16];                    // palette: 0 or 16
 static uint8_t pal_new;                     // palettes changed since the last frame: 1: those in chg, 2: all
 static uint8_t chg[16], cnt[32], cnt_ok;    // colours at each place
 uint8_t row_new[ROWS];                      // changed rows: 1, 2: their name table words wait for the blank
+uint8_t pcm_wait;              // a recording to play: with the fade that follows, or else after the next frame
+uint8_t pcm_play(uint8_t quit, uint8_t fade, const uint8_t *p);
 uint8_t fade_lv; static uint8_t cram_dirty, win_row, win_dirty;
 
 // ---- the VDP's memory, a byte every 29 cycles or more (the picture is on). No interrupt in between: the split
@@ -1682,6 +1684,11 @@ void wait_vbl_done(void) {
     }
     while (VCOUNTER_ >= 168u && VCOUNTER_ < 192u) ;
     split_x = (uint8_t)-level_banner_scx;
+    if (pcm_wait) {
+        uint8_t w = pcm_wait - 1u;
+        pcm_wait = 0;
+        pcm_play(w, 0, (const uint8_t *)cram);
+    }
 }
 
 // The colours' places and everything drawn, behind black
@@ -1770,6 +1777,12 @@ static void commit(void) {
 }
 
 void fade_to_black(uint8_t delay_frames) BANKED {
+    uint8_t w = pcm_wait;
+    if (w) {
+        pcm_wait = 0;
+        wait_vbl_done();
+        if (pcm_play((uint8_t)(w - 1u), 1, (const uint8_t *)cram)) { fade_lv = 0; cram_dirty = 1; return; }
+    }
     for (uint8_t s = 4; s; ) {
         s--;
         fade_lv = s; cram_dirty = 1;
@@ -1880,7 +1893,9 @@ volatile uint8_t sample_playing, sample_keeps_music;
 extern const uint8_t play_sound_data[1], quit_sound_data[1];
 void play_sample_with_music(uint8_t bank, const uint8_t *sample, uint16_t length) {
     (void)bank; (void)length;
-    sfx_play((const uint8_t *)((sample == play_sound_data) ? A_SFX_PLAY : (sample == quit_sound_data) ? A_SFX_QUIT : A_SFX_DONE));
+    if (sample == play_sound_data) pcm_wait = 1;
+    else if (sample == quit_sound_data) pcm_wait = 2;
+    else sfx_play((const uint8_t *)A_SFX_DONE);
 }
 void play_sample(uint8_t bank, const uint8_t *sample, uint16_t length) {
     mus_on = 0; mus_set = 0; music_ready = 0;
@@ -1888,7 +1903,7 @@ void play_sample(uint8_t bank, const uint8_t *sample, uint16_t length) {
     play_sample_with_music(bank, sample, length);
 }
 uint8_t is_sample_playing(void) { return sfx_on; }
-void stop_sample(void) { if (sfx_on) sfx_stop(); }
+void stop_sample(void) { pcm_wait = 0; if (sfx_on) sfx_stop(); }
 const uint8_t play_sound_data[1], quit_sound_data[1];
 
 // ---- the screens, one after the other, until a level is picked

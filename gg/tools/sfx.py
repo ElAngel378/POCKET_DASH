@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The GBC's recorded sounds (play, quit, level complete) for the Game Gear's sound chip: each frame the
+"""The GBC's LEVEL COMPLETE recording (play and quit: gg/tools/pcm.py) for the Game Gear's sound chip: each frame the
 squares (and noise) whose spectrum comes closest to the recording's, both as they leave the speaker: a square
 has overtones far over the recording's own range, so those are compared too. They play over the song (gg/src/play.c
 vbl), which gives up the channels in the sound's mask meanwhile.
@@ -21,9 +21,7 @@ RATE, HI, FRAME = 8192, 8192 * 8, 59736 / 3579545
 CLOCK = 3579545 / 32
 WIN = 8192                                      # (at HI: an eighth of a second)
 SOUNDS = (      # name, file, array, channels
-    ("PLAY", "sfx_data.c", "play_sound_data", (2, 1)),
-    ("QUIT", "sfx_data.c", "quit_sound_data", (2, 1)),
-    ("DONE", "level_complete_sfx.c", "level_complete_sfx_data", (2, 1, 0, 3)))
+    ("DONE", "level_complete_sfx.c", "level_complete_sfx_data", (2, 1, 0, 3)),)
 PEAK = 6.2                                      # a square at full volume, in steps of the 4-bit recording
 PERIODS = [round(CLOCK / (440 * 2 ** (k / 24))) for k in range(-46, 80)]    # quarter tones, 117 Hz..
 BANDS = 110 * 2 ** (np.arange(0, 168) / 24)     # .. 13.7 kHz
