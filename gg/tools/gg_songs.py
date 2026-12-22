@@ -22,8 +22,10 @@ import argparse
 import hashlib
 import pickle
 import re
+import struct
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -112,11 +114,17 @@ def stream(fur, once, force):
     if cached.exists() and not force:
         return pickle.loads(cached.read_bytes())
     CACHE.mkdir(parents=True, exist_ok=True)
-    if hand.exists():                     # it ends, or starts again
+    if hand.exists():
         vgm = CACHE / (key + ".vgm")
         subprocess.run([str(gg_from_gb.FURNACE), "-loops", "0", "-vgmout", str(vgm), str(hand)],
                        capture_output=True, timeout=300)
-        chunks, loop = gg_arrange.hand_made(vgm), None if once else 0
+        if not vgm.exists():
+            sys.exit(f"Furnace could not play {hand}")
+        chunks, loop = gg_arrange.hand_made(vgm), gg_arrange.vgm_loop(vgm)
+        if once:                          # up to where the Game Boy stops it (Furnace plays on a little)
+            hz = lambda f: struct.unpack_from("<f", zlib.decompress(f.read_bytes()), 44)[0]   # noqa: E731
+            end = dict(game_songs())[song_ident(fur.stem)]
+            chunks, loop = chunks[:round(end / hz(hand) * FRAME_RATE)], None
         vgm.unlink()
         cached.write_bytes(pickle.dumps((chunks, loop)))
         return chunks, loop

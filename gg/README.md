@@ -28,8 +28,16 @@ Known difference: in Best Automatic Lvl's strobe the GBC starts its fades ~8 fra
 SDCC: gen.c internal errors in gg/src/end.c came from byte sums cast to int8_t in a big function; it is split up.
 
 ## Music
-`gg_arrange.py` arranges each Game Boy song for the Game Gear's chip by itself (its rules: the text at its top);
-`gg_song_settings.json` can change a rule's numbers for one song. A song arranged by hand goes in
-`music/GameGear/` under the Game Boy song's file name (Furnace, Game Gear system) and is used as it is: Dry Out.
-`python gg/tools/gg_psg.py [song]` compares the result with the Game Boy song in numbers (loudness per band in dB,
-distance, drum onsets, bass envelope).
+The game plays the Furnace songs in `music/GameGear/` (Game Gear system, named like the Game Boy songs in
+`music/Furnace/`). To change a song: edit its `.fur` in Furnace, save, then
+
+    python gg/tools/songs.py && python gg/tools/convert.py && python gg/tools/build.py native
+
+`songs.py` has Furnace export each song (VGM: its sound chip writes) and packs that, one entry per frame; the
+interrupt in `play.c` plays it. Keep a song's tempo and length: the level pulses follow the Game Boy song.
+In songs over 60 ticks a second (Jumper, CantLetGo, hexagon force, Electroman Adventures) some ticks are not heard, as
+the game updates the chip once a frame.
+
+`python gg/tools/fur_gb2gg.py` made these files from the Game Boy songs, with `gg_from_gb.py`'s rules (its text
+explains the channels). It never overwrites a file that was edited (`--force NAME` does). `DryOut.fur` is the
+user's own arrangement. A song without a file here is arranged by `gg_arrange.py`.

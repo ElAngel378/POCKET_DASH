@@ -565,17 +565,27 @@ def convert(name, key_frame=None, **over):
     return stem, song, st.chunks
 
 
+def vgm_loop(vgm):
+    """The frame the song goes back to, None: it ends (VGM header: total and loop length)"""
+    total, at, loop = np.frombuffer(Path(vgm).read_bytes()[0x18:0x24], "<u4").astype(int)
+    return int((total - loop) * FRAME_RATE / 44100) if at and loop else None
+
+
 def hand_made(vgm):
-    """Frames of a song arranged by hand for the Game Gear (Furnace's VGM export)"""
+    """Frames of a Game Gear song (Furnace's VGM export): each frame has the last tick before its end.
+    The frame of the loop writes every register"""
     import gg_stream
     ev, total = gg_stream.parse_vgm(str(vgm))
-    n = int(total * FRAME_RATE / 44100) + 1
+    loop = vgm_loop(vgm)
+    n = int(total * FRAME_RATE / 44100) + (loop is None)
     st, per = G.Stream(), [[] for _ in range(n)]
     for t, kind, b in ev:
         per[min(int(t * FRAME_RATE / 44100), n - 1)].append((kind, b))
     tone, att, pan, mode, reg = [0] * 3, [15] * 4, 0xFF, None, None
-    for fr in per:
+    for f, fr in enumerate(per):
         re = False
+        if f == loop:
+            st.reset()
         for kind, b in fr:
             if kind == "pan":
                 pan = b
