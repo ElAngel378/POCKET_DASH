@@ -22,6 +22,7 @@ SUBS = {
                        # (the Z80 library has no 16 x 16 -> 32 multiplication)
                        ("((uint32_t)cam_x * 100u)", "(((uint32_t)cam_x << 6) + ((uint32_t)cam_x << 5) + ((uint32_t)cam_x << 2))")],
     "stats_page.c": [("#define BG_BANK 28 ", "#define BG_BANK 3 ")],
+    "state_music_test.c": [("        measure_levels(level, env, env_cnt, last_nrx2);", "        sh_levels(level);")],
     "stats.c": [("(0xA000u + STATS_OFS)", "(0x8000u + STATS_OFS)")],
     "state_intro.c": [("#define PAGE_SCY    144 ", "#define PAGE_SCY    0 "), ("uint8_t mapy = t & 31u;", "uint8_t mapy = (uint8_t)(t - STRIP_ROWS);"),
                       ('"`GAME BOY AND",\n    "`GAME BOY COLOR",', '"`GAME GEAR",\n    "",')],
@@ -41,7 +42,42 @@ SUBS = {
         ("    fade_set_dmg_palettes(0xE4, 0xE4, 0xD2);\n\n    static uint16_t", "    sh_zone_start(16, 1);\n\n    static uint16_t"),
         ("    uint16_t frame_counter = 77 << 4;", "    sh_zone_start(CR_ROWS * 8, 0);\n    uint16_t frame_counter = 77 << 4;"),
         ("if (!popup) mc_update();", "if (!popup) mc_update(); else sh_run_y = 0;"),
-        ("for (uint8_t r = 0; r < CR_ROWS; r++) col[r] =", "for (uint8_t r = 0; r < CR_ROWS; r++, sh_poll()) col[r] ="),
+        # the credits: each line's place worked out once a page (cr_attrs), the next page's letters drawn
+        # one a frame while a page stands, no sprites moved for spikes that are not there
+        ("    for (uint8_t r = 0; r < CR_ROWS; r++) col[r] = (p < CR_PAGES) ? cr_cell(p, r, x) : 0u;\n", """    if (p == CR_PAGES) for (uint8_t r = 0; r < CR_ROWS; r++) col[r] = 0;
+    else for (uint8_t r = 0; r < CR_ROWS; r++) {
+        sh_poll();
+        uint8_t k = (uint8_t)(x - cr_x0[r]);
+        col[r] = (k >= cr_len[r]) ? 0u : cr_str[r] ? cr_char(cr_str[r][k]) : (uint8_t)(cr_x1[r] + x);
+    }
+"""),
+        ("static void cr_attrs(uint8_t p) {\n", """static void cr_lines(uint8_t p) {
+    for (uint8_t r = 0; r < CR_ROWS; r++) {
+        uint8_t lg = cr_is_logo(p, r);
+        const char *s = cr_pages[p][r];
+        if (lg) { cr_str[r] = 0; cr_x0[r] = 0; cr_len[r] = 20; cr_x1[r] = (uint8_t)(LOGO_TILE_START + ((lg == 2u) ? 20u : 0u)); continue; }
+        if (*s == '~' || *s == '^') s++;
+        cr_str[r] = s;
+        cr_len[r] = (uint8_t)strlen(s);
+        cr_x0[r] = (uint8_t)((20u - cr_len[r]) >> 1);
+    }
+}
+static uint8_t cr_pal(uint8_t p, uint8_t r) {
+    char c = cr_pages[p][r][0];
+    return cr_is_logo(p, r) ? CR_PAL_LOGO : (c == '~') ? CR_PAL_HEAD : (c == '^') ? CR_PAL_ROLE : CR_PAL_TEXT;
+}
+static void cr_ahead(uint8_t p, uint8_t k) {        // cell k of page p: its tile ready
+    uint8_t r = 0;
+    while (k >= 20u) { k -= 20u; r++; }
+    if (p < CR_PAGES && r < CR_ROWS) sh_tile(cr_cell(p, r, k), cr_pal(p, r));
+}
+static void cr_attrs(uint8_t p) {
+    cr_lines(p);
+"""),
+        ("static void cr_column(uint8_t p, uint8_t x) {", "static const char *cr_str[CR_ROWS];\nstatic uint8_t cr_x0[CR_ROWS], cr_len[CR_ROWS], cr_x1[CR_ROWS];\nstatic void cr_column(uint8_t p, uint8_t x) {"),
+        ("            if (++hold >= CR_HOLD)", "            cr_ahead((uint8_t)(page + 1u), hold);\n            if (++hold >= CR_HOLD)"),
+        ("    bg_parallax_isr_start();\n    fade_from_black(2);\n\n#ifdef FUR_SCHEMINGWEASEL", "    bg_parallax_isr_start();\n    sh_commit();\n    for (uint8_t i = 0; i < 160u; i++) cr_ahead(0, i);\n    sh_fade_in(2);\n\n#ifdef FUR_SCHEMINGWEASEL"),
+        ("        uint8_t up = (mc_s.sp_up >> i) & 1u;\n", "        if (!sx) { hide_sprite(o++); hide_sprite(o++); hide_sprite(o++); hide_sprite(o++); continue; }\n        uint8_t up = (mc_s.sp_up >> i) & 1u;\n"),
         ("#define CR_SPIKE_TILE 120u", "#define CR_SPIKE_TILE 40u"),
         ("    OAM_item_t *o = &shadow_OAM[cgb ? CR_SPIKE_OAM : CR_SPIKE_OAM + 4u];\n", "    uint8_t o = CR_SPIKE_OAM;\n"),
         ("o->y = on ? y : 0; o->x = ox; o->tile = (uint8_t)(t + up); o->prop = CR_SPIKE_PAL | fl; o++;", "sh_oam(o++, on ? y : 0, ox, (uint8_t)(t + up), CR_SPIKE_PAL | fl);"),

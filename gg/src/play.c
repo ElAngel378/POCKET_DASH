@@ -131,12 +131,18 @@ static void sfx_frame(void) {
     }
 }
 
+__sfr __at 0x7E VCNT;
+__sfr __at 0xBF VCTRL;
+volatile uint8_t split_x, z_line, z_ev, z_low, zs_sky, zs_low;       // (shim.c)
+const uint8_t *volatile mus_q;          // this frame's bytes for the sound chip (the music room's bars)
+volatile uint8_t mus_n;
 static void vbl(void) {
 #ifdef DEBUG_PROFILE
     uint8_t m = gpmark;
     PROF(9);
 #endif
     vbl_n++;
+    if (z_line) { VCTRL = 0; VCTRL = 0x88; z_ev = 1; }
     uint8_t rc = RAM_CONTROL;           // (the save may be in slot 2)
     RAM_CONTROL = 0;
     if (mus_on) {
@@ -163,6 +169,7 @@ static void vbl(void) {
         } else {
             if (h & 0x80) { mus_pan = *q++; if (!sfx_on) GG_SOUND_PAN = mus_pan; }
             h &= 0x7F;
+            mus_q = q; mus_n = h;
             if (held) { mus_held(q, h); q += h; }
             else for (; h; h--) PSG = *q++;
             mus_p = q;
@@ -1862,6 +1869,37 @@ again:
     }
 }
 
+// The level select's line interrupt (sh_lcd in shim.c)
+void split_isr(void) {
+    uint8_t v = VCNT;
+    if (z_line) {                           // the title and the credits: comes one line before z_line and before z_low
+        uint8_t l = z_line;
+        if (v >= 168u) return;
+        if (z_ev == 1u && v < (uint8_t)(l + 8u)) {
+            while (VCNT < l) ;
+            VCTRL = zs_sky; VCTRL = 0x88;
+            z_ev = 2;
+            if (l < 48u) { VCTRL = (uint8_t)(z_low - 1u - (uint8_t)(l << 1)); VCTRL = 0x8A; }   // after the next one
+        } else if (l < 48u && (uint8_t)(v + 2u) >= z_low) {
+            if (z_ev == 2u) {
+                while (VCNT < z_low) ;
+                VCTRL = zs_low; VCTRL = 0x88;
+                z_ev = 0;
+            }
+            VCTRL = (uint8_t)(l - 1u); VCTRL = 0x8A;
+        }
+        return;
+    }
+    if (v < 80u) {
+        while (VCNT < 47u) ;                // (the buttons' last line)
+        VCTRL = split_x;
+        VCTRL = 0x88;
+    } else if (v >= 130u && v < 192u) {
+        while (VCNT < 143u) ;
+        VCTRL = 0;
+        VCTRL = 0x88;
+    }
+}
 // ---- the menus (shim.c, slot 2) and the levels take turns
 #define MENU_BANK 7
 void menu_boot(void);

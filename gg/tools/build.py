@@ -51,13 +51,14 @@ def main():
             jobs.append(INC + flags + ["-c", "-o", str(o), c.relative_to(ROOT).as_posix()])
             keys.append((key, h))
         objs.append(str(o))
-    # the menus (compiled quickly: their speed does not matter)
+    # the menus (SDCC makes wrong assembler of state_menu.c with --opt-code-speed)
     heads = b"".join(f.read_bytes() for g in ("gg/compat", "gg/gen", "gg/gen/menu", "gg/include", "include") for f in sorted((ROOT / g).rglob("*.h")))
     for c in sorted((ROOT / "gg/gen/menu").glob("*.c")) + [ROOT / "gg/src/shim.c"]:
         o, key = data / (c.stem + ".o"), data / (c.stem + ".key")
-        h = hashlib.sha256(c.read_bytes() + heads).hexdigest()
+        opt = ([] if c.stem == "state_menu" else ["-Wf--opt-code-speed"]) + ["-Wf--max-allocs-per-node%d" % (1000 if "--fast" in sys.argv else 3000)]
+        h = hashlib.sha256(repr(opt).encode() + c.read_bytes() + heads).hexdigest()
         if not o.exists() or not key.exists() or key.read_text() != h:
-            jobs.append(MENU + ["-Wf--max-allocs-per-node%d" % (1000 if "--fast" in sys.argv else 3000), "-c", "-o", str(o), c.relative_to(ROOT).as_posix()])
+            jobs.append(MENU + opt + ["-c", "-o", str(o), c.relative_to(ROOT).as_posix()])
             keys.append((key, h))
         objs.append(str(o))
     with ThreadPoolExecutor(6) as ex:

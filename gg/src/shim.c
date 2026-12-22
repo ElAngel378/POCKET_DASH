@@ -80,9 +80,13 @@ uint8_t place[64];                   // where they are in cram: 0..31
 static uint16_t cram[32];
 static uint8_t taken[32];
 static uint8_t half[16];                    // palette: 0 or 16
-uint8_t fade_lv; static uint8_t cram_dirty, win_row, win_dirty, split_wait;
+static uint8_t pal_new;                     // palettes changed since the last frame: 1: those in chg, 2: all
+static uint8_t chg[16], cnt[32], cnt_ok;    // colours at each place
+static uint8_t row_new[ROWS];               // changed rows: 1, 2: their name table words wait for the blank
+uint8_t fade_lv; static uint8_t cram_dirty, win_row, win_dirty;
 
-// ---- the VDP's memory, a byte every 29 cycles or more (the picture is on)
+// ---- the VDP's memory, a byte every 29 cycles or more (the picture is on). No interrupt in between: the split
+// view's writes a register, and that would move the address
 static uint8_t *vp;
 static uint16_t va;
 static uint8_t vn;
@@ -94,7 +98,6 @@ static void v_read(void) __naked {      // vn bytes from va to vp
         out     (0xBF), a
         ld      a, h
         out     (0xBF), a
-        ei
         ld      hl, (_vp)
         ld      a, (_vn)
         ld      b, a
@@ -105,6 +108,7 @@ static void v_read(void) __naked {      // vn bytes from va to vp
         inc     hl
         nop
         djnz    1$
+        ei
         ret
     __endasm;
 }
@@ -117,15 +121,26 @@ static void v_write(void) __naked {     // vn bytes from vp to va
         ld      a, h
         or      a, #0x40
         out     (0xBF), a
-        ei
         ld      hl, (_vp)
         ld      a, (_vn)
         ld      b, a
+        cp      a, #16
+        jr      z, 2$
     1$: ld      a, (hl)
         out     (0xBE), a
         inc     hl
         nop
         djnz    1$
+        ei
+        ret
+    2$: ld      c, #0xBE
+        .rept 16
+        outi
+        nop
+        nop
+        nop
+        .endm
+        ei
         ret
     __endasm;
 }
@@ -137,6 +152,7 @@ static uint8_t px2[16];
 #define CODE(p) ((uint8_t *)(((p) & 8u) ? 0xDB00u : 0xD900u) + (uint8_t)(((p) & 7u) << 5))     // 32 bytes each
 static uint8_t code_ok[16];
 static uint8_t *code;
+static const uint8_t *px;                   // the tile's 16 bytes: px2, or right where they come from
 static void v_convert(void) __naked {
     __asm
         ld      hl, (_va)
@@ -146,23 +162,36 @@ static void v_convert(void) __naked {
         ld      a, h
         or      a, #0x40
         out     (0xBF), a
-        ei
-        ld      hl, #_px2
-        ld      a, #8
-    1$: push    af
-        ld      b, (hl)
-        inc     hl
-        ld      c, (hl)
-        inc     hl
-        push    hl
-        ld      hl, #3$
+        ld      hl, #1$
         push    hl
         ld      hl, (_code)
-        jp      (hl)
-    3$: pop     hl
-        pop     af
-        dec     a
-        jr      nz, 1$
+        push    hl
+        ld      hl, (_px)
+        ld      e, #8
+        ret                             ; (the code's own ret comes back)
+    1$: ei
+        ret
+    __endasm;
+}
+static void v_tile(void) __naked {      // the 16 bytes at va into px2
+    __asm
+        ld      hl, (_va)
+        ld      a, l
+        di
+        out     (0xBF), a
+        ld      a, h
+        out     (0xBF), a
+        ld      hl, #_px2
+        ld      c, #0xBE
+        nop
+        nop
+        .rept 16
+        nop
+        nop
+        nop
+        ini
+        .endm
+        ei
         ret
     __endasm;
 }
@@ -174,27 +203,47 @@ static void hscroll(uint8_t x) {
     __asm__("ei");
 }
 
-// the lines under a split view: SCX counts from line 31 to 119 only
+// The level select's split view (sh_lcd): the banner's scroll counts for the lines between the corner buttons and
+// the ground only. The chip's line interrupt comes at lines 46, 93 and 140; a running transfer holds it up for
+// 5 lines at most, and there are more than that without a picture at both places
+extern volatile uint8_t z_line, z_ev, z_low, zs_sky, zs_low;     // z_line: the first line, 0: no zones
+extern volatile uint8_t split_x;            // (play.c: split_isr, in the bank that is always there)
+void sh_lcd(uint8_t on) {                // 0: off, 1: the split view, others: zones from that line on
+    disable_interrupts();
+    sh_split = on == 1u; split_x = 0;
+    z_line = (on > 1u) ? on : 0;
+    if (on) {
+        __asm
+            ld      hl, #_split_isr
+            call    _add_LCD                ; (the library's)
+        __endasm;
+    }
+    VCTRL = z_line ? (uint8_t)(on - 1u) : on ? 46u : 0xFFu; VCTRL = 0x8A;
+    VCTRL = on ? 0x16u : 0x06u; VCTRL = 0x80;
+    enable_interrupts();
+}
+
 // The title and the credits (sh_zone: lines that stand still): the sky below them, the ground from line 120
 // on and the help box each have their own scroll. A write must come in the line before; the VDP's registers
 // cannot be written from an interrupt (it would break into a running transfer), so the lines are waited for:
 // whatever takes longer than ZLEAD lines calls this in between.
 #define ZLEAD 16u
-static uint8_t sh_zone, z_ev, z_low, zs_sky, zs_ground, zs_low;
+static uint8_t z_lead = ZLEAD;
+static uint8_t sh_zone, zs_ground;
 uint8_t sh_late;                            // (tests: lines missed)
 static void split_poll(void) {
     uint8_t v = VCOUNTER_;
     if (sh_zone) {
         if (z_ev == 1u) {
             uint8_t l = (uint8_t)(sh_zone + 23u);
-            if (v >= 168u || (uint8_t)(v + ZLEAD) < l) return;
+            if (v >= 168u || (uint8_t)(v + z_lead) < l) return;
             if (v > l) sh_late++;
             while (VCOUNTER_ < l) ;
             hscroll(zs_sky);
             z_ev = 2;
         } else if (z_ev == 2u) {
             if (v < 168u) {
-                if ((uint8_t)(v + ZLEAD) < z_low) return;
+                if ((uint8_t)(v + z_lead) < z_low) return;
                 if (v > z_low) sh_late++;
                 while (VCOUNTER_ < z_low) ;
                 hscroll(zs_low);
@@ -205,11 +254,6 @@ static void split_poll(void) {
             z_ev = 1;
         }
         return;
-    }
-    if (split_wait && v >= 140u && v < 192u) {
-        while (VCOUNTER_ < 144u) ;
-        hscroll(0);
-        split_wait = 0;
     }
 }
 
@@ -251,6 +295,7 @@ static void code_make(uint8_t pal) {
     if (v3 == NONE) v3 = 0;
     if (pal >= 8u || v0 == NONE) v0 = 0;
     uint8_t *w = code;
+    *w++ = 0x46; *w++ = 0x23; *w++ = 0x4E; *w++ = 0x23;     // ld b,(hl)  inc hl  ld c,(hl)  inc hl
     for (uint8_t k = 0; k < 4u; k++) {
         const uint8_t *o = op[(uint8_t)((v0 & 1u) | ((v1 & 1u) << 1) | ((v2 & 1u) << 2) | ((v3 & 1u) << 3))];
         *w++ = o[0]; *w++ = o[1]; *w++ = o[2];  // (0: nop. The picture is on: 26 cycles from byte to byte)
@@ -258,18 +303,14 @@ static void code_make(uint8_t pal) {
         *w++ = 0xD3; *w++ = 0xBE;               // out (0xBE), a
         v0 >>= 1; v1 >>= 1; v2 >>= 1; v3 >>= 1;
     }
+    *w++ = 0x1D; *w++ = 0x20; *w++ = 0xE1;  // dec e  jr nz, the start
     *w = 0xC9;
 }
 
-static uint8_t rev8(uint8_t v) {
-    v = (uint8_t)((v << 4) | (v >> 4));
-    v = (uint8_t)(((v & 0x33u) << 2) | ((v >> 2) & 0x33u));
-    return (uint8_t)(((v & 0x55u) << 1) | ((v >> 1) & 0x55u));
-}
-
 static void px_load(uint16_t from) {
-    va = from; vp = px2; vn = 16;
-    v_read();
+    va = from;
+    v_tile();
+    px = px2;
 }
 
 // ---- the colours' places (cram: a free one is 0xFFFF)
@@ -306,16 +347,22 @@ static uint16_t colour(uint8_t i) {
     return ((dim_mask >> (uint8_t)((i & 31u) >> 2)) & 1u || (dim_mask && i >= 32u)) ? (col[i] >> 1) & 0x777u : col[i];
 }
 // The second half is full: the places of sprite palettes that no sprite has now are free again
+static void oam_check(void);
 static void colours_free(uint8_t keep) {
-    uint8_t used = 0;
+    uint8_t used = 0, gone = 0;
     for (uint8_t k = 0; k < 40u; k++) if (oam_y[k]) used |= (uint8_t)(1u << (oam_a[k] & 7u));
     if (keep >= 8u) used |= (uint8_t)(1u << (keep - 8u));
     for (uint8_t p = 0; p < 8u; p++) {
         if ((used >> p) & 1u || fixd[(uint8_t)(33u + (p << 2))]) continue;
         for (uint8_t k = 0; k < 4u; k++) place[(uint8_t)(32u + (p << 2) + k)] = NONE;
         code_ok[(uint8_t)(8u + p)] = 0;
-        for (uint8_t s = 0; s < SPR_SLOTS; s++) if ((spr_a[s] & 7u) == p) spr_t[s] = NONE;
-        for (uint8_t k = 0; k < 40u; k++) if ((oam_a[k] & 7u) == p) { oam_g[k] = NONE; oam_new = oam_look = 1; }
+        used |= (uint8_t)(1u << p);
+        gone |= (uint8_t)(1u << p);
+    }
+    if (gone) {
+        cnt_ok = 0;
+        for (uint8_t s = 0; s < SPR_SLOTS; s++) if ((gone >> (spr_a[s] & 7u)) & 1u) spr_t[s] = NONE;
+        oam_check();
     }
     for (uint8_t k = 17; k < 32u; k++) taken[k] = 0;
     for (uint8_t k = 0; k < 64u; k++) if (place[k] != NONE) taken[place[k]] = 1;
@@ -359,7 +406,7 @@ static uint8_t colour_place(uint8_t i) {        // for palette colour i, in its 
 
 static uint8_t px_colours(void) __naked {       // which of its 4 colours the tile in px2 has (bits)
     __asm
-        ld      hl, #_px2
+        ld      hl, (_px)
         ld      bc, #0                  ; b: 11, c: 01
         ld      de, #0                  ; d: 10, e: not 00
         exx
@@ -416,20 +463,27 @@ static uint8_t px_colours(void) __naked {       // which of its 4 colours the ti
     __endasm;
 }
 
+static void palettes_sync(void);
 static void pal_need(uint8_t pal, uint8_t m) {
+    if (pal_new && !fade_hold) palettes_sync();
     uint8_t i = (uint8_t)(pal << 2);
     if (pal >= 8u) m &= 0x0Eu;
-    for (; m; m >>= 1, i++) if ((m & 1u) && place[i] == NONE) { place[i] = colour_place(i); code_ok[pal] = 0; }
+    for (; m; m >>= 1, i++) if ((m & 1u) && place[i] == NONE) { place[i] = colour_place(i); cnt[place[i]]++; code_ok[pal] = 0; }
 }
 
 // ---- background tiles
+static void slot_draw_px(uint8_t s);
 static void slot_draw(uint8_t s) {
     split_poll();
     px_load(V_BG2 + ((uint16_t)slot_t[s] << 4));
+    slot_draw_px(s);
+}
+static void slot_draw_px(uint8_t s) {       // (its tile at px)
     uint8_t pal = slot_a[s] & 7u;
     const uint8_t *q = place + (uint8_t)(pal << 2);
     if (!fade_hold && (q[0] == NONE || q[1] == NONE || q[2] == NONE || q[3] == NONE)) pal_need(pal, px_colours());
-    code_make(pal);
+    if (code_ok[pal]) code = CODE(pal);
+    else code_make(pal);
     va = (uint16_t)s << 5;
     v_convert();
 }
@@ -440,20 +494,50 @@ static void slots_clear(void) {
 }
 
 // (255 as a link: none. So slot 255 is not used)
+static uint8_t slot_look(uint8_t t, uint8_t a) __naked {    // tile t in palette a & 7: its slot, or 255
+    (void)t; (void)a;
+    __asm
+        ld      c, a
+        ld      a, l
+        and     a, #7
+        ld      e, a
+        ld      h, #0xDA                ; slot_first
+        ld      l, c
+    1$: ld      a, (hl)
+        cp      a, #255
+        ret     z
+        ld      c, a
+        ld      hl, #(_pair_tab + 256)  ; slot_a
+        add     a, l
+        ld      l, a
+        adc     a, h
+        sub     a, l
+        ld      h, a
+        ld      a, (hl)
+        cp      a, e
+        ld      a, c
+        ret     z
+        ld      hl, #_act               ; slot_next
+        add     a, l
+        ld      l, a
+        adc     a, h
+        sub     a, l
+        ld      h, a
+        jr      1$
+    __endasm;
+}
 static uint8_t slot_find(uint8_t t, uint8_t a, uint8_t draw) {
+    uint8_t s = slot_look(t, a);
+    if (s != NONE) return s;
     a &= 7u;
-    uint8_t s = slot_first[t];
-    while (s != NONE) {
-        if (slot_a[s] == a) return s;
-        s = slot_next[s];
-    }
     if (slot_n >= slot_max) {
         // full: only what the screen shows stays
         static uint8_t used[32];
         memset(used, 0, sizeof(used));
         for (uint16_t i = 0; i < ROWS * COLS; i++) {
-            s = slot_first[cell_t[i]];
-            while (s != NONE && slot_a[s] != (cell_a[i] & 7u)) s = slot_next[s];
+            s = slot_look(cell_t[i], cell_a[i]);
+            if (s != NONE) used[s >> 3] |= (uint8_t)(1u << (s & 7u));
+            s = ccell[i];                               // (still shown until the next frame)
             if (s != NONE) used[s >> 3] |= (uint8_t)(1u << (s & 7u));
         }
         for (s = 0; s != slot_max; s++) if (!(used[s >> 3] & (uint8_t)(1u << (s & 7u)))) break;
@@ -501,16 +585,18 @@ static void cell_set(uint8_t x, uint8_t y, uint8_t v) {
     if (*p == v) return;
     *p = v;
     // (an attribute shows with the tile set after it, or here when only it changes)
-    if (!fade_hold && y < win_row) cell_show(x, y);
+    if (fade_hold) return;
+    if (!sh_zone) row_new[y] = 1;
+    else if (y < win_row) cell_show(x, y);
 }
 
 void set_bkg_tile_xy(uint8_t x, uint8_t y, uint8_t tile) { cell_set(x & 31u, y & 31u, tile); }
 uint8_t get_bkg_tile_xy(uint8_t x, uint8_t y) { return ((VBK_REG & 1u) ? cell_a : cell_t)[(uint16_t)y * COLS + x]; }
 
 void set_bkg_tiles(uint8_t x, uint8_t y, uint8_t w, uint8_t h, const uint8_t *tiles) {
-    if (fade_hold && (uint8_t)(x + w) <= COLS && (uint8_t)(y + h) <= ROWS) {
+    if ((fade_hold || !sh_zone) && (uint8_t)(x + w) <= COLS && (uint8_t)(y + h) <= ROWS) {
         uint8_t *p = ((VBK_REG & 1u) ? cell_a : cell_t) + ((uint16_t)y * COLS + x);
-        for (; h; h--) { memcpy(p, tiles, w); p += COLS; tiles += w; }
+        for (; h; h--) { memcpy(p, tiles, w); p += COLS; tiles += w; row_new[y++] = 1; }
         return;
     }
     for (uint8_t r = 0; r < h; r++, split_poll()) for (uint8_t c = 0; c < w; c++) cell_set((uint8_t)(x + c) & 31u, (uint8_t)(y + r) & 31u, *tiles++);
@@ -526,9 +612,9 @@ void fill_bkg_rect(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t tile) {
         else { memset(cell_t, tile, ROWS * COLS); out_t = tile; }
         return;
     }
-    if (fade_hold && (uint8_t)(x + w) <= COLS && (uint8_t)(y + h) <= ROWS) {
+    if ((fade_hold || !sh_zone) && (uint8_t)(x + w) <= COLS && (uint8_t)(y + h) <= ROWS) {
         uint8_t *p = ((VBK_REG & 1u) ? cell_a : cell_t) + ((uint16_t)y * COLS + x);
-        for (; h; h--) { memset(p, tile, w); p += COLS; }
+        for (; h; h--) { memset(p, tile, w); p += COLS; row_new[y++] = 1; }
         return;
     }
     for (uint8_t r = 0; r < h; r++, split_poll()) for (uint8_t c = 0; c < w; c++) cell_set((uint8_t)(x + c) & 31u, (uint8_t)(y + r) & 31u, tile);
@@ -550,7 +636,7 @@ void set_bkg_data(uint8_t first, uint8_t n, const uint8_t *data) {
     do {
         va = V_BG2 + ((uint16_t)first << 4); vp = (uint8_t *)data; vn = 16;
         v_write();
-        if (!fade_hold) for (uint8_t s = slot_first[first]; s != NONE; s = slot_next[s]) slot_draw(s);
+        if (!fade_hold) for (uint8_t s = slot_first[first]; s != NONE; s = slot_next[s]) { split_poll(); px = data; slot_draw_px(s); }
         data += 16;
         first++;
     } while (--n);
@@ -565,29 +651,113 @@ void get_bkg_data(uint8_t first, uint8_t n, uint8_t *data) {
 }
 
 // ---- sprites
+static void flip_h(void) __naked {
+    __asm
+        ld      hl, #_px2
+        ld      d, #16
+    1$: ld      c, (hl)
+        ld      b, #4
+    2$: rr      c
+        rla
+        rr      c
+        rla
+        djnz    2$
+        ld      (hl), a
+        inc     hl
+        dec     d
+        jr      nz, 1$
+        ret
+    __endasm;
+}
+static void flip_v(void) __naked {
+    __asm
+        ld      hl, #_px2
+        ld      de, #(_px2 + 14)
+        ld      b, #4
+    1$: ld      c, (hl)
+        ld      a, (de)
+        ld      (hl), a
+        ld      a, c
+        ld      (de), a
+        inc     hl
+        inc     de
+        ld      c, (hl)
+        ld      a, (de)
+        ld      (hl), a
+        ld      a, c
+        ld      (de), a
+        inc     hl
+        dec     de
+        dec     de
+        dec     de
+        djnz    1$
+        ret
+    __endasm;
+}
 static void spr_draw(uint8_t s) {
     uint8_t a = spr_a[s];
+    split_poll();
     px_load(V_SPR2 + ((uint16_t)spr_t[s] << 4));
-    if (a & S_FLIPX) for (uint8_t i = 0; i < 16u; i++) px2[i] = rev8(px2[i]);
-    if (a & S_FLIPY) for (uint8_t i = 0; i < 8u; i++) {
-        uint8_t j = (uint8_t)(14u - (i & 0xFEu)) | (i & 1u), t = px2[i];
-        px2[i] = px2[j]; px2[j] = t;
-    }
+    if (a & S_FLIPX) flip_h();
+    if (a & S_FLIPY) flip_v();
     uint8_t pal = (uint8_t)(8u + (a & 7u));
-    pal_need(pal, px_colours());
+    const uint8_t *q = place + (uint8_t)(pal << 2);
+    if (pal_new || q[1] == NONE || q[2] == NONE || q[3] == NONE) pal_need(pal, px_colours());
     code_make(pal);
     va = V_SPR + ((uint16_t)s << 5);
     v_convert();
 }
 
+static uint8_t sf_t, sf_a, sf_n;
+static uint8_t spr_look(void) __naked {         // the slot with it, or 255 (and sf_n: the first free one, if any)
+    __asm
+        ld      a, (_sf_n)
+        ld      b, a
+        ld      a, (_sf_t)
+        ld      c, a
+        ld      de, #255                ; e: the free one
+        ld      hl, #_spr_t
+    1$: ld      a, (hl)
+        cp      a, c
+        jr      z, 4$
+        inc     a
+        jr      z, 6$
+    3$: inc     hl
+        inc     d
+        djnz    1$
+        ld      a, e
+        ld      (_sf_n), a
+        ld      a, #255
+        ret
+    4$: push    hl
+        ld      a, d
+        ld      hl, #_spr_a
+        add     a, l
+        ld      l, a
+        adc     a, h
+        sub     a, l
+        ld      h, a
+        ld      a, (_sf_a)
+        cp      a, (hl)
+        pop     hl
+        jr      nz, 3$
+        ld      a, d
+        ret
+    6$: ld      a, e
+        inc     a
+        jr      nz, 3$
+        ld      e, d
+        jr      3$
+    __endasm;
+}
 static uint8_t spr_find(uint8_t t, uint8_t a) {
     a &= 0x67u;
     uint8_t s, f = NONE;
     uint8_t mx = sh_zone ? RUN_TILE : SPR_SLOTS;
-    for (s = 0; s < mx; s++) {
-        if (spr_t[s] == t && spr_a[s] == a) return s;
-        if (spr_t[s] == NONE && f == NONE) f = s;
-    }
+    sf_t = t; sf_a = a; sf_n = mx;
+    s = spr_look();
+    if (s != NONE) return s;
+    if (sf_n < mx) f = sf_n;
     if (f == NONE) {            // full: one no sprite uses
         for (f = 0; f < mx; f++) {
             uint8_t k = 0;
@@ -602,14 +772,22 @@ static uint8_t spr_find(uint8_t t, uint8_t a) {
     return f;
 }
 
+static void oam_check(void) {           // sprites whose slot is gone: looked up again
+    const uint8_t *g = oam_g;
+    for (uint8_t i = 40; i; i--, g++) if (*g != NONE && spr_t[*g] == NONE) { *(uint8_t *)g = NONE; oam_new = oam_look = 1; }
+}
 void set_sprite_data(uint8_t first, uint8_t n, const uint8_t *data) {
+    uint8_t k = n, t = first;
     do {
-        va = V_SPR2 + ((uint16_t)first << 4); vp = (uint8_t *)data; vn = 16;
+        va = V_SPR2 + ((uint16_t)t << 4); vp = (uint8_t *)data; vn = 16;
         v_write();
-        if (!fade_hold) for (uint8_t s = 0; s < SPR_SLOTS; s++) if (spr_t[s] == first) spr_draw(s);
         data += 16;
-        first++;
-    } while (--n);
+        t++;
+    } while (--k);
+    if (fade_hold) return;
+    // (drawn at the next frame, if a sprite still has them then)
+    for (uint8_t s = 0; s < SPR_SLOTS; s++) if ((uint8_t)(spr_t[s] - first) < n) spr_t[s] = NONE;
+    oam_check();
 }
 void set_sprite_tile(uint8_t n, uint8_t tile) { if (oam_t[n] != tile) { oam_t[n] = tile; oam_g[n] = NONE; oam_new = oam_look = 1; } }
 void set_sprite_prop(uint8_t n, uint8_t prop) { if (oam_a[n] != prop) { oam_a[n] = prop; oam_g[n] = NONE; oam_new = oam_look = 1; } }
@@ -621,22 +799,162 @@ void move_sprite(uint8_t n, uint8_t x, uint8_t y) {
 
 // ---- palettes
 // Colours that shared a place and no longer are the same get their own
-static void palettes_sync(void) {
-    static uint8_t seen[32];
-    uint8_t redo[16], any = 0;
+static uint8_t seen[32], pal_any;
+static const uint16_t *pp_c;
+static uint8_t *pp_p;
+static void pal_pass(void) __naked {    // each place its colour; a second one that differs: place 0xFE, pal_any 1
+    __asm
+        ld      hl, (_pp_p)
+        ld      de, (_pp_c)
+        ld      b, #32
+    1$: ld      a, (hl)
+        cp      a, #32
+        jr      nc, 8$
+        push    hl
+        ld      c, a
+        add     a, a
+        ld      hl, #_cram
+        add     a, l
+        ld      l, a
+        adc     a, h
+        sub     a, l
+        ld      h, a
+        push    hl
+        ld      hl, #_seen
+        ld      a, c
+        add     a, l
+        ld      l, a
+        adc     a, h
+        sub     a, l
+        ld      h, a
+        ld      a, (hl)
+        ld      (hl), #1
+        pop     hl
+        or      a, a
+        jr      nz, 4$
+        ld      a, (de)
+        inc     de
+        cp      a, (hl)
+        jr      z, 3$
+        ld      (hl), a
+        ld      a, #1
+        ld      (_cram_dirty), a
+    3$: inc     hl
+        ld      a, (de)
+        cp      a, (hl)
+        jr      z, 5$
+        ld      (hl), a
+        ld      a, #1
+        ld      (_cram_dirty), a
+        jr      5$
+    4$: ld      a, (de)
+        inc     de
+        cp      a, (hl)
+        jr      nz, 6$
+        inc     hl
+        ld      a, (de)
+        cp      a, (hl)
+        jr      z, 5$
+    6$: pop     hl
+        ld      (hl), #0xFE
+        ld      a, #1
+        ld      (_pal_any), a
+        jr      7$
+    5$: pop     hl
+    7$: inc     hl
+        inc     de
+        djnz    1$
+        ret
+    8$: inc     hl
+        inc     de
+        inc     de
+        djnz    1$
+        ret
+    __endasm;
+}
+static uint8_t run_px[128], run_new;
+// Only the palettes that changed, if no colour of another one has their places. 0: all have to be looked at
+static uint8_t palettes_few(void) {
     memset(seen, 0, sizeof(seen));
-    memset(redo, 0, sizeof(redo));
-    for (uint8_t fx = 1; fx != NONE; fx--) {        // those that cannot move first
-        for (uint8_t i = 0; i < 64u; i++) {
-            if (!(i & 15u)) split_poll();
-            uint8_t p = place[i];
-            if (p == NONE || fixd[i] != fx) continue;
-            uint16_t c = dim_mask ? colour(i) : col[i];
-            if (!seen[p]) {
-                seen[p] = 1;
-                if (cram[p] != c) { cram[p] = c; cram_dirty = 1; }
-            } else if (cram[p] != c) { place[i] = NONE; code_ok[i >> 2] = 0; redo[i >> 2] = 1; any = 1; }
+    for (uint8_t p = 0; p < 16u; p++) {
+        if (!chg[p]) continue;
+        uint8_t i = (uint8_t)(p << 2);
+        const uint8_t *q = place + i;
+        const uint16_t *v = col + i;
+        for (uint8_t k = 4; k; k--, q++, v++, i++) {
+            uint8_t s = *q;
+            if (s == NONE) continue;
+            uint16_t c = dim_mask ? colour(i) : *v;
+            uint16_t *d = &cram[s];
+            if (*d != c) {
+                if (seen[s]) return 0;
+                *d = c; cram_dirty = 1;
+                seen[s] = 0x80;             // (this place's colour is another now)
+            }
+            seen[s]++;
         }
+    }
+    const uint8_t *a = seen, *b = cnt;
+    for (uint8_t k = 32; k; k--, a++, b++) if ((*a & 0x80u) && (*a & 0x7Fu) != *b) return 0;
+    return 1;
+}
+static void palettes_sync(void) {
+    uint8_t redo[16], few = pal_new == 1u && cnt_ok;
+    pal_new = 0;
+    if (few) {                                      // (more than 3: the pass over all is faster)
+        uint8_t n = 0;
+        for (uint8_t p = 0; p < 16u; p++) n += chg[p];
+        few = n <= 3u;
+    }
+    if (few) {
+        split_poll();
+        few = palettes_few();
+        split_poll();
+    }
+    memset(chg, 0, sizeof(chg));
+    if (few) return;
+    pp_c = col;
+    if (dim_mask) {             // (the title's help box: the running icon is gone, its picture's memory is free)
+        const uint16_t *a = col;
+        uint16_t *b = (uint16_t *)run_px;
+        uint8_t m = dim_mask;
+        run_new = 0;
+        pp_c = b;
+        for (uint8_t p = 0; p < 16u; p++, m >>= 1) {
+            if (p == 8u) { m = 0xFF; split_poll(); }
+            for (uint8_t k = 4; k; k--) { uint16_t c = *a++; *b++ = (m & 1u) ? (c >> 1) & 0x777u : c; }
+        }
+    }
+    memset(seen, 0, sizeof(seen));
+    if (sh_zone) {
+        for (uint8_t i = 4; i < 48u; i++) {     // those that cannot move first
+            uint8_t p = fixd[i];
+            if (!p) continue;
+            p--;
+            seen[p] = 1;
+            uint16_t c = pp_c[i];
+            if (cram[p] != c) { cram[p] = c; cram_dirty = 1; }
+        }
+    }
+    pal_any = 0;
+    pp_p = place;
+    for (uint8_t h = 2; h; h--) {
+        z_lead = 40; split_poll(); split_poll(); z_lead = ZLEAD;
+        pal_pass();
+        pp_p += 32; pp_c += 32;
+    }
+    split_poll();
+    if (!cnt_ok) {
+        memset(cnt, 0, sizeof(cnt));
+        for (uint8_t i = 0; i < 64u; i++) if (place[i] < 32u) cnt[place[i]]++;
+        cnt_ok = 1;
+    }
+    if (!pal_any) return;
+    uint8_t any = 0;
+    memset(redo, 0, sizeof(redo));
+    for (uint8_t i = 0; i < 64u; i++) if (place[i] == 0xFEu) {
+        if (fixd[i]) { place[i] = fixd[i] - 1u; continue; }
+        place[i] = NONE; code_ok[i >> 2] = 0; redo[i >> 2] = 1; any = 1; cnt_ok = 0;
     }
     if (!any) return;
     for (uint8_t k = 0; k < 32u; k++) if (!seen[k]) { taken[k] = 0; cram[k] = 0xFFFF; }
@@ -650,29 +968,78 @@ static void palettes_sync(void) {
     }
 }
 
+static uint8_t *ps_q, ps_n;
+static const uint8_t *ps_p;
+static void pal_copy(void) __naked {    // ps_n colours, 5 bits -> 4 (as gg/tools/convert.py); pal_any: some changed
+    __asm
+        xor     a, a
+        ld      (_pal_any), a
+        ld      hl, (_ps_q)
+        ld      de, (_ps_p)
+        ld      a, (_ps_n)
+        ld      b, a
+    1$: push    bc
+        ld      a, (de)
+        inc     de
+        ld      c, a
+        ld      a, (de)
+        inc     de
+        ld      b, a                    ; bc: 0bbbbbgg gggrrrrr
+        ld      a, c
+        srl     b
+        rr      c
+        srl     b
+        rr      c
+        rrca
+        and     a, #0x0F
+        push    de
+        ld      e, a
+        ld      a, c
+        and     a, #0xF0
+        or      a, e
+        pop     de
+        cp      a, (hl)
+        jr      z, 2$
+        ld      (hl), a
+        ld      a, #1
+        ld      (_pal_any), a
+    2$: inc     hl
+        ld      a, b
+        rrca
+        and     a, #0x0F
+        cp      a, (hl)
+        jr      z, 3$
+        ld      (hl), a
+        ld      a, #1
+        ld      (_pal_any), a
+    3$: inc     hl
+        pop     bc
+        djnz    1$
+        ret
+    __endasm;
+}
 palette_color_t shadow_bkg_palettes[32];      // (only the sky, 0, is kept)
 static void pal_store(uint8_t i, uint8_t n, const palette_color_t *data) {
     if (!i) shadow_bkg_palettes[0] = data[0];
-    // 5 bits -> 4, as gg/tools/convert.py
-    static const uint8_t c4[32] = { 0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13,14,14,15,15 };
-    uint8_t *q = (uint8_t *)(col + i), other = 0;
-    const uint8_t *p = (const uint8_t *)data;
-    for (n <<= 2; n; n--) {
-        uint8_t l = *p++, h = *p++;
-        l = c4[l & 31u] | (uint8_t)(c4[(uint8_t)((l >> 5) | (h << 3)) & 31u] << 4);
-        h = c4[(h >> 2) & 31u];
-        if (q[0] != l) { q[0] = l; other = 1; }
-        if (q[1] != h) { q[1] = h; other = 1; }
-        q += 2;
+    ps_q = (uint8_t *)(col + i); ps_p = (const uint8_t *)data; ps_n = 4;
+    if (n > 3u) {
+        ps_n = (uint8_t)(n << 2);
+        pal_copy();
+        if (pal_any) pal_new = 2;
+        return;
     }
-    if (other && !fade_hold) palettes_sync();
+    for (i >>= 2; n; n--, i++) {
+        pal_copy();
+        if (pal_any) { chg[i] = 1; pal_new |= 1u; }     // (they show with the next frame: palettes_sync)
+        ps_q += 8; ps_p += 8;
+    }
 }
 void fade_set_bkg_palette(uint8_t first, uint8_t count, const palette_color_t *data) BANKED { pal_store((uint8_t)(first << 2), count, data); }
 void fade_set_sprite_palette(uint8_t first, uint8_t count, const palette_color_t *data) BANKED { pal_store((uint8_t)(32u + (first << 2)), count, data); }
 void fade_set_dmg_palettes(uint8_t bgp, uint8_t obp0, uint8_t obp1) BANKED { (void)bgp; (void)obp0; (void)obp1; }
 void fade_set_black(void) BANKED { fade_lv = 0; cram_dirty = 1; }
 void fade_capture_current(void) BANKED {}
-void fade_dim_palettes(uint8_t bkg_mask) BANKED { dim_mask = bkg_mask; palettes_sync(); }
+void fade_dim_palettes(uint8_t bkg_mask) BANKED { if (dim_mask != bkg_mask) { dim_mask = bkg_mask; pal_new = 2; } }
 
 // ---- a frame
 // To the lines under the picture. The title: or right on, if they have come and gone already
@@ -684,24 +1051,64 @@ static void blank_wait(void) {
         else if (v >= 168u && v < 192u) return;
     }
 }
-static void cram_send(void) {
+static const uint8_t *cd_d;
+static uint8_t cd_b[64];
+static void cram_dim(void) __naked {    // cram through the 16 bytes at cd_d into cd_b
+    __asm
+        ld      hl, #_cram
+        ld      de, #_cd_b
+        ld      b, #64
+    1$: push    bc
+        ld      a, (hl)
+        inc     hl
+        push    hl
+        ld      c, a
+        and     a, #0x0F
+        ld      hl, (_cd_d)
+        ld      b, #0
+        push    hl
+        add     a, l
+        ld      l, a
+        adc     a, h
+        sub     a, l
+        ld      h, a
+        ld      b, (hl)
+        pop     hl
+        ld      a, c
+        rrca
+        rrca
+        rrca
+        rrca
+        and     a, #0x0F
+        add     a, l
+        ld      l, a
+        adc     a, h
+        sub     a, l
+        ld      h, a
+        ld      a, (hl)
+        rlca
+        rlca
+        rlca
+        rlca
+        or      a, b
+        ld      (de), a
+        inc     de
+        pop     hl
+        pop     bc
+        djnz    1$
+        ret
+    __endasm;
+}
+static void cram_send(uint8_t early) {
     static const uint8_t dim[64] = {    // quarters
         0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,  0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,
         0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,  0,0,1,2,3,3,4,5,6,6,7,8,9,9,10,11 };
-    static uint8_t b[64];
-    vp = b;
-    if (fade_lv == 4u) vp = (uint8_t *)cram;
-    else for (uint8_t i = 0; i < 32u; i++) {
-        uint16_t c = cram[i];
-        uint8_t l = (uint8_t)c, h = (uint8_t)(c >> 8);
-        if (fade_lv < 4u) {
-            const uint8_t *d = dim + (uint8_t)(fade_lv << 4);
-            l = d[l & 15u] | (uint8_t)(d[l >> 4] << 4);
-            h = d[h];
-        }
-        b[(uint8_t)(i << 1)] = l;
-        b[(uint8_t)(i << 1) + 1u] = h;
+    if (cram_dirty == 1u && fade_lv != 4u) {
+        cd_d = dim + (uint8_t)(fade_lv << 4);
+        cram_dim();
     }
+    if (early) { cram_dirty = 2; return; }          // (made before the wait for the blank)
+    vp = (fade_lv != 4u) ? cd_b : (uint8_t *)cram;
     cram_dirty = 0;
     blank_wait();
     va = 0xC000u; vn = 64;
@@ -714,8 +1121,7 @@ extern const uint8_t gg_title_bank;
 uint8_t sh_sky, sh_run_y, bg_cube_pending;
 uint8_t mj_out[128];
 uint8_t bb_buf, bb_n, bb_p, bb_shown;     // the big buttons: tiles of position bb_p sent so far
-static uint8_t run_x, run_new;
-static uint8_t run_px[128];
+static uint8_t run_x;
 #define BB_TILES 49u
 #define BB_SLOT  157u
 
@@ -724,11 +1130,13 @@ void sh_zone_start(uint8_t top, uint8_t buttons) {
     bb_on = buttons;
     sh_sky = zs_sky = zs_ground = zs_low = 0;
     z_ev = 0; z_low = 143;
+    sh_lcd((uint8_t)(top + 23u));           // (the interrupt sees to the lines a long frame would miss)
     sh_run_y = 0;
     slot_max = buttons ? BB_SLOT : NONE;
 }
 void sh_zone_stop(void) {
     if (!sh_zone) return;
+    sh_lcd(0);
     sh_zone = bb_on = sh_run_y = 0;
     slot_max = NONE;
     hscroll(0);
@@ -752,7 +1160,7 @@ static void zone_colours(void) {
     if (!bb_on) half[2] = half[5] = half[6] = half[7] = 16;     // (the credits' texts: no picture shows their colours yet)
     for (uint8_t i = 0; i < (bb_on ? 40u : 24u); i += 2u) {
         uint8_t c = fix[i], p = fix[i + 1u];
-        fixd[c] = 1;
+        fixd[c] = p + 1u;
         place[c] = p; taken[p] = 1; cram[p] = (i < 8u || (i >= 14u && i < 24u)) ? 0xFFFEu : col[c];     // (the changing ones: no others may share them)
     }
 }
@@ -784,7 +1192,7 @@ void apply_rainbow_palette(uint8_t k) BANKED {
 }
 
 // n bytes as fast as the VDP takes them: in the frame's blank part, elsewhere
-static void v_open(void) {
+static void v_open(void) {              // (interrupts are on again after the bytes)
     __asm
         ld      hl, (_va)
         ld      a, l
@@ -793,7 +1201,6 @@ static void v_open(void) {
         ld      a, h
         or      a, #0x40
         out     (0xBF), a
-        ei
     __endasm;
 }
 static void v_fast(void) __naked {      // 64 bytes from vp on: 16 cycles each
@@ -804,6 +1211,7 @@ static void v_fast(void) __naked {      // 64 bytes from vp on: 16 cycles each
         outi
         .endm
         ld      (_vp), hl
+        ei
         ret
     __endasm;
 }
@@ -817,6 +1225,7 @@ static void v_slow(void) __naked {      // vn bytes from vp on: 30 each
         nop
         jp      nz, 1$
         ld      (_vp), hl
+        ei
         ret
     __endasm;
 }
@@ -826,10 +1235,14 @@ static uint8_t bb_ready;
 static void bb_plan(void);
 static uint8_t bb_send(void) {
     if (bb_ready || (!bb_n && z_ev == 1u && VCOUNTER_ < 168u)) return 0;
-    if (bb_n >= BB_TILES) { if (!z_ev || (z_ev == 2u && VCOUNTER_ < 100u)) bb_plan(); return 0; }
+    if (bb_n >= BB_TILES) { 
+        uint8_t v = VCOUNTER_;                      // (~75 lines: before the picture's end, or before its first line)
+        if (!z_line || (z_ev != 1u && v < 112u) || (z_ev == 1u && v >= 192u && v < 215u)) bb_plan();
+        return 0;
+    }
     uint8_t v = VCOUNTER_;
-    if (z_ev == 1u && v < 168u && (uint8_t)(v + 16u) >= (uint8_t)(sh_zone + 23u)) return 0;
-    if (z_ev == 2u && (uint8_t)(v + 26u) >= z_low) return 0;
+    if (z_ev == 1u && v < 168u && (uint8_t)(v + 12u) >= (uint8_t)(sh_zone + 23u)) return 0;
+    if (z_ev == 2u && (uint8_t)(v + 12u) >= z_low) return 0;
     static uint8_t b;
     static uint16_t a;
     if (!bb_n) {                                    // (looked up with the first ones)
@@ -844,15 +1257,31 @@ static uint8_t bb_send(void) {
         }
         v = VCOUNTER_;
     }
-    uint8_t s = SLOT1;
-    vp = (uint8_t *)(a + ((uint16_t)bb_n << 5));
-    va = (uint16_t)(uint8_t)(BB_SLOT + (bb_buf ? 0 : BB_TILES) + bb_n) << 5;
-    vn = (bb_n == BB_TILES - 1u) ? 32u : 64u;
+    uint8_t s = SLOT1, n = bb_n, e = z_ev;
+    vp = (uint8_t *)(a + ((uint16_t)n << 5));
+    va = (uint16_t)(uint8_t)(BB_SLOT + (bb_buf ? 0 : BB_TILES) + n) << 5;
     SLOT1 = b;
-    v_open();
-    if (v >= 192u && v < 247u && vn == 64u) v_fast(); else v_slow();
+    for (;;) {                                      // (several in one go: the way here is as long as a piece)
+        v_open();
+        if (v >= 193u && v < 243u && n < BB_TILES - 4u) {
+            v_fast(); v_fast();
+            n += 4u; va += 128u;
+        } else {
+            vn = (n == BB_TILES - 1u) ? 32u : 64u;
+            if (v >= 192u && v < 247u && vn == 64u) v_fast(); else v_slow();
+            n += 2u; va += 64u;
+        }
+        if (n >= BB_TILES || z_ev != e) break;
+        v = VCOUNTER_;
+        if (v < 192u) {
+            if (v >= 168u) continue;
+            if (z_ev == 1u && (uint8_t)(v + 11u) >= (uint8_t)(sh_zone + 23u)) break;
+            if (z_ev == 2u && (uint8_t)(v + 11u) >= z_low) break;
+            if (!z_ev) break;
+        }
+    }
     SLOT1 = s;
-    bb_n += 2u;
+    bb_n = n;
     return 1;
 }
 
@@ -964,11 +1393,12 @@ static void bb_show(void) __naked {
         out     (0xBF), a
         ld      a, d
         out     (0xBF), a
-        ei
+        nop
         nop
     2$: outi
         nop
         jp      nz, 2$
+        ei
         jp      1$
     __endasm;
 }
@@ -977,17 +1407,19 @@ static void bb_flip(void) {
     zs_sky = bb_sky;
     bb_shown = bb_p;
     bb_buf ^= 1u;
-    bb_p = (uint8_t)(bb_p - 1u) & 63u;
+    bb_p = (uint8_t)(sh_sky - 1u) & 63u;    // (where it is due next: a late step catches up)
     bb_n = bb_ready = 0;
 }
 static void bb_first(void) {
-    uint8_t e = z_ev;
+    uint8_t e = z_ev, l = z_line;
+    z_line = 0;                             // (the interrupts leave z_ev alone)
     z_ev = 0;
     bb_p = sh_sky; bb_n = 0; bb_buf = 0; bb_shown = 0; zs_sky = 0;
     bb_ready = 0;
     while (bb_send()) ;
     bb_flip();
     z_ev = e;
+    z_line = l;
 }
 
 static const uint8_t *ct_m;
@@ -1097,23 +1529,129 @@ void sh_sprite_data(uint8_t bank, uint8_t first, uint8_t n, const uint8_t *data)
     SLOT1 = s;
 }
 
-// A row's cells to slots and those to name table words
-static void cells_slots(const uint8_t *c, uint8_t *w) {
-    static uint8_t lt, la, ls;
-    la = NONE;
-    for (uint8_t x = COLS; x; x--) {
-        uint8_t a = c[ROWS * COLS];
-        if (*c != lt || a != la || !slot_n) { lt = *c; la = a; ls = slot_find(lt, a, !fade_hold); }
-        *w++ = ls;
-        c++;
+// The music room's bars: the volumes the song last wrote, 0..15
+extern const uint8_t *volatile mus_q;
+extern volatile uint8_t mus_n;
+extern uint8_t mus_bank, mus_on;
+void sh_levels(uint8_t *out) {
+    static uint8_t lev[4];
+    if (!mus_on) memset(lev, 0, 4);
+    else {
+        uint8_t s = SLOT1;
+        disable_interrupts();
+        const uint8_t *q = mus_q - 0x4000;      // (read through slot 1: this code is in slot 2)
+        uint8_t n = mus_n;
+        SLOT1 = mus_bank;
+        enable_interrupts();
+        for (; n; n--) {
+            uint8_t b = *q++;
+            if ((b & 0x90u) == 0x90u) lev[(b >> 5) & 3u] = (uint8_t)(~b & 15u);
+        }
+        SLOT1 = s;
     }
+    memcpy(out, lev, 4);
 }
-static void row_words(const uint8_t *c, uint8_t *w) {
-    for (uint8_t x = COLS; x; x--) {
-        uint8_t s = *c++;
-        *w++ = s;
-        *w++ = half[slot_a[s]] >> 1;
-    }
+
+// A row's cells to slots and those to name table words
+static uint8_t cs_t, cs_a, cs_p;
+static void cs_miss(void) { cs_a = slot_find(cs_t, cs_a, !fade_hold); }
+static void cells_slots(const uint8_t *c, uint8_t *w) __naked {
+    (void)c; (void)w;
+    __asm
+        push    ix
+        push    de
+        pop     ix                      ; w
+        ld      b, #20
+        ld      a, #255
+        ld      (_cs_p), a
+    1$: ld      a, (hl)                 ; the tile
+        inc     hl
+        push    hl
+        ld      c, a
+        ld      de, #359
+        add     hl, de
+        ld      a, (_cs_t)
+        cp      a, c
+        jr      nz, 4$
+        ld      a, (_cs_p)              ; the same as the last one
+        cp      a, (hl)
+        jr      nz, 4$
+        ld      a, -1 (ix)
+        jr      3$
+    4$: ld      a, c
+        ld      (_cs_t), a
+        ld      a, (hl)                 ; its attribute
+        ld      (_cs_p), a
+        ld      (_cs_a), a
+        and     a, #7
+        ld      e, a
+        ld      h, #0xDA                ; slot_first
+        ld      l, c
+    2$: ld      a, (hl)
+        cp      a, #255
+        jr      z, 8$
+        ld      c, a
+        ld      hl, #(_pair_tab + 256)  ; slot_a
+        add     a, l
+        ld      l, a
+        adc     a, h
+        sub     a, l
+        ld      h, a
+        ld      a, (hl)
+        cp      a, e
+        ld      a, c
+        jr      z, 3$
+        ld      hl, #_act               ; slot_next
+        add     a, l
+        ld      l, a
+        adc     a, h
+        sub     a, l
+        ld      h, a
+        jr      2$
+    8$: push    bc
+        push    ix
+        call    _cs_miss
+        pop     ix
+        pop     bc
+        ld      a, (_cs_a)
+    3$: ld      0 (ix), a
+        inc     ix
+        pop     hl
+        djnz    1$
+        pop     ix
+        ret
+    __endasm;
+}
+static void row_words(const uint8_t *c, uint8_t *w) __naked {
+    (void)c; (void)w;
+    __asm
+        ld      b, #20
+    1$: ld      a, (hl)
+        inc     hl
+        ld      (de), a
+        inc     de
+        push    hl
+        ld      hl, #(_pair_tab + 256)  ; slot_a
+        add     a, l
+        ld      l, a
+        adc     a, h
+        sub     a, l
+        ld      h, a
+        ld      a, (hl)
+        ld      hl, #_half
+        add     a, l
+        ld      l, a
+        adc     a, h
+        sub     a, l
+        ld      h, a
+        ld      a, (hl)
+        rrca
+        ld      (de), a
+        inc     de
+        pop     hl
+        djnz    1$
+        ret
+    __endasm;
 }
 
 extern uint8_t music_ready;
@@ -1187,11 +1725,12 @@ static void win_show(void) {
         zone_low();
         for (uint8_t y = 0; y < WROWS && (uint8_t)(wr + y) < ROWS; y++) win_words(y);
         for (; r < ROWS; r++) {
-            static uint8_t w[COLS * 2];
+            uint8_t *const w = cd_b;
             split_poll();
             if (r < wr) {
-                cells_slots(cell_t + (uint16_t)r * COLS, ccell);
-                row_words(ccell, w);
+                cells_slots(cell_t + (uint16_t)r * COLS, ccell + (uint16_t)r * COLS);
+                row_words(ccell + (uint16_t)r * COLS, w);
+                row_new[r] = 0;
                 vp = w;
             } else if ((uint8_t)(r - wr) < WROWS) vp = wwords((uint8_t)(r - wr));
             else break;
@@ -1202,14 +1741,65 @@ static void win_show(void) {
     if (wr < ROWS) win_dirty = 0;
 }
 
+// The rows changed since the last frame: their name table words, in the window's memory (only the title and
+// the credits have one, and they show their cells at once)
+#define rwords(y) (level_ram + (uint16_t)(y) * (COLS * 2u))
+static uint8_t rows_any;
+static void rows_make(void) {
+    rows_any = 0;
+    for (uint8_t y = 0; y < ROWS; y++) {
+        if (!row_new[y]) continue;
+        uint8_t *s = ccell + (uint16_t)y * COLS;
+        split_poll();
+        cells_slots(cell_t + (uint16_t)y * COLS, s);
+        split_poll();
+        row_words(s, rwords(y));
+        row_new[y] = 2; rows_any = 1;
+    }
+}
+static void v_open(void);
+static void v_row(void) __naked {       // 40 bytes from vp on, lines 192..261
+    __asm
+        ld      hl, (_vp)
+        ld      c, #0xBE
+        .rept 40
+        outi
+        .endm
+        ei
+        ret
+    __endasm;
+}
+static void rows_send(void) {
+    for (uint8_t y = 0; y < ROWS; y++) {
+        if (row_new[y] != 2u) continue;
+        uint8_t v = VCOUNTER_;
+        if (v >= 16u && v < 168u) return;       // (the others in the next blank)
+        row_new[y] = 0;
+        va = V_MAP + 12u + ((uint16_t)(uint8_t)(y + 3u) << 6);
+        vp = rwords(y);
+        // (the chip draws lines 0..191, also those the screen doesn't show: the fast way only after them)
+        if (v >= 192u && v < 250u) { v_open(); v_row(); }
+        else { vn = COLS * 2; v_write(); }
+    }
+}
+
 void wait_vbl_done(void) {
+    if (pal_new) palettes_sync();
     if (sh_zone) {                              // the lines still to come, with the buttons' pictures meanwhile
+        if (cram_dirty == 1u && fade_lv != 4u && !z_ev) cram_send(1);
         while (z_ev) { bb_send(); split_poll(); }
     }
     uint8_t n = 0;
     if (sh_spr_on) {
         if (oam_look) {
             oam_look = 0;
+            uint8_t m = 0;
+            for (uint8_t k = 0; k < 40u; k++) if (oam_g[k] == NONE && oam_y[k] && oam_y[k] < 160u) m++;
+            if (m > 12u && fade_lv) {       // another set of pictures (the help's pages): not shown half drawn
+                sy[0] = 0xD0; va = V_SAT; vp = sy; vn = 1;
+                v_write();
+                oam_new = 1;
+            }
             for (uint8_t k = 0; k < 40u; k++)
                 if (oam_g[k] == NONE && oam_y[k] && oam_y[k] < 160u) oam_g[k] = spr_find(oam_t[k], oam_a[k]);
         }
@@ -1225,10 +1815,12 @@ void wait_vbl_done(void) {
         }
     }
     sy[n++] = 0xD0;
-    if (!sh_zone) win_show();
+    if (!sh_zone) { win_show(); rows_make(); }
     mus_menu_sync();
-    while (split_wait) split_poll();
-    if (cram_dirty) cram_send();
+    if (cram_dirty == 1u && fade_lv != 4u && !sh_zone) {
+        cram_send(1);
+    }
+    if (cram_dirty) cram_send(0);
     else blank_wait();
     if (sh_zone) { hscroll(0); z_ev = 1; }
     else if (!sh_split) hscroll((uint8_t)-SCX_REG);
@@ -1239,6 +1831,7 @@ void wait_vbl_done(void) {
         v_write();
     }
     sys_time++;
+    if (rows_any && !sh_zone) rows_send();
     if (sh_zone) {
         if (run_new) {
             run_new = 0;
@@ -1246,7 +1839,7 @@ void wait_vbl_done(void) {
             v_open(); v_slow();
         }
         if (bb_on) {
-            if (bb_ready && ((uint8_t)(bb_shown - sh_sky) & 63u) && ((uint8_t)(bb_shown - sh_sky) & 63u) < 32u) bb_flip();
+            if (bb_ready && ((uint8_t)(bb_p - sh_sky) & 63u) < 32u) bb_flip();
         } else zs_sky = sh_sky;
         win_show();
         // the title's first line comes soon: the pictures until then. The credits': sh_ground waits for it
@@ -1254,19 +1847,15 @@ void wait_vbl_done(void) {
         return;
     }
     while (VCOUNTER_ >= 168u && VCOUNTER_ < 192u) ;
-    if (sh_split) {
-        while (VCOUNTER_ >= 192u || VCOUNTER_ < 53u) ;
-        if (VCOUNTER_ < 140u) {
-            hscroll((uint8_t)-level_banner_scx);
-            split_wait = 1;
-        }
-    }
+    split_x = (uint8_t)-level_banner_scx;
 }
 
 // The colours' places and everything drawn, behind black
 static void commit(void) {
     static uint8_t need[16];
     fade_hold = 1;
+    pal_new = cnt_ok = 0;
+    memset(chg, 0, sizeof(chg));
     win_row = ROWS;
     cram_dirty = 1;
     slots_clear();
@@ -1320,7 +1909,7 @@ static void commit(void) {
     for (uint8_t s = 0; s < (uint8_t)slot_n; s++) slot_draw(s);
     {
         // whole rows: columns 0..25 at 6..31 of the name table, 26..31 at its left edge
-        static uint8_t row[64];
+        uint8_t *const row = cd_b;      // (no fade goes on)
         const uint8_t *ct = ccell;
         uint8_t o = slot_find(out_t, out_a, 1), oh = half[out_a & 7u] ? 8u : 0;
         for (uint8_t i = 0; i < 64u; i += 2u) { row[i] = o; row[i + 1u] = oh; }
@@ -1340,6 +1929,7 @@ static void commit(void) {
     fade_hold = 0;
     if (sh_zone) for (uint8_t i = 0; i < 64u; i++) if (fixd[i]) cram[place[i]] = col[i];
     memset(win_row_new, 1, sizeof(win_row_new));
+    memset(row_new, 0, sizeof(row_new));
     if (bb_on) { bb_first(); for (uint8_t y = 0; y < 6u; y++) win_words(y); }
     if (sh_spr_on) for (uint8_t k = 0; k < 40u; k++) if (oam_y[k] && oam_y[k] < 160u) oam_g[k] = spr_find(oam_t[k], oam_a[k]);
 }
@@ -1352,8 +1942,13 @@ void fade_to_black(uint8_t delay_frames) BANKED {
         for (uint8_t f = 1; f < delay_frames; f++) wait_vbl_done();
     }
 }
+void sh_commit(void) { commit(); }
+void sh_tile(uint8_t t, uint8_t a) { slot_find(t, a, 1); }      // (drawn before it is needed)
 void fade_from_black(uint8_t delay_frames) BANKED {
     commit();
+    sh_fade_in(delay_frames);
+}
+void sh_fade_in(uint8_t delay_frames) {
     for (uint8_t s = 1; s <= 4u; s++) {
         fade_lv = s; cram_dirty = 1;
         wait_vbl_done();
@@ -1382,7 +1977,7 @@ void shim_init(void) {
     memset(oam_g, NONE, 40); oam_new = oam_look = 1;
     SCX_REG = SCY_REG = VBK_REG = 0;
     WY_REG = 144;
-    sh_split = sh_win_on = sh_spr_on = split_wait = 0;
+    sh_split = sh_win_on = sh_spr_on = z_line = 0;
     win_row = ROWS;
     fade_hold = 1;
     fade_lv = 0;
@@ -1476,6 +2071,7 @@ uint8_t menu_run(void) {
     for (;;) {
         sh_start = J_START;
         if (sh_next) { state = sh_next; sh_next = 0; }
+        if (state == STATE_NEW_MENU_SELECT && selected >= NUM_MAIN_LEVELS) state = STATE_LEVEL_SELECT;     // (back from an extra level's statistics)
         switch (state) {
         case STATE_MENU: state = update_menu_state(); break;
         case STATE_CREDITS: state = update_credits_state(); break;

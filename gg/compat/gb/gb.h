@@ -36,9 +36,11 @@ typedef void (*int_handler)(void);
 #define set_interrupts(x)
 // (the level select's split: sh_split says which lines SCX counts for)
 #define add_VBL(f)
-#define add_LCD(f) (sh_split = 1)
+void sh_levels(uint8_t *out);               // the song's volumes
+void sh_lcd(uint8_t on);
+#define add_LCD(f) sh_lcd(1)
 #define remove_VBL(f)
-#define remove_LCD(f) (sh_split = 0)
+#define remove_LCD(f) sh_lcd(0)
 
 extern volatile uint8_t SCX_REG, SCY_REG, WX_REG, WY_REG, VBK_REG, sh_sink;
 extern uint8_t sh_split, sh_start, sh_spr_on, sh_win_on;
@@ -95,6 +97,9 @@ uint8_t sh_random(void);
 #define sys_time sh_time
 uint8_t joypad(void);
 void wait_vbl_done(void);
+void sh_commit(void);
+void sh_fade_in(uint8_t delay_frames);
+void sh_tile(uint8_t t, uint8_t a);
 #define vsync wait_vbl_done
 void set_bkg_data(uint8_t first, uint8_t n, const uint8_t *data);
 void get_bkg_data(uint8_t first, uint8_t n, uint8_t *data);
