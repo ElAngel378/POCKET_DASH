@@ -17,6 +17,8 @@
 .include "game.inc"             ; banks and VRAM places, from build_game.py
 .import mus_init, mus_play, mus_stop, mus_irq
 .import slot_lo, slot_hi, block_lo, block_hi, strip_lo, strip_hi, group_at, row6, reverse, levels
+; (C)
+.import _ground_up
 .import _game_begin, _game_start, _game_frame, _menu
 .importzp sp
 
@@ -24,6 +26,8 @@ BLOCK   = 15                    ; bytes of a slot in `pass`: st0 #0, st1, st2 (t
 WIN     = 32                    ; rows of the window
 COLS    = 34                    ; columns after the picture's first
 FEW     = 40
+FLAT    = 28
+STILL   = $FF00                 ; ... a row of it: the background's most common shade
 NEVER   = 24                    ; rows of the picture under a tile that is still at its top
 PART    = 196                   ; the wait loop's delay: 1 % of a frame a round
 FREE    = 10                    ; sprites 0-7: halves of portals before the player, 8 and 9: the player
@@ -39,6 +43,7 @@ shake:   .res 2                 ; added to them for the picture, x, y
 scx:     .res 2
 scy:     .res 2
 drift:   .res 1                 ; pixels the background has moved
+turned:  .res 1                 ; ... as the map is now
 mirror:  .res 1                 ; 0, or $3F: the level goes to the left
 bx:      .res 1                 ; the background in its tiles: right, down
 by:      .res 1
@@ -80,6 +85,10 @@ part:    .res 1                 ; first of the 8 rows `cp` is for
 col2:    .res 2                 ; column * 2
 base:    .res 1                 ; row_order
 rowr:    .res 1
+ce_row:  .res 1                 ; the row of the cell `ce` points to
+ordered: .res 1                 ; the row they are for
+owed:    .res 1                 ; a row is to come in: owed_row
+owed_row: .res 1
 row0:    .res 1                 ; first row of the picture's first group
 spare:   .res 1                 ; free slots
 last:    .res 1                 ; (loading a level) the last column
@@ -830,24 +839,11 @@ play:   lda #DATA_BANK
         map 4
         jsr _game_begin
 
-; from the start of the level, or a checkpoint
-again:  jsr _screen_off
-        lda #GAME_BANK
-        map 4
-        lda #DATA_BANK
-        tam #1<<6
-        lda lv_objs
-        map 2
-        jsr _game_start         ; sets the camera
-        jsr clear_slots
-        jsr hue_start
-        jsr new_colours
-        jsr colours_up
-        jsr cam_row             ; the window: rows
-        dea
-        bpl :+
-        cla
-:       sta wt
+        jmp again
+
+; the whole window, from row `wt` on (the picture is off)
+all_columns:
+        stz owed
         jsr places
         jsr cam_col             ; columns
         lda t1
@@ -875,8 +871,47 @@ again:  jsr _screen_off
         lda cr
         cmp last
         bne @c
+        rts
+
+; a mirror portal: the map again, the other way round
+turn_over:
+        lda mirror
+        sta turned
+        jsr _screen_off
+        jsr _ground_up
+        jsr clear_slots
+        jsr all_columns
         jsr places
         jsr sprites_up
+        lda hue_new
+        beq :+
+        jsr colours_up
+:       jsr _screen_on
+        bra main
+
+; from the start of the level, or a checkpoint
+again:  jsr _screen_off
+        lda #GAME_BANK
+        map 4
+        lda #DATA_BANK
+        tam #1<<6
+        lda lv_objs
+        map 2
+        jsr _game_start         ; sets the camera
+        jsr clear_slots
+        jsr hue_start
+        jsr new_colours
+        jsr colours_up
+        jsr cam_row             ; the window: rows
+        dea
+        bpl :+
+        cla
+:       sta wt
+        jsr all_columns
+        jsr places
+        jsr sprites_up
+        lda mirror
+        sta turned
         stz most
         stz drops
         stz starved
@@ -925,8 +960,12 @@ work:   stz flag
         bne :+
         jmp again
 :       bcs @leave
-        jsr places
         jsr new_colours
+        lda mirror
+        cmp turned
+        beq :+
+        jmp turn_over
+:       jsr places
         jsr stream
         jsr sprites_up
         lda #1
@@ -940,14 +979,11 @@ work:   stz flag
 places: lda #STRIP_BANK
         map 2
         lda drift
-        ldx mirror
-        bne @rev
         sec
         sbc cam
-        bra :+
-@rev:   clc                     ; to the left: the map's columns go the other way
-        adc cam
-        eor #$FF
+        ldx mirror
+        beq :+
+        eor #$FF                ; to the left: the map's columns go the other way
         ina
 :       and #$3F
         sta bx
@@ -1057,6 +1093,8 @@ STRIP = ram + (strip_copy - pass_rom)
         jsr cam_row
         and #$FC
         sta row0
+        lda #$FF
+        sta ordered
         rts
 
 ; ---------------------------------------------------------------- columns and rows
@@ -1091,39 +1129,26 @@ cam_col:
         sta t1
         rts
 
-; one column and one row at most a frame
-stream: jsr cam_col
-        lda t1                  ; the first column has left the screen, also the picture still shown:
-        clc                     ; cl <= t1 - 2
-        sbc cl
-        tax
-        lda t1+1
-        sbc cl+1
-        bcc :+
-        bne @gone
-        cpx #1
-        bcc :+
-@gone:
-        lda cl
-        sta tx
-        lda cl+1
-        sta tx+1
-        jsr drop_col
-        inc cl
-        bne :+
-        inc cl+1
+; One thing a frame: a column comes in, one goes, a row goes or comes; two when a row is about to show
+stream: lda owed                ; the row that comes for one that has gone, before any column
+        beq :+
+        lda owed_row
+        stz owed
+        jsr add_row
+        bra @soon
 :       jsr cam_col
         lda t1
         clc
         adc #COLS
-        sta t1
-        bcc :+
-        inc t1+1
-:       lda cr
-        cmp t1
+        sta b0
+        lda t1+1
+        adc #0
+        sta b0+1
+        lda cr
+        cmp b0
         lda cr+1
-        sbc t1+1
-        bcs @rows
+        sbc b0+1
+        bcs @old
         inc cr
         bne :+
         inc cr+1
@@ -1132,6 +1157,42 @@ stream: jsr cam_col
         lda cr+1
         sta tx+1
         jsr add_col
+        bra @soon
+@old:   lda t1                  ; the first column has left the screen, also the picture still shown:
+        clc                     ; cl <= t1 - 2
+        sbc cl
+        tax
+        lda t1+1
+        sbc cl+1
+        bcc @rows
+        bne @gone
+        cpx #1
+        bcc @rows
+@gone:  lda cl
+        sta tx
+        lda cl+1
+        sta tx+1
+        jsr drop_col
+        inc cl
+        bne @soon
+        inc cl+1
+@soon:  jsr cam_row             ; does a row have to come in now all the same?
+        cmp wt
+        beq @up2
+        bcc @up2
+        sec
+        sbc wt
+        cmp #4
+        bcs @down2
+        rts
+@up2:   jsr @up
+        bra @now
+@down2: jsr @down
+@now:   lda owed
+        beq @x
+        stz owed
+        lda owed_row
+        jmp add_row
 @rows:  jsr cam_row
         cmp wt
         beq @up
@@ -1148,14 +1209,15 @@ stream: jsr cam_col
         jsr drop_row
         dec wt
         lda wt
-        jmp add_row
+        bra @owe
 @down:  lda wt
         jsr drop_row
         inc wt
         lda wt
         clc
         adc #WIN - 1
-        jmp add_row
+@owe:   sta owed_row
+        inc owed
 @x:     rts
 
 ; tx: level column tx / 2, for `part_ptr`; flat
@@ -1163,6 +1225,7 @@ col_ptr:
         stz flat
         lda #$FF
         sta part
+        sta ce_row
         lda tx+1
         lsr
         sta t0+1
@@ -1262,13 +1325,13 @@ bat_col:
         eor mirror
         sta bc
         and #7
-        sta tc
-        asl
-        clc
-        adc tc
-        asl
+        tax
+        lda times6,x
         sta tc
         rts
+.segment "RODATA"
+times6: .byte 0, 6, 12, 18, 24, 30, 36, 42
+.segment "CODE"
 
 ; the word of the tile at tx, ty -> tw. `cp` is set
 fetch:  lda ty
@@ -1277,6 +1340,9 @@ fetch:  lda ty
         ldx flat
         bne @none
         lsr
+        cmp ce_row              ; the same cell as the last tile's?
+        beq @same
+        sta ce_row
         tay
         and #$F8
         cmp part
@@ -1306,7 +1372,7 @@ fetch:  lda ty
         clc
         adc ce+1
 :       sta ce+1
-        lda ty                  ; its quarter
+@same:  lda ty                  ; its quarter
         lsr
         lda tx
         ror                     ; carry: right half; bit 7: lower half
@@ -1361,9 +1427,9 @@ resolve:
         adc y6
 @c:     sta tcell
         tay
+        stz far
         ldx heads,y
         beq @alloc
-        stz far
 @s:     lda slo,x
         cmp tw
         bne @n
@@ -1373,10 +1439,18 @@ resolve:
 @n:     lda snext,x
         tax
         bne @s
-@alloc: jsr new_slot
-        bcc @o
+@alloc: ldx tcell               ; few left: with a still background, the same tile for every cell
+        cpx #48
+        beq @new
+        lda spare
+        cmp #FLAT
+        bcs @new
         ldx far
         bne @hit
+        lda #48
+        bra @c
+@new:   jsr new_slot
+        bcc @o
         inc starved
         bra @sky
 @found: lda sref,x              ; (used 255 times: another one)
@@ -1439,6 +1513,11 @@ resolve:
 ; beam already draws the rows at the top: those need slots among the first (in_time: how many rows of slots
 ; are refreshed before the beam comes to row r). base, rowr = ty's place after base
 row_order:
+        lda ty
+        cmp ordered
+        bne :+
+        rts
+:       sta ordered
         lda row0
         sta base
         lda ty
@@ -1519,11 +1598,22 @@ new_slot:
         bne :+
         dec t0+1
 :       dea
-        ldy #4
-@m:     asl
-        rol t0+1
-        dey
-        bne @m
+        tay
+        asl t0+1                ; (its high part: at most 3)
+        asl t0+1
+        asl t0+1
+        asl t0+1
+        lsr
+        lsr
+        lsr
+        lsr
+        ora t0+1
+        sta t0+1
+        tya
+        asl
+        asl
+        asl
+        asl
         clc
         adc lv_tiles+1
         sta t0
@@ -1597,13 +1687,25 @@ new_slot:
         sta (b0),y
         lda tcell
         cmp #48
-        beq :+
+        beq @still
         lda #$03                ; st0 #0: it is refreshed
         sta (b0)
         ldy #1
         cla
         sta (b0),y
-:       clc
+        clc
+        rts
+@still: st0 #$00
+        lda slot_lo,x
+        sta a:VDC_LO
+        lda slot_hi,x
+        sta a:VDC_HI
+        st0 #$02
+.repeat 8
+        st1 #<STILL
+        st2 #>STILL
+.endrepeat
+        clc
         rts
 
 ; one place less shows slot X

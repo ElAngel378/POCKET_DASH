@@ -187,7 +187,7 @@ def main():
     h = {"PLAYER_PATTERN": v_player >> 5, "FLAG_SAWS": FLAG_SAWS, "V_SLOTS": V_SLOTS, "V_GROUND": V_GROUND, "V_SPRITES": V_SPRITES, "V_PLAYER": v_player,
          "P_CUBE": S.CUBE, "P_SHIP": S.SHIP, "P_BALL": S.BALL, "P_UFO": S.UFO, "P_MINI": S.MINI, "P_MINI_CUBE": S.MINI_CUBE,
          "V_FREE": v_player + 64 * len(player.patterns), "LEVELS": len(packs)}
-    for n, d in (("GROUND", C.ground_tiles()[0]), ("SPRITES", sheet.data()), ("PLAYER", player.data()),
+    for n, d in (("GROUND", C.ground_tiles()[0]), ("GROUND_REV", C.ground_tiles(True)[0]), ("SPRITES", sheet.data()), ("PLAYER", player.data()),
                  ("COLOURS", b"".join(c.to_bytes(2, "little") for c in S.colours()))):
         b, o = rom.add(d)
         h |= {f"R_{n}_BANK": b, f"R_{n}": o, f"R_{n}_SIZE": len(d)}

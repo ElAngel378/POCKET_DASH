@@ -740,11 +740,18 @@ static void draw_player(void)
 #define LOAD(from, to) (v_bank = from##_BANK, v_from = from, v_to = to, v_len = from##_SIZE, vram_copy())
 
 /* once when a level is entered; the picture is off */
+void ground_up(void)
+{
+    if (mirror) { LOAD(R_GROUND_REV, V_GROUND); }
+    else { LOAD(R_GROUND, V_GROUND); }
+}
+
 void game_begin(void)
 {
     v_from = 0; v_to = V_SLOTS; v_len = V_GROUND - V_SLOTS;
     vram_fill();
-    LOAD(R_GROUND, V_GROUND);
+    mirror = 0;
+    ground_up();
     LOAD(R_SPRITES, V_SPRITES);
     LOAD(R_PLAYER, V_PLAYER);
     attempts = 0;
@@ -763,7 +770,8 @@ void game_start(void)
     camy = cam_py - top_px;
     cam = 0;
     drift = 0;
-    mirror = mirrored = 0;
+    mirrored = 0;
+    if (mirror) { mirror = 0; ground_up(); }
     shake[0] = shake[1] = 0;
     px = 0;
     acc_w = 0;

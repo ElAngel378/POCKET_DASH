@@ -24,10 +24,14 @@ import re
 import sys
 from concurrent.futures import ProcessPoolExecutor
 
+import numpy as np
+
 import level_art as A
 import level_compile as C
 
 FIXED, STATIC = 0x400, 0x800
+SLOTS = 180         # of 256 (engine.s): a tile may need two for a while, and each costs time every frame
+BARELY = 6          # pixels of background a tile may show and still get a still one, everywhere
 SAWS = {4, *range(8, 12), *range(0x74, 0x80)}           # src/player.c IS_SAW_MT
 PITS = {12, 24}                                         # ... MT_BOTTOM_BACKGROUND_SPIKES, MT_PITSPIKES
 COL_NONE = 0
@@ -51,6 +55,41 @@ def objects(name):
     return [o for o in found if not 128 <= o[2] < 240]
 
 
+def still_tiles(grid, word, shown):
+    """In crowded places (more tiles at once than slots; a tile needs one for every place in the background)
+    the tiles that show the least of the background for the slots they take get a still one -> their looks"""
+    high, wide = len(grid), len(grid[0])
+    looks = sorted({t for r in grid for t in r if isinstance(t, tuple)})
+    number = {t: i + 1 for i, t in enumerate(looks)}
+    v = np.array([[number.get(t, 0) for t in r] for r in grid])
+    x, y = np.meshgrid(np.arange(wide), np.arange(high))
+    place = x % 8 * 6 + y % 6
+    still = np.zeros(len(looks) + 1, bool)
+    tile = np.array([0] + [word[t] & 1023 for t in looks])
+    never = np.array([True] + [bool(word[t] & STATIC) for t in looks])
+    show = np.zeros(1024, int)
+    for t in looks:
+        show[word[t] & 1023] = max(show[word[t] & 1023], shown[t])
+    for y0 in {max(0, high - 25), max(0, (high - 25) * 3 // 4), max(0, (high - 25) // 2), max(0, (high - 25) // 4), 0}:
+        for x0 in range(0, wide - 36, 4):
+            at = np.s_[y0:y0 + 32, x0:x0 + 36]
+            w = v[at]
+            w, q = w[w > 0], place[at][w > 0]
+            pairs = np.unique(np.stack([tile[w], np.where(never[w] | still[w], 48, q)]), axis=1)
+            need = pairs.shape[1]
+            if need <= SLOTS:
+                continue
+            moving = pairs[0][pairs[1] < 48]
+            n, k = np.unique(moving, return_counts=True)
+            for i in sorted((i for i in range(len(n)) if k[i] > 1), key=lambda i: show[n[i]] / (k[i] - 1)):
+                still |= tile == n[i]
+                need -= k[i] - 1
+                if need <= SLOTS:
+                    break
+    still[0] = False
+    return [t for i, t in enumerate(looks) if still[i + 1] and not never[i + 1]]
+
+
 def pack(name):
     found, w, h = A.cells(A.TMX / f"{name}.tmx")
     grid = A.tiles(name)
@@ -71,6 +110,12 @@ def pack(name):
             tiles.append(d)
             ids[d] = len(tiles)
         word[t] = ids[d] | s << 12 | (0 if see & set(t) else STATIC)
+    for t in looks:
+        if 0 < sum(v in see for v in t) <= BARELY:
+            word[t] |= STATIC
+    still = still_tiles(grid, word, {t: sum(v in see for v in t) for t in looks})
+    for t in still:
+        word[t] |= STATIC
     if len(tiles) > 1023:
         raise SystemExit(f"{name}: {len(tiles)} tiles")
 
@@ -108,7 +153,7 @@ def pack(name):
         raise SystemExit(f"{name}: {len(kinds)} colours at once")
     obj = b"".join(x.to_bytes(2, "little") + y.to_bytes(2, "little") + bytes([o]) for x, y, o in objects(name)) + b"\xff" * 5
     return dict(
-        name=name, w=w, h=h, wide=wide, refs=refs, sets=sets, steps=steps, grid=grid, word=word, places=len(place),
+        name=name, w=w, h=h, wide=wide, refs=refs, sets=sets, steps=steps, grid=grid, word=word, still=len(still), places=len(place),
         kinds=[k[4] for k in cells],
         parts=dict(columns=data, index=b"".join(r.to_bytes(3, "little") for r in refs),
                    cells=b"".join(v.to_bytes(2, "little") for k in cells for v in k[:4]), tiles=b"".join(tiles),
@@ -132,5 +177,5 @@ def try_pack(n):
 if __name__ == "__main__":
     with ProcessPoolExecutor(8) as ex:
         for p in ex.map(try_pack, sys.argv[1:] or level_names()):
-            print(p if isinstance(p, str) else f"{p['name']}: {p['w']} x {p['h']}, {len(p['kinds'])} cells, palettes {len(p['sets'])} + 1; " +
+            print(p if isinstance(p, str) else f"{p['name']}: {p['w']} x {p['h']}, {len(p['kinds'])} cells, {p['still']} still, palettes {len(p['sets'])} + 1; " +
                   ", ".join(f"{k} {len(v)}" for k, v in p["parts"].items()) + f" = {sum(map(len, p['parts'].values()))}")

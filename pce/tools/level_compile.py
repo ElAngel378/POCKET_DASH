@@ -160,14 +160,14 @@ def planes(px, lo):
     return bytes(out)
 
 
-def ground_tiles():
-    """VRAM tiles: the edge, the fill, the edge turned upside down, 8 of each"""
+def ground_tiles(turned=False):
+    """VRAM tiles: the edge, the fill, the edge turned upside down, 8 of each; or their mirror image"""
     g = pattern("ground_preview.png", 64, 16)
     rows = {"edge": g[:8], "fill": g[8:], "edge turned": g[7::-1]}
     data = bytearray()
     for r in rows.values():
         for i in range(8):
-            px = [r[y][i * 8 + x] + 1 for y in range(8) for x in range(8)]
+            px = [r[y][63 - i * 8 - x if turned else i * 8 + x] + 1 for y in range(8) for x in range(8)]
             data += planes(px, 0) + planes(px, 2)
     return bytes(data), {k: n * 8 for n, k in enumerate(rows)}
 

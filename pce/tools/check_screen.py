@@ -50,6 +50,7 @@ def level(name):
     p = L.pack(name)
     grid = p["grid"] + [["edge" if not y else "fill"] * (2 * p["w"]) for y in range(C.GROUND_ROWS + 2)]
     h, w = len(grid), 2 * p["w"]
+    tiled = np.zeros((h * 8, w * 8), bool)
     pal, obj, solid = np.zeros((h * 8, w * 8), np.int16), np.zeros((h * 8, w * 8), np.int16), np.zeros((h * 8, w * 8), bool)
     g = C.pattern("ground_preview.png", 64, 16)
     ground = {k: np.array(r) + 1 for k, r in {"edge": g[:8], "fill": g[8:], "edge turned": g[7::-1]}.items()}
@@ -60,25 +61,26 @@ def level(name):
                 continue
             at = np.s_[y * 8:y * 8 + 8, x * 8:x * 8 + 8]
             if isinstance(t, tuple):
+                tiled[at] = True
                 s = p["word"][t] >> 12
                 pal[at] = s
                 obj[at] = np.array([0 if r is None else 4 * (p["sets"][s].index(r) + 1) for r in fixed[t]]).reshape(8, 8)
             else:
                 pal[at], solid[at] = len(p["sets"]), True
                 obj[at] = ground[t][:, x % 8 * 8:x % 8 * 8 + 8]
-    return p, pal, obj, solid, np.array(C.pattern("parallax_preview.png", 64, 48))
+    return p, pal, obj, solid, tiled, np.array(C.pattern("parallax_preview.png", 64, 48))
 
 
 def compare(name, cam, camy, drift, mirror, im):
     """-> (camera x, y, wrong pixels, first wrong line, {9-bit colour: RGB}, the wrong ones)"""
-    p, pal, obj, solid, back = level(name)
+    p, pal, obj, solid, tiled, back = level(name)
     got = (im[..., 0] << 16 | im[..., 1] << 8 | im[..., 2])[TOP:TOP + VIEW]
     xs = np.arange(256) + cam
     view = np.ix_(np.arange(VIEW) + camy, np.minimum(xs, obj.shape[1] - 1))
-    o, s, pl = obj[view], solid[view], pal[view]
+    o, s, pl, tl = obj[view], solid[view], pal[view], tiled[view]
     if mirror:
-        o, s, pl = o[:, ::-1], s[:, ::-1], pl[:, ::-1]
-    b = back[np.ix_((np.arange(VIEW) + camy - camy * 5 // 8) % 48, (np.arange(256) + drift) % 64)]
+        o, s, pl, tl = o[:, ::-1], s[:, ::-1], pl[:, ::-1], tl[:, ::-1]
+    b = back[np.ix_((np.arange(VIEW) + camy - camy * 5 // 8) % 48, (np.arange(256) + (-drift if mirror else drift)) % 64)]
     index = o + np.where(s, 0, b)
     steps = p["steps"]
     colours = np.array(steps[bisect_right([x[0] for x in steps], cam) - 1][1]).reshape(-1, 16)
@@ -89,8 +91,19 @@ def compare(name, cam, camy, drift, mirror, im):
         val, n = np.unique(got[m], return_counts=True)
         seen[int(v)] = int(val[n.argmax()])
         wrong |= m & (got != val[n.argmax()])
+    known, seen = seen, dict(seen)
+    common = np.bincount(back.ravel()).argmax()
+    still = wrong & tl                        # a tile with a still background (engine.s FLAT)
+    for v in np.unique(o[still]):
+        for q in np.unique(pl[still & (o == v)]):
+            m = still & (o == v) & (pl == q)
+            c = int(colours[q, v + common])
+            if c not in seen:
+                val, k = np.unique(got[m], return_counts=True)
+                seen[c] = int(val[k.argmax()])
+            wrong &= ~(m & (got == seen[c]))
     bad = int(wrong.sum())
-    return cam, camy, bad, int(np.argmax(wrong.any(1))) if bad else -1, seen, wrong
+    return cam, camy, bad, int(np.argmax(wrong.any(1))) if bad else -1, known, wrong
 
 
 def judge(job):
