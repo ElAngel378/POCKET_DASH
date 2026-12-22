@@ -536,6 +536,7 @@ void win_upload(void) __naked {
         ld      a, h
         out     (0xBF), a
         ld      hl, #0xD900
+        ld      c, #0xBE                ; (0 after the curtain)
         call    _outi128
 50$:
         ld      a, (_pal_on)
