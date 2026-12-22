@@ -113,6 +113,7 @@ lv_rows:  .res 1                ; tiles above the ground
 lv_wide:  .res 1
 lv_flags: .res 1
 lv_song:  .res 1
+.export _lv_song = lv_song
 lv_parts: .res 1                ; bank of the columns' parts
 lv_pal:   .res 2                ; bytes of the background palettes
 lv_gpal:  .res 1                ; the ground's palette << 4
@@ -810,6 +811,36 @@ _vram_point:
 @r:     tai VDC_LO, _point_ram, 32
         rts
 .segment "CODE"
+
+; the two bytes at _beat_at (page 2) of bank _beat_in -> _beat_d, _beat_c
+.export _beat_read, _beat_at, _beat_in, _beat_d, _beat_c
+.bss
+_beat_at: .res 2
+_beat_in: .res 1
+_beat_d: .res 1                 ; frames until ...
+_beat_c: .res 1                 ; ... this
+.segment "TABLES"
+_beat_read:
+        tma #1<<2
+        pha
+        tma #1<<3
+        pha
+        lda _beat_in
+        map 2
+        lda _beat_at
+        sta t0
+        lda _beat_at+1
+        sta t0+1
+        lda (t0)
+        sta _beat_d
+        ldy #1
+        lda (t0),y
+        sta _beat_c
+        pla
+        tam #1<<3
+        pla
+        tam #1<<2
+        rts
 
 ; the player's pictures (icon.c); `pieces` is free then
 .export _icon_read, _icon_turn, _icon_write

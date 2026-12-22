@@ -57,9 +57,6 @@ void sfx_tick(void)
             break;
         case SFX_OK:
             if (sfx_t < 10) { tone(sfx_t < 4 ? 143 : 95); v = 26 - (sfx_t << 1); }
-            break;
-        case SFX_COIN:
-            if (sfx_t < 20) { tone(sfx_t < 4 ? 85 : 64); v = 28 - sfx_t; }
         }
     }
     PSG(4) = v ? 0x80 | v : 0;

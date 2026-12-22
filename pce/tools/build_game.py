@@ -156,7 +156,7 @@ def tables(names, heads, sheet, objs, song_text, slots):
     t += ".export _sprite_colours\n_sprite_colours:\n" + byte_lines(b"".join(c.to_bytes(2, "little") for c in S.colours() + screens.fx_colours())) + "\n"
     t += ".export _save_slot\n_save_slot:\n" + byte_lines(slots) + "\n"
     t += "obj_kind:\n" + byte_lines([5 if i in (5, 6, 11) else kind[i][0] for i in range(256)]) + "\n"
-    t += "obj_pic:\n" + byte_lines([kind[i][1] for i in range(256)]) + "\n"
+    t += ".export _obj_pic = obj_pic\nobj_pic:\n" + byte_lines([kind[i][1] for i in range(256)]) + "\n"
     return t
 
 
@@ -165,6 +165,41 @@ def icon_tables(at, half, mini_of):
     for name, v in (("bank", [b for b, _ in at]), ("half", [int(h) for h in half]), ("from", sum(([o & 255, o >> 8] for _, o in at), []))):
         t += f".export _icon_{name}\n_icon_{name}:\n{byte_lines(v)}\n"
     return t + f".export _mini_of\n_mini_of:\n{byte_lines(mini_of)}\n"
+
+
+FRAME_HZ = 7159090.9 / 1365 / 263 * 3      # (21.477 MHz / 1365 / 263)
+
+
+def beat_tables(rom, files, hzs):
+    """the Game Boy songs' beats (src/furnace/furnace_beats_*.c: ticks, code) in frames: 0 nothing, 1 weak, 2 strong,
+    3 a beat while the drums rest, 254 end, 255 loop"""
+    text = "".join(f.read_text() for f in sorted((A.REPO / "src/furnace").glob("furnace_beats_*.c")))
+    all_ = {n: list(map(int, re.findall(r"\d+", b))) for n, b in re.findall(r"fbeats_(\w+)\[\] = \{(.*?)\};", text, re.S)}
+    loops = {n: int(o) for n, o in re.findall(r"\{ fbeats_(\w+), fbeats_\w+ \+ (\d+) \}", text)}
+    key = lambda s: re.sub(r"\W|_", "", s).lower()
+    rows = []
+    for f, hz in zip(files, hzs):
+        d = all_.get(key(f.stem))
+        if d is None:
+            print("no beats:", f.stem)
+            d = [0, 254]
+        loop, out, tick, at, frame = loops.get(key(f.stem)), b"", 0, 0, 0
+        for i in range(0, len(d), 2):
+            if i == loop:
+                at = len(out)
+            tick += d[i]
+            n = round(tick * FRAME_HZ / hz) - frame
+            frame += n
+            while n > 255:
+                out += bytes([255, 0])
+                n -= 255
+            out += bytes([n, d[i + 1]])
+        b, o = rom.add(out, within=2 * PAGE)
+        rows.append((b, o + 0x4000, o + 0x4000 + at))
+    t = '.segment "TABLES"\n'
+    for name, v in (("bank", [r[0] for r in rows]), ("from", sum(([r[1] & 255, r[1] >> 8] for r in rows), [])), ("loop", sum(([r[2] & 255, r[2] >> 8] for r in rows), []))):
+        t += f".export _beat_{name}\n_beat_{name}:\n{byte_lines(v)}\n"
+    return t
 
 
 def compile_c(src):
@@ -233,7 +268,8 @@ def main():
     (OUT / "game.inc").write_text("".join(f"{k} = {v}\n" for k, v in inc.items()))
     song_banks, song_text, wave_bank, _ = pack_songs(list(songs), FIRST + len(rom.data) // PAGE)
     rom.data += song_banks
-    (OUT / "game_tables.s").write_text(tables(names, heads, sheet, objs, song_text, [BL.level_info(p["name"])["save"] for p in packs]) + icon_tables(icon_at, half, mini_of))
+    beat_text = beat_tables(rom, list(songs), pack_songs.hz)
+    (OUT / "game_tables.s").write_text(tables(names, heads, sheet, objs, song_text, [BL.level_info(p["name"])["save"] for p in packs]) + icon_tables(icon_at, half, mini_of) + beat_text)
     (OUT / "game.cfg").write_text(CFG % {"o": OUT.as_posix(), "wave": wave_bank})
     objs_ = []
     for src in (PCE / "src/engine.s", PCE / "src/music.s", OUT / "game_tables.s", compile_c(PCE / "src/game.c"), compile_c(PCE / "src/effects.c"), compile_c(PCE / "src/sfx.c"), compile_c(PCE / "src/save.c"), compile_c(PCE / "src/icon.c"), compile_c(PCE / "src/menu.c")):

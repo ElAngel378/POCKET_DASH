@@ -59,6 +59,10 @@ extern u16 v_from, v_to, v_len;
 extern u8 brick, brick_y;        /* a brick breaks: its cell in the level */
 extern u16 brick_x;
 
+extern u16 beat_at;             /* a song's beats: beat_read gets the pair there */
+extern u8 beat_in, beat_d, beat_c, lv_song;
+void beat_read(void);
+
 void load_window(void);
 void draw_objects(void);
 void __fastcall__ put_picture(u8 n);

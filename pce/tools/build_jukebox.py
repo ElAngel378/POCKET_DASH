@@ -95,6 +95,7 @@ def pack_songs(files, first=1):
     for name, v in (("ptr", ptrs), ("rot", rots)):
         text += col(f"song_{name}_lo", [x & 255 for x in v]) + col(f"song_{name}_hi", [x >> 8 for x in v])
     info = (f"{len(songs)} songs, {len(waves)} waves", f"longest song {max(len(s['data']) for s in songs)} bytes")
+    pack_songs.hz = [s["hz"] for s in songs]
     return rom, text, wave_bank, info
 
 

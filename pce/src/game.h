@@ -20,6 +20,8 @@ extern int player_x, player_y;                  /* where the player's picture is
 /* effects.c */
 void fx_start(void);                            /* a new try */
 void hud(void);
+void beat_start(void);                          /* with the song */
+void beat_tick(void);                           /* once a frame: pulse */
 void death_draw(u8 frame);
 void end_begin(void);
 void end_draw(u8 frame);                        /* the level's end: LEVEL COMPLETE! */
@@ -30,7 +32,7 @@ void __fastcall__ fx(u8 pattern);               /* a sprite at sx, sy */
 void text_at(const char *s);
 extern u8 fx_pal, fx_flip, pause_at;
 
-enum { SFX_NONE, SFX_CRASH, SFX_DONE, SFX_MOVE, SFX_OK, SFX_COIN };
+enum { SFX_NONE, SFX_CRASH, SFX_DONE, SFX_MOVE, SFX_OK };
 void __fastcall__ sfx(u8 n);
 void sfx_tick(void);
 

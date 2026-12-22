@@ -110,6 +110,52 @@ void hud(void)
     }
 }
 
+/* ---------------------------------------------------------------- the beat (src/sp_draw.c rod_pulse_update) */
+
+extern const u8 beat_bank[];
+extern const u16 beat_from[], beat_loop[];
+static u8 rod, rod_fake, big;
+
+void beat_start(void)
+{
+    rod = rod_fake = big = 0;
+    beat_in = 0;
+    if (lv_song == 0xFF) return;
+    beat_in = beat_bank[lv_song];
+    beat_at = beat_from[lv_song];
+    beat_read();
+}
+
+void beat_tick(void)
+{
+    static u8 hit;
+    hit = 0;
+    if (beat_in) {
+        while (!beat_d) {
+            if (beat_c == 254) { beat_in = 0; break; }
+            if (beat_c == 255) beat_at = beat_loop[lv_song];
+            else {
+                if (beat_c == 3 ? !hit : beat_c > hit || hit == 3) hit = beat_c;
+                beat_at += 2;
+            }
+            beat_read();
+        }
+        --beat_d;
+    }
+    if (big) --big;
+    if (hit == 3) {
+        rod_fake = 64;
+        if (rod < 10) rod = 10;
+        if (big < 6) big = 6;
+    } else if (hit) {
+        rod_fake = 0;
+        if (hit == 2) rod = big = 12;
+        else if (rod < 10) rod = 10;
+    } else if (rod > (rod_fake ? 5 : 0)) --rod;
+    if (rod_fake) --rod_fake;
+    pulse = rod > 8 ? 0 : rod > 4 ? 1 : 2;
+}
+
 /* ---------------------------------------------------------------- the crash */
 
 static const s8 shake_x[6] = { 2, -2, 1, -1, 1, 0 };

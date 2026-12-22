@@ -490,6 +490,23 @@ static const int force[2][5][4] = {
       { -1017, -484, -920, -339 }, { -2114, -1743, -1468, -1372 } }
 };
 
+/* a collected coin flies up */
+extern const u8 obj_pic[];
+static u8 coin_t;
+static u16 coin_x, coin_y;
+static int coin_v;
+static void coin_draw(void)
+{
+    coin_y -= coin_v >> 8;
+    coin_v -= 0x40;
+    --coin_t;
+    sx = (int)(coin_x - px) + plx;
+    if (mirror) sx = 240 - sx;
+    sy = (int)(coin_y - cam_py);
+    flip = 0;
+    if (sx > -16 && sx < 256) put_picture(obj_pic[7] + anim6);
+}
+
 static u8 box_x, box_w, box_y, box_h;                   /* y + 3: some boxes begin above their object */
 static u16 ox, oy, t_px, t_front, t_py, t_bottom;
 static u8 touches(void)
@@ -551,6 +568,10 @@ static void __fastcall__ touch(u8 id)
         if (ox < t_front && px <= ox + 15 && t_py - (mini ? 0 : 1) <= oy + 15 && t_bottom >= oy + 1) {
             coins |= id == 7 ? 1 : id == 26 ? 2 : 4;
             *act = 1;
+            coin_t = 40;
+            coin_x = ox;
+            coin_y = oy;
+            coin_v = 0x200;
         }
         break;
     case 10: case 13: case 20: case 37:                 /* pads on the floor: yellow, blue, red, pink */
@@ -916,10 +937,12 @@ void game_start(void)
     coins = 0;
     anim_t4 = anim_t6 = anim4 = anim6 = 0;
     pulse = 2;
+    coin_t = 0;
     near_ptr = obj_ptr = *(u16 *)(lv_objs + 1) | 0x4000;
     near_idx = obj_idx = 0;
     for (i = 0; i < 128; ++i) activated[i] = 0;
     new_song = !practice || attempts == 1;
+    if (new_song) beat_start();
     if (points) {
         point_back();
         camy = cam_py - top_px;
@@ -940,6 +963,7 @@ static void draw(void)
     if (++anim_t4 >= 5) { anim_t4 = 0; anim4 = (anim4 + 1) & 3; }
     if (++anim_t6 >= 5) { anim_t6 = 0; if (++anim6 >= 6) anim6 = 0; }
     if (!dead && complete != 2) draw_player();
+    if (coin_t && !paused) coin_draw();
     draw_objects();
 }
 
@@ -966,6 +990,7 @@ u8 game_frame(void)
         last_joy = held;
         return 0;
     }
+    beat_tick();
     if (dead) {
         hud();
         death_draw(end_t);
