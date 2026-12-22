@@ -41,6 +41,7 @@ local function w16(a) return rd(a)+256*rd(a+1) end
 local i,n,snaps,walls=1,0,0,0
 local function tgt(x)
  while i<#W and W[i+1][1]<=x do i=i+1 end
+ if #W==0 then return nil,false end
  local a,b=W[i],W[i+1]
  if x<a[1] then return a[2],(a[3]==1 and a[1]-x<=26) end
  if not b then return a[2],false end
@@ -58,11 +59,11 @@ local function free(y,t)
 end
 emu.addMemoryCallback(function()
  local x,y,yb,mode,g=w16(P),rd(P+3),w16(P+24),rd(P+9),rd(P+8)
- local T,near=tgt(x); local t=T-yb; n=n+1
+ local T,near=tgt(x); if not T then T=y+yb end; local t=T-yb; n=n+1
  local press
  if mode==1 or mode==3 then
   press=(y>t+3); if g~=0 then press=(y<t-3) end
-  if mode==3 and press then press=(n%%12)<3 end
+  if mode==3 and press then press=(x%%30)<8 end
   if math.abs(y-t)>((near and 12) or 28) then local s=(near and 14) or 5; if y>t then y=y-s else y=y+s end; if y<0 then y=0 elseif y>238 then y=238 end emu.write(P+3,math.floor(y),M); snaps=snaps+1 end
  else
   press=(x%%150)<40
@@ -110,7 +111,7 @@ emu.addEventCallback(function()
  local x=w16(%(cam_px)d)
  if x>3 and x<40 then on=true end
  if on then
-  if x<px or frames>7000 then
+  if x+300<px or frames>7000 then   -- (a little lower: the frame ended between the two bytes)
    print("END x "..px.." frames "..frames.." snaps "..snaps.." walls "..walls)
    print("DROP "..drops.." "..table.concat(dl," "))
    for k=1,9 do print("SEC "..k.." "..math.floor(sec[k]/iters).." "..secmax[k]) end

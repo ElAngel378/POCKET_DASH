@@ -598,7 +598,9 @@ def convert(name, ident_no):
           % (name, w, top, len(tiles), sum(len(t) > 1 for t in tiles), anim_peak, len(sets), len(pair_data), spr_top,
              len(shown), n_logic, peak_up, len(track), "; mirrored sections" if mirrors else ""))
     mtop = min(top, 48)
-    return dict(deco_ofs=8 * (len(inst[0]) + 1), shown=[(x, y, o, st) for (x, y, _, st), o in zip(shown, ids)], name=name, w=w, top=top, song=song, sky=lay.pal0.index("S"), n_logic=n_logic, rec=rec, rec_n=rec_n,
+    lc = (ROOT / "src" / "level_collision.c").read_text()
+    saws = int(re.search(r"\{ level_col_%s, \w+, \d+, \d+, (\d)," % name, lc).group(1))     # (bg_level_info)
+    return dict(flags=flags, saws=saws, deco_ofs=8 * (len(inst[0]) + 1), shown=[(x, y, o, st) for (x, y, _, st), o in zip(shown, ids)], name=name, w=w, top=top, song=song, sky=lay.pal0.index("S"), n_logic=n_logic, rec=rec, rec_n=rec_n,
                 sets=set_data, col_set=col_set, vmap=vmap, map=[bytes(c[mtop:]) for c in cols], mtop=mtop,
                 obj=bytes(ob), reloc=reloc, pal=pal, logic=logic, beats=beats, coltab=bytes(coltab))
 
@@ -814,8 +816,8 @@ def main():
             b, a = pool.at[data] if data else (0, 0)
             recs += struct.pack("<HBHBBB", cmd, b, a, n, kind, k)
         bm, am = pool.at[r["misc"]]
-        rows.append("    { %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %s }," % (
-            bo, rb, bm, bi, r["top"], r["n_logic"], list(songs).index(r["song"]) if r["song"] else 255, r["sky"], r["w"],
+        rows.append("    { %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %s }," % (
+            bo, rb, bm, bi, r["top"], r["n_logic"], list(songs).index(r["song"]) if r["song"] else 255, r["sky"], r["flags"], r["saws"], r["w"],
             len(r["rec_n"]), ", ".join("0x%04X" % v for v in (
                 ao, ao + r["deco_ofs"], ra, *(am + r["off"][t] for t in ("recn", "logic", "beats", "coltab")),
                 ai, ai + 4 * r["w"], ai + 8 * r["w"]))))

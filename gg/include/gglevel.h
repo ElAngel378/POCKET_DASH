@@ -9,6 +9,8 @@ typedef struct {
     uint8_t n_logic;
     uint8_t song;           // gg_songs, 255: none
     uint8_t sky;            // the sky's colour in palette 0
+    uint8_t flags;          // the game's level flags (player.h: LEVEL_MAX_FALL_7, ...)
+    uint8_t saws;           // the level has saws: only then their metatile ids are saws (player.c saw_on)
     uint16_t w;             // metatile columns
     uint16_t rec_cols;      // camera columns with an upload count
     const uint8_t *obj;     // b_obj: what is drawn, by x: portals, orbs, pads, coins

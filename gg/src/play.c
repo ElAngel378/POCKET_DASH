@@ -1475,8 +1475,8 @@ static void level_start(uint8_t n) {
     cam_py = MAP_Y0 + 128u;
     cam_py_max = 1024u - 128u;
     max_scroll_px = (uint16_t)(L.w - 10u) << 4;
-    level_max_fall_7 = 1;
-    saw_on = 1;
+    level_max_fall_7 = L.flags;
+    saw_on = L.saws;
     cube_mirror = 0; ship_tilt = SHIP_FRAME_LEVEL; ufo_tilt = UFO_FRAME_LEVEL;
     cam_portal_y = 0;
     player_init(&player, 0, 240);
