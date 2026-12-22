@@ -19,6 +19,7 @@
 #include "gg_title.h"
 #include "../gen/looks.h"
 #include "settings.h"
+#include "sms.h"
 
 __sfr __at 0x7E VCOUNTER_;
 __sfr __at 0xBE VDATA;
@@ -80,6 +81,11 @@ uint16_t col[64];                    // the palettes: background, sprites (Game 
 uint8_t place[64];                   // where they are in cram: 0..31
 uint16_t cram[32];
 static uint8_t taken[32];
+#ifdef SMS
+#define CPLACES 31u                         // (the last one is the borders' black)
+#else
+#define CPLACES 32u
+#endif
 static uint8_t half[16];                    // palette: 0 or 16
 static uint8_t pal_new;                     // palettes changed since the last frame: 1: those in chg, 2: all
 static uint8_t chg[16], cnt[32], cnt_ok;    // colours at each place
@@ -231,7 +237,11 @@ void sh_lcd(uint8_t on) {                // 0: off, 1: the split view, others: z
         __endasm;
     }
     VCTRL = z_line ? (uint8_t)(on - 1u) : on ? 46u : 0xFFu; VCTRL = 0x8A;
+#ifdef SMS
+    VCTRL = z_line ? 0x36u : on ? 0x16u : 0x06u; VCTRL = 0x80;     // (0x20: no part of a cell at the left)
+#else
     VCTRL = on ? 0x16u : 0x06u; VCTRL = 0x80;
+#endif
     enable_interrupts();
 }
 
@@ -376,7 +386,7 @@ static void colours_free(uint8_t keep) {
         for (uint8_t s = 0; s < SPR_SLOTS; s++) if ((gone >> (spr_a[s] & 7u)) & 1u) spr_t[s] = NONE;
         oam_check();
     }
-    for (uint8_t k = 17; k < 32u; k++) taken[k] = 0;
+    for (uint8_t k = 17; k < CPLACES; k++) taken[k] = 0;
     for (uint8_t k = 0; k < 64u; k++) if (place[k] != NONE) taken[place[k]] = 1;
     for (uint8_t k = 17; k < 32u; k++) if (!taken[k]) cram[k] = 0xFFFF;
 }
@@ -962,7 +972,7 @@ static void palettes_sync(void) {
         place[i] = NONE; code_ok[i >> 2] = 0; redo[i >> 2] = 1; any = 1; cnt_ok = 0;
     }
     if (!any) return;
-    for (uint8_t k = 0; k < 32u; k++) if (!seen[k]) { taken[k] = 0; cram[k] = 0xFFFF; }
+    for (uint8_t k = 0; k < CPLACES; k++) if (!seen[k]) { taken[k] = 0; cram[k] = 0xFFFF; }
     for (uint8_t p = 0; p < 16u; p++) {
         if (!redo[p]) continue;
         if (p < 8u) { for (uint8_t s = 0; s < (uint8_t)slot_n; s++) if (slot_a[s] == p) slot_draw(s); }
@@ -1058,6 +1068,9 @@ static void blank_wait(void) {
 }
 const uint8_t *cd_d;
 uint8_t cd_b[64];
+#ifdef SMS
+static void cram_sms(void) { sms_colours(vp); vp = sms_pal; sms_pal[31] = 0; }
+#endif
 static void cram_send(uint8_t early) {
     static const uint8_t dim[64] = {    // quarters
         0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,  0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,
@@ -1069,8 +1082,14 @@ static void cram_send(uint8_t early) {
     if (early) { cram_dirty = 2; return; }          // (made before the wait for the blank)
     vp = (fade_lv != 4u) ? cd_b : (uint8_t *)cram;
     cram_dirty = 0;
+#ifdef SMS
+    cram_sms();
+#endif
     blank_wait();
     va = 0xC000u; vn = 64;
+#ifdef SMS
+    vn = 32;
+#endif
     v_write();
 }
 
@@ -1668,7 +1687,12 @@ void wait_vbl_done(void) {
             vp = (fade_lv != 4u) ? cd_b : (uint8_t *)cram;
             cram_dirty = 0;
             va = 0xC000u; vn = 64;
+#ifdef SMS
+            cram_sms();
+            vn = 32; v_write();
+#else
             if (v >= 192u && v < 240u) { v_open(); v_fast(); } else v_write();
+#endif
         }
         if (bb_on) {
             if (bb_ready && ((uint8_t)(bb_p - sh_sky) & 63u) < 32u) {
@@ -1691,6 +1715,9 @@ void wait_vbl_done(void) {
     }
 }
 
+#ifdef SMS
+static uint8_t wide;                    // the level menu: its board slides, so no borders beside it
+#endif
 // The colours' places and everything drawn, behind black
 static void commit(void) {
     static uint8_t need[16];
@@ -1703,6 +1730,9 @@ static void commit(void) {
     memset(need, 0, sizeof(need));
     memset(place, NONE, sizeof(place));
     memset(taken, 0, sizeof(taken));
+#ifdef SMS
+    taken[31] = 1;
+#endif
     memset(code_ok, 0, sizeof(code_ok));
     memset(cram, 0xFF, sizeof(cram));
     memset(spr_t, NONE, sizeof(spr_t));
@@ -1755,10 +1785,26 @@ static void commit(void) {
         const uint8_t *ct = ccell;
         uint8_t o = slot_find(out_t, out_a, 1), oh = half[out_a & 7u] ? 8u : 0;
         for (uint8_t i = 0; i < 64u; i += 2u) { row[i] = o; row[i + 1u] = oh; }
+#ifdef SMS
+        if (!sh_zone && !wide) for (uint8_t i = 0; i < 64u; i += 2u) { row[i] = (uint8_t)SMS_BLACK; row[i + 1u] = SMS_BLACK >> 8; }
+#endif
         va = V_MAP + (3u << 6); vn = 64;
         for (uint8_t y = 0; y < ROWS; y++) {
+#ifdef SMS
+            uint8_t still = sh_zone && y < (uint8_t)(sh_zone >> 3);
+            if (still) {                // (the logo's lines: the sky's pattern beside it, from 6 rows further down)
+                if (bb_on) {
+                    row_words(ct + 6u * COLS, row);
+                    memcpy(row + 52, row + 8, 12);
+                    memcpy(row, row + 4, 12);
+                } else for (uint8_t i = 0; i < 64u; i += 2u) { row[i] = (uint8_t)SMS_BLACK; row[i + 1u] = SMS_BLACK >> 8; }
+            }
             row_words(ct, row + 12);
-            if (sh_zone) {              // (the sky's and the ground's pictures repeat every 8 columns)
+            if (sh_zone && !still) {
+#else
+            row_words(ct, row + 12);
+            if (sh_zone) {
+#endif              // (the sky's and the ground's pictures repeat every 8 columns)
                 memcpy(row, row + 32, 12);
                 memcpy(row + 52, row + 20 + 16, 12);
             }
@@ -1806,7 +1852,11 @@ void sh_fade_in(uint8_t delay_frames) {
 
 uint8_t joypad(void) {
     uint8_t v = (uint8_t)~JOY1 & 0x3Fu;
+#ifdef SMS
+    if (sms_pause) v |= sh_start;
+#else
     if (!(GGIO & 0x80u)) v |= sh_start;
+#endif
     return v;
 }
 
@@ -1818,8 +1868,29 @@ uint8_t sh_random(void) __naked {
 }
 
 // The menus begin: the VDP's registers, the sound of the menus stays as it is
+#ifdef SMS
+#define REG7 0xFF
+static void black_rows(void) {          // the lines a Game Gear never shows
+    static const uint8_t w[2] = { (uint8_t)SMS_BLACK, SMS_BLACK >> 8 };
+    memset(cd_b, 0xFF, 64);
+    vp = cd_b; va = 507u * 32u; vn = 32;
+    v_write();
+    for (uint8_t i = 0; i < 64u; i += 2u) { cd_b[i] = w[0]; cd_b[i + 1u] = w[1]; }
+    vn = 64;
+    for (uint8_t y = 0; y < 28u; y++) {
+        if (y == 3u) y = 21;
+        va = V_MAP + ((uint16_t)y << 6); vp = cd_b;
+        v_write();
+    }
+}
+#else
+#define REG7 0x00
+#endif
 void shim_init(void) {
-    static const uint8_t regs[] = { 0x06, 0x80, 0xE0, 0x81, 0xFF, 0x82, 0xFF, 0x85, 0xFF, 0x86, 0x00, 0x87, 0x00, 0x88, 0x00, 0x89, 0xFF, 0x8A };
+#ifdef SMS
+    sms_level = 0;
+#endif
+    static const uint8_t regs[] = { 0x06, 0x80, 0xE0, 0x81, 0xFF, 0x82, 0xFF, 0x85, 0xFF, 0x86, REG7, 0x87, 0x00, 0x88, 0x00, 0x89, 0xFF, 0x8A };
     for (uint8_t i = 0; i < sizeof(regs); i++) VCTRL = regs[i];
     memset(oam_y, 0, 40); oam_new = oam_look = 1; sat_n = 0;
     memset(oam_g, NONE, 40); oam_new = oam_look = 1;
@@ -1832,6 +1903,9 @@ void shim_init(void) {
     va = 0xC000u; vp = (uint8_t *)0xDA00; vn = 64;
     memset(vp, 0, 64);
     v_write();
+#ifdef SMS
+    black_rows();
+#endif
     slot_max = NONE; sh_zone = bb_on = dim_mask = sh_run_y = 0;
     slots_clear();
     memset(spr_t, NONE, sizeof(spr_t));
@@ -1926,6 +2000,9 @@ uint8_t menu_run(void) {
         sh_start = J_START;
         if (sh_next) { state = sh_next; sh_next = 0; }
         if (state == STATE_NEW_MENU_SELECT && selected >= NUM_MAIN_LEVELS) state = STATE_LEVEL_SELECT;     // (back from an extra level's statistics)
+#ifdef SMS
+        wide = state == STATE_LEVEL_SELECT || state == STATE_NEW_MENU_SELECT;
+#endif
         switch (state) {
         case STATE_MENU: state = update_menu_state(); break;
         case STATE_CREDITS: state = update_credits_state(); break;

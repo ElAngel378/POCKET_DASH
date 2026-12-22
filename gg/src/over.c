@@ -101,6 +101,9 @@ static void colours_dim(void) {
     for (uint8_t i = 0; i < 64u; i++) q[i] = (PAL_RAM[i] >> 2) & 0x33u;
     fx_pal[16] = fx_pal[L.sky];
     memcpy(fx_pal + 17, own, sizeof(own));
+#ifdef SMS
+    fx_pal[18] = own[2];                // (its black is the borders': build_sms.py changes the pictures)
+#endif
     FX_PAL_SEND();
 }
 
@@ -134,6 +137,11 @@ uint8_t pause_run(void) BANKED {
     a_n = row_on = col_on = cv_n = cell_n = q_n = sat_n = 0;
     colours_dim();
     frame();
+#ifdef SMS
+    side_still(1);
+    frame();
+    sd_n = 0;
+#endif
     cells_read();
     for (uint8_t i = 0; i < 72u; i += 24u) {
         queue(i, gg_over_bank, (const uint8_t *)0x8000 + ((uint16_t)i << 5), (i == 48u) ? 22u : 24u);
@@ -171,6 +179,11 @@ uint8_t pause_run(void) BANKED {
     sat_n = 0;
     frame();
     cells_write(0);
+#ifdef SMS
+    side_still(0);
+    frame();
+    sd_r = 255;
+#endif
     if (out == PAUSE_MENU) {
         u_hs = hs; u_vs = vs;
         pal_addr = PAL_RAM; pal_on = 1;
@@ -240,6 +253,9 @@ void cp_draw(void) BANKED {
         const Check *c = &checks[i];
         uint16_t x = c->cam_px - viewb, y = (uint16_t)(c->p.y_base + c->p.world_y.b.h) - yb;
         if (x < 32u || x > 208u || y < 8u || y > 168u || sat_n > SPR_MAX - 2u) continue;
+#ifdef SMS
+        if (x < 40u || x > 200u) continue;  // (it would show beside the picture)
+#endif
         uint8_t n = sat_n, t = view_rev ? 2u : 0;       // (turned round with the view: the halves change places)
         SAT_Y[n] = SAT_Y[(uint8_t)(n + 1u)] = (uint8_t)y;
         sat_n = n + 2u;

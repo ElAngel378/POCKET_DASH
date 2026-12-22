@@ -4,6 +4,7 @@
 #include "gglevel.h"
 #include "player.h"
 #include "collision.h"
+#include "sms.h"
 #define COINS 3u
 #define MAP_Y0 ((uint16_t)(MAP_ROWS - 16u) << 4)
 #define Y_BASE_MAX MAP_Y0
@@ -81,7 +82,11 @@ void pal_take(void);
 uint8_t level_joypad(void);
 extern uint8_t entering, hud_n;
 // GBDK's joypad() has no START on the Game Gear
+#ifdef SMS
+#define buttons() ((uint8_t)((uint8_t)(~JOY_PORT1 & 0x3Fu) | (sms_pause ? J_START : 0)))
+#else
 #define buttons() ((uint8_t)((uint8_t)(~JOY_PORT1 & 0x3Fu) | ((GG_STATE & 0x80u) ? 0 : J_START)))
+#endif
 // The menus' memory (shim.c), theirs again after a level: the level's colours with the player's (64), the
 // curtain's (64)
 #define SKY_ROW 168u                    // the sky's pattern: tiles 424 (256 + this) to 447, 3 rows of 8 (gg/tools/convert.py)

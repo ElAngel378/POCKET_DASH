@@ -5,6 +5,7 @@
 #include "player.h"
 #include "hud.h"
 #include "settings.h"
+#include "sms.h"
 #include "../gen/death_tables.h"
 
 #define DEATH(k) FIX_TILE(FIX_DEATH + (k))
@@ -87,8 +88,11 @@ void hud_start(uint16_t max_scroll, uint16_t cam_y) {
     do { d[n++] = (uint8_t)(v % 10u); v /= 10u; } while (v);
     att_n = n;
     for (uint8_t i = 0; i < n; i++) att_num[i] = FIX_TILE(d[(uint8_t)(n - 1u - i)]);
+#ifndef SMS                                     // (there the borders' sprites leave no room)
     if (n == 1u) { att_x = 60; att_dx = 64; att_dy = 0; }
-    else { att_x = 68; att_dx = (uint8_t)(28u - (uint8_t)(n << 2)); att_dy = 10; }
+    else
+#endif
+    { att_x = 68; att_dx = (uint8_t)(28u - (uint8_t)(n << 2)); att_dy = 10; }
     att_x += viewb + 48u;
     att_y = cam_y + ATT_Y;
     att_on = 1;
@@ -98,6 +102,9 @@ void hud_start(uint16_t max_scroll, uint16_t cam_y) {
 void hud_attempt(void) {
     if (!att_on) return;
     int16_t x = (int16_t)(att_x - viewb), y = (int16_t)(att_y - yb);
+#ifdef SMS
+    side_text((x <= 40 || view_rev || y < 8 || y > 168) ? 0 : (uint8_t)y);
+#endif
     if (x <= -32 || view_rev) { att_on = 0; return; }       // scrolled away
     if (y < 8 || y > 168) return;
     // (the number first: past 8 sprites a line, only empty lower halves of letters are lost)
@@ -180,7 +187,7 @@ static void trail_put(void) __naked {
         exx
         ld      d, a
         ld      a, l
-        cp      a, #64                  ; SPR_MAX
+        cp      a, #SPR_MAX
         jr      NC, 5$
         ld      (hl), e
         ld      c, l

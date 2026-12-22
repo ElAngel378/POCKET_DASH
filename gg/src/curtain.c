@@ -17,6 +17,11 @@ uint8_t fx, fx_k, fx_pair;
 uint8_t cu_open_l, cu_open_r;
 static uint8_t cu_s, cu_cov_l, cu_cov_r;
 #define CU_FRAMES 14u
+#ifdef SMS
+#define CU_OUT 0u                       // (beside the picture it is black)
+#else
+#define CU_OUT 1u
+#endif
 static const uint8_t cu_left[CU_FRAMES + 1u] = {0, 1, 2, 3, 4, 4, 5, 6, 7, 8, 8, 9, 10, 11, 11};
 static const uint8_t cu_right[CU_FRAMES + 1u] = {0, 1, 2, 3, 3, 4, 5, 5, 6, 7, 8, 8, 9, 10, 10};
 const uint8_t *cur_pal;          // the level's colours now
@@ -53,8 +58,8 @@ void curtain_frame(void) {
     if ((int8_t)(cu_open_l - s) < 0) cu_open_l = s;
     if ((int8_t)(cu_open_r - (uint8_t)(s + 21u)) > 0) cu_open_r = (uint8_t)(s + 21u);
     if ((int8_t)(cu_open_r - cu_open_l) < 0) cu_open_r = cu_open_l;
-    while (n < 3u && (int8_t)(cu_cov_r - (uint8_t)(s + 22u)) < 0) cv_x[n++] = (uint8_t)(cu_cov_r++ & 31u);
-    while (n < 3u && (int8_t)(cu_cov_l - (uint8_t)(s - 1u)) > 0) cv_x[n++] = (uint8_t)(--cu_cov_l & 31u);
+    while (n < 3u && (int8_t)(cu_cov_r - (uint8_t)(s + 21u + CU_OUT)) < 0) cv_x[n++] = (uint8_t)(cu_cov_r++ & 31u);
+    while (n < 3u && (int8_t)(cu_cov_l - (uint8_t)(s - CU_OUT)) > 0) cv_x[n++] = (uint8_t)(--cu_cov_l & 31u);
     if (fx_k < CU_FRAMES) fx_k++;
     uint8_t l = (uint8_t)(s + cu_left[fx_k]), r = (uint8_t)(s + 21u - cu_right[fx_k]);
     while (n < 3u && cu_open_l != cu_open_r) {

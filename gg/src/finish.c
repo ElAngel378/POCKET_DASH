@@ -84,7 +84,14 @@ void run_save(void) BANKED {
 void stats_save(void) BANKED { stats_flush(slot()); }
 
 // ---- NEW BEST: letters 16 x 16 in the places of ATTEMPT's and in the free ones
-static const uint8_t nb_place[6] = { 24, 26, 28, 30, 32, 11 };     // N E W B S T
+#ifdef SMS
+#define NB_S 13                         // (the last pairs are the borders')
+#define STAR 11
+#else
+#define NB_S 32
+#define STAR 32
+#endif
+static const uint8_t nb_place[6] = { 24, 26, 28, 30, NB_S, 11 };     // N E W B S T
 static const int8_t nb_drop[7] = { -16, -9, -4, 1, 2, 1, 0 };
 static uint8_t nb_fall(uint8_t y, uint8_t f) { return (f < 7u) ? (uint8_t)(y + nb_drop[f]) : y; }
 static void nb_text(uint8_t y, const uint8_t *g, uint8_t n) {
@@ -128,8 +135,8 @@ typedef struct { uint8_t x, y, life; int8_t vx, vy; } Spark;
 #define disc ((Disc *)FX_RAM)
 #define spark ((Spark *)(FX_RAM + 16))
 static uint8_t fx_cur, fx_next, fx_rng;
-#define T_STAR_BIG FIX_TILE(32)
-#define T_STAR_SMALL FIX_TILE(33)
+#define T_STAR_BIG FIX_TILE(STAR)
+#define T_STAR_SMALL FIX_TILE(STAR + 1)
 
 static uint8_t fx_rand(void) {
     uint8_t v = VCOUNTER, r = fx_rng;
@@ -353,7 +360,13 @@ uint8_t level_complete(void) BANKED {
     my0 = (uint8_t)(3u + (u_vs >> 3));
     q_n = a_n = row_on = col_on = cv_n = cell_n = pal_on = 0;
     sat_n = hud_n;
+#ifdef SMS
+    side_still(1);
+#endif
     frame();
+#ifdef SMS
+    sd_n = 0;
+#endif
     memset(used, 0, 448);
     for (uint8_t y = 0; y < 18u; y++) for (uint8_t x = 0; x < 20u; x++) {
         uint16_t t = cell_read(x, y) & 511u;

@@ -25,6 +25,71 @@
 
 #define SLOT2 (*(volatile uint8_t *)0xFFFF)
 
+#ifdef SMS
+volatile uint8_t sms_pause, sms_level;
+uint8_t sms_mono, sms_pal[32];
+void sms_nmi(void) __naked {            // the pause button (gg/tools/build_sms.py puts it at 0x66)
+    __asm
+        push    af
+        ld      a, #5
+        ld      (_sms_pause), a
+        pop     af
+        retn
+    __endasm;
+}
+const uint8_t sms_2bit[16] = { 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3 };
+void sms_colours(const uint8_t *p) __naked {    // (sms_2bit is within a page: build_sms.py looks)
+    (void)p;
+    __asm
+        ld      de, #_sms_pal
+        ld      b, #32
+1$:
+        push    bc
+        ld      b, #>_sms_2bit
+        ld      a, (hl)
+        rrca
+        rrca
+        rrca
+        rrca
+        and     a, #15
+        add     a, #<_sms_2bit
+        ld      c, a
+        ld      a, (bc)
+        add     a, a
+        add     a, a
+        ld      (de), a
+        ld      a, (hl)
+        inc     hl
+        and     a, #15
+        add     a, #<_sms_2bit
+        ld      c, a
+        ld      a, (bc)
+        ex      de, hl
+        or      a, (hl)
+        ld      (hl), a
+        ex      de, hl
+        ld      a, (hl)
+        inc     hl
+        and     a, #15
+        add     a, #<_sms_2bit
+        ld      c, a
+        ld      a, (bc)
+        rlca
+        rlca
+        rlca
+        rlca
+        ex      de, hl
+        or      a, (hl)
+        ld      (hl), a
+        ex      de, hl
+        inc     de
+        pop     bc
+        djnz    1$
+        ret
+    __endasm;
+}
+#endif
+
 // fixed places (page aligned for the drawing code); the stack is above them
 #define ROW_BUF ((uint8_t *)0xD900)     // 128: a map row
 #define QUEUE   ((uint8_t *)0xD980)     // 21 x 6: tiles to send
@@ -107,6 +172,12 @@ uint8_t pcm_play(uint8_t quit, uint8_t fade, const uint8_t *p) {
     pcm_p = (const uint8_t *)(quit ? A_PCM_QUIT : A_PCM_PLAY);
     pcm_n = quit ? N_PCM_QUIT : N_PCM_PLAY;
     pcm_fade = fade ? 0 : 128u;
+#ifdef SMS
+    sms_colours(p);                     // (32 bytes twice: the colour memory goes round)
+    memcpy(scratch_buf, sms_pal, 32); memcpy(scratch_buf + 32, sms_pal, 32);
+    scratch_buf[sms_level ? 19 : 31] = scratch_buf[sms_level ? 51 : 63] = 0;
+    p = scratch_buf;
+#endif
     pcm_pal = p;
     pcm_run();
     held = mus_on ? 15u : 0;            // (the song's channels: silent up to its next notes)
@@ -165,6 +236,10 @@ static void vbl(void) {
     PROF(9);
 #endif
     vbl_n++;
+#ifdef SMS
+    if (sms_pause) sms_pause--;
+    if (sms_level) { VCTRL = 22; VCTRL = 0x8A; }
+#endif
     if (z_line) { VCTRL = 0; VCTRL = 0x88; z_ev = 1; }
     uint8_t rc = RAM_CONTROL;           // (the save may be in slot 2)
     if (rc) RAM_CONTROL = 0;
@@ -257,7 +332,9 @@ static uint8_t sky_t[6], sky_i;         // the last 6 frames: lines of work and 
 #ifdef DEBUG_PROFILE
 uint16_t sky_skips;
 #endif
+#ifndef SMS
 static void *sky_sp;
+#endif
 static void sky_step(uint8_t p) {
     p &= 63u;
     uint8_t d = (uint8_t)(p - sky_at) & 63u;
@@ -295,12 +372,32 @@ _outi32:
 }
 
 void win_upload(void) __naked {
+#ifdef SMS
+    __asm
+        ld      a, (_pal_on)            ; 2: worked out already
+        dec     a
+        jr      NZ, 80$
+        ld      a, (_pal_bank)
+        ld      (0xFFFF), a
+        ld      hl, (_pal_addr)
+        call    _sms_colours
+        xor     a, a                    ; the borders
+        ld      (_sms_pal + 19), a
+80$:
+    __endasm;
+#endif
     __asm
         di
         ld      a, #0xA2                ; screen off
         out     (0xBF), a
         ld      a, #0x81
         out     (0xBF), a
+#ifdef SMS
+        ld      a, #22                  ; the next line interrupt: 23 (the frame's may be held up past line 0)
+        out     (0xBF), a
+        ld      a, #0x8A
+        out     (0xBF), a
+#endif
         ld      a, (_u_hs)
         out     (0xBF), a
         ld      a, #0x88
@@ -310,7 +407,11 @@ void win_upload(void) __naked {
         ld      a, #0x89
         out     (0xBF), a
         ; sprite table
+#ifdef SMS
+        ld      a, #18                  ; (MASKS)
+#else
         xor     a, a
+#endif
         out     (0xBF), a
         ld      a, #0x7F
         out     (0xBF), a
@@ -324,7 +425,11 @@ void win_upload(void) __naked {
 1$:
         ld      a, #0xD0
         out     (0xBE), a
+#ifdef SMS
+        ld      a, #0xA4
+#else
         ld      a, #0x80
+#endif
         out     (0xBF), a
         ld      a, #0x7F
         out     (0xBF), a
@@ -450,6 +555,73 @@ void win_upload(void) __naked {
         .db     0x08
         jr      33$
 40$:
+#ifdef SMS
+        ; the borders: a column of the map
+        ld      a, (_sd_r)
+        cp      a, #255
+        jr      Z, 82$
+        add     a, a
+        ld      e, a
+        ld      d, #0x78
+        ld      hl, (_sd_p)
+        ld      bc, #0x07BE
+81$:
+        .rept 4
+        ld      a, e
+        out     (0xBF), a
+        ld      a, d
+        out     (0xBF), a
+        outi
+        inc     b
+        outi
+        inc     b
+        inc     hl
+        inc     hl
+        ld      a, e
+        add     a, #64
+        ld      e, a
+        .endm
+        inc     d
+        djnz    81$
+82$:
+        ; black ones
+        ld      a, (_sd_n)
+        or      a, a
+        jr      Z, 86$
+        .db     0x08                    ; ex af, af (alternate)
+        ld      a, (_sd_b)
+        add     a, a
+        ld      e, a
+        ld      c, #0xBE
+        ld      hl, #0x09FB             ; (SMS_BLACK)
+84$:
+        ld      d, #0x78
+        ld      b, #7
+85$:
+        .rept 4
+        ld      a, e
+        out     (0xBF), a
+        ld      a, d
+        out     (0xBF), a
+        out     (c), l
+        ld      a, e
+        add     a, #64
+        out     (c), h
+        ld      e, a
+        .endm
+        inc     d
+        djnz    85$
+        ld      a, e
+        add     a, #2
+        and     a, #63
+        ld      e, a
+        .db     0x08
+        dec     a
+        jr      Z, 86$
+        .db     0x08
+        jr      84$
+86$:
+#endif
         ; single cells
         ld      a, (_cell_n)
         or      a, a
@@ -536,6 +708,7 @@ void win_upload(void) __naked {
         ld      a, h
         out     (0xBF), a
         ld      hl, #0xD900
+        ld      c, #0xBE                ; (0 after the curtain)
         call    _outi128
 50$:
         ld      a, (_pal_on)
@@ -545,10 +718,16 @@ void win_upload(void) __naked {
         out     (0xBF), a
         ld      a, #0xC0
         out     (0xBF), a
+#ifdef SMS
+        ld      hl, #_sms_pal
+        ld      c, #0xBE
+        call    _outi32
+#else
         ld      a, (_pal_bank)
         ld      (0xFFFF), a
         ld      hl, (_pal_addr)
         call    _outi64
+#endif
 60$:
         ; the sky's tiles: the list through the stack pointer (interrupts are off)
         ld      a, (_sky_n)
@@ -559,6 +738,25 @@ void win_upload(void) __naked {
         ld      (_sky_n), a
         ld      a, (_sky_bank)
         ld      (0xFFFF), a
+#ifdef SMS                                      // (no stack pointer: the pause button interrupts even so)
+        ld      a, e
+        ld      de, (_sky_q)
+        ld      c, #0xBE
+61$:
+        .db     0x08                    ; ex af, af (alternate)
+        ld      a, (de)
+        inc     de
+        out     (0xBF), a
+        ld      a, (de)
+        inc     de
+        out     (0xBF), a
+        ld      a, (de)
+        inc     de
+        ld      l, a
+        ld      a, (de)
+        inc     de
+        ld      h, a
+#else
         ld      (_sky_sp), sp
         ld      sp, (_sky_q)
         ld      c, #0xBE
@@ -569,17 +767,33 @@ void win_upload(void) __naked {
         ld      a, h
         out     (0xBF), a
         pop     hl
+#endif
         .rept 32
         outi
         .endm
+#ifdef SMS
+        .db     0x08
+        dec     a
+        jp      NZ, 61$
+#else
         dec     e
         jp      NZ, 61$
         ld      sp, (_sky_sp)
+#endif
 70$:
+#ifdef SMS
+        in      a, (0x7E)               ; before line 24: the line interrupt does it
+        sub     a, #23
+        cp      a, #145
+        jr      NC, 71$
+#endif
         ld      a, (_u_on)              ; screen on (not while a level loads)
         out     (0xBF), a
         ld      a, #0x81
         out     (0xBF), a
+#ifdef SMS
+71$:
+#endif
 #ifdef DEBUG_PROFILE
         ld      a, #7                   ; (gg/tools/route.py: the line)
         ld      (_gpmark), a
@@ -952,15 +1166,15 @@ static void draw_objects(void) __naked {
         exx
         ld      a, e
         exx
-        cp      a, #64
+        cp      a, #SPR_MAX
         jp      C, 2$
 90$:
         exx
         ld      a, e
         exx
-        cp      a, #64
+        cp      a, #SPR_MAX
         jr      C, 91$
-        ld      a, #64
+        ld      a, #SPR_MAX
 91$:
         ld      (_sat_n), a
         pop     ix
@@ -1001,8 +1215,8 @@ typedef struct { const uint8_t *p; uint8_t bank, set; } ColRef;
 // ---- cells with a second look (bg_stream.c): fading objects, by their place on the screen (faded with the left
 // edge at 43 .. 127), and bricks, gone when broken. swap_a .. swap_b - 1: the fading ones faded now
 #define BROKEN_MAX 8u                   // (as many as can still be on the screen)
-static uint16_t broken_c[BROKEN_MAX];
-static uint8_t broken_r[BROKEN_MAX];
+uint16_t broken_c[BROKEN_MAX];
+uint8_t broken_r[BROKEN_MAX];
 uint8_t broken_n;                       // (bg_stream.h)
 uint8_t broken_i, broken_todo;
 uint8_t swap_a, swap_b, swap_re;
@@ -1101,6 +1315,9 @@ static void swaps_row(uint8_t r) {
     }
 }
 
+#ifdef SMS
+void map_columns_load(uint16_t c);      // (side.c: no room here)
+#else
 static void map_columns_load(uint16_t c) {
     uint8_t r = (uint8_t)(player.y_base >> 4);
     ColRef k[2];
@@ -1116,6 +1333,7 @@ static void map_columns_load(uint16_t c) {
         if (d < 2u && q < 16u) collision_columns[(uint8_t)((uint8_t)d << 4) + q] = 0;
     }
 }
+#endif
 
 uint8_t view_rev;                       // the mirrored view is shown
 uint8_t pair_rev;                       // the sprites loaded are for the mirrored view (turns before view_rev)
@@ -1685,16 +1903,24 @@ static uint8_t line_pos(void) {
     if (v >= 168u) return (uint8_t)(v - ((v >= 213u) ? 162u : 168u));
     return (v > 161u) ? 255u : (uint8_t)(v + 94u);
 }
+#ifdef SMS
+uint8_t upload_lines(uint8_t tiles);    // (side.c)
+#else
 // lines the next upload takes, without the sky
 static uint8_t upload_lines(uint8_t tiles) {
     uint8_t n = (uint8_t)(tiles + (uint8_t)(tiles << 1)) + (uint8_t)(tiles >> 2) + 5u;
     n += (uint8_t)(sat_n >> 2) + (uint8_t)(sat_n >> 4);
     if (row_on) n += 10u;
+#ifdef SMS
+    if (sd_r != 255u) n += 12u;
+    if (sd_n) n += (uint8_t)(sd_n << 3) + sd_n;
+#endif
     if (pal_on) n += 5u;
     if (col_on) n += (col_on == 1u) ? 17u : 34u;
     if (cv_n) n += (uint8_t)(cv_n << 4) - (uint8_t)(cv_n << 1);
     return n + cell_n;
 }
+#endif
 // The parallax only with time for it: the longest of the last 6 frames (a map column is that long) has to fit after
 // it. If not, the pattern goes with the level for a frame and on from there: making up for it would be a
 // jump back, and past 4 pixels all 24 tiles, which fit even less (up to 35 frames in a row were skipped)
@@ -1871,15 +2097,36 @@ again:
                 row_addr = 0x7800u + ((uint16_t)mod14[51] << 7);
             }
         }
+#ifdef SMS
+        side_frame();
+        if (row_on) side_row();
+#endif
         uint8_t blocks = 0;
         q_n = 0;
+#ifdef SMS
+        if (sd_n < 2u)
+#endif
         if (rec_i != rec_goal && !row_on) blocks = records_take(RECORDS_A_FRAME);
         if (row_on) ;
         else if (fx == FX_LOAD) {
             if (fx_k++)     // (the first frame works the colours out)
+#ifdef SMS
+            while (col_next < col_goal && col_on < 2u && sd_r == 255u) {
+                uint8_t *b = col_buf + (col_on ? 112u : 0);
+                column_prepare(col_next);
+                side_trim(b, view_rev ? (uint8_t)-(uint8_t)col_next : (uint8_t)col_next);
+                col_next++;
+            }
+#else
             while (col_next < col_goal && col_on < 2u) { column_prepare(col_next); col_next++; }
+#endif
         } else if (fx != FX_CLOSE && fx != FX_CLOSED && col_next < col_goal && rec_i == rec_goal && !blocks &&
-                   (fx != FX_FADE || (fx_k & 1u))) { column_prepare(col_next); col_next++; }
+                   (fx != FX_FADE || (fx_k & 1u))) {
+#ifndef SMS                                     // (there a cell column is written when it comes into the picture)
+            column_prepare(col_next);
+#endif
+            col_next++;
+        }
         if (fx == FX_CLOSED) {                  // the sprites' tiles in what the window has left (a column: ~6 tiles)
             uint8_t n = (uint8_t)(blocks + (uint8_t)(cv_n * 6u) + (row_on ? 6u : 0));
             if (n < 28u) blocks += pairs_reload((uint8_t)(28u - n));
@@ -1962,6 +2209,9 @@ again:
         a_n = 0;
         if (anim_i < anim_hi) {
             if (row_on | col_on) m += 6u;
+#ifdef SMS
+            if (sd_n) m += 6u;
+#endif
             uint8_t n = (m < TILES_A_FRAME) ? (uint8_t)(TILES_A_FRAME - m) : 0, w = (uint8_t)((uint8_t)(anim_hi + 5u) / 6u);
             if (n > w) n = w;
             if (n > (uint8_t)(anim_hi - anim_i)) n = (uint8_t)(anim_hi - anim_i);
@@ -1980,6 +2230,9 @@ again:
 #endif
         }
 
+#ifdef SMS
+        if (pal_on) pal_ready();
+#endif
         PROF(6);    // wait for line 168
         {
             uint8_t v, at = line_pos(), need = upload_lines((uint8_t)(blocks + a_n)), n;
@@ -2019,6 +2272,13 @@ again:
 // The level select's line interrupt (sh_lcd in shim.c)
 void split_isr(void) {
     uint8_t v = VCNT;
+#ifdef SMS
+    if (sms_level) {                        // lines 23 (the picture begins), 47, 168 (it ends)
+        if (v < 40u) { VCTRL = u_on; VCTRL = 0x81; VCTRL = 120; VCTRL = 0x8A; }
+        else if (v >= 160u && v < 200u) { VCTRL = 0xA2; VCTRL = 0x81; }
+        return;
+    }
+#endif
     if (z_line) {                           // the title and the credits: comes one line before z_line and before z_low
         uint8_t l = z_line;
         if (v >= 168u) return;
@@ -2057,6 +2317,12 @@ void main(void) {
     RAM_CONTROL = 0;
     _shadow_OAM_OFF = 1;
     add_VBL(vbl);
+#ifdef SMS
+    __asm
+        ld      hl, #_split_isr
+        call    _add_LCD
+    __endasm;
+#endif
     set_interrupts(VBL_IFLAG);
 #if defined(DEBUG_GODMODE)
     debug_mode = 1;

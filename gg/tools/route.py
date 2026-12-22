@@ -146,9 +146,9 @@ def run(rom, level, shots=()):
     v.update(route=",".join("{%d,%d,%d}" % r for r in route(level)), shots=",".join(map(str, shots)), ja=JA, w=w)
     with tempfile.TemporaryDirectory() as t:
         # the ROM with this level as its first
-        rom = bytearray(Path(str(p) + ".gg").read_bytes())
+        rom = bytearray(Path(str(p) + ".sms").read_bytes())
         rom[sym["start_level"]] = (ROOT / "gg/gen/levels.txt").read_text().split().index(level)
-        g = Path(t) / "r.gg"
+        g = Path(t) / "r.sms"
         g.write_bytes(rom)
         s = Path(t) / "r.lua"
         s.write_text(LUA % v)

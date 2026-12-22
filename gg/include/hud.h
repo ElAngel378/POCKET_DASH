@@ -5,7 +5,11 @@
 // Their tiles stay loaded at fixed places (gg/tools/convert.py fixed_pairs)
 #define SAT_Y   ((uint8_t *)0xDA00)     // up to 76
 #define SAT_XT  ((uint8_t *)0xDB00)     // up to 152
+#ifdef SMS
+#define SPR_MAX 46                      // (the borders' 18 are before them: side.c)
+#else
 #define SPR_MAX 64
+#endif
 #define FIX_TILE(n) ((uint8_t)(4u + ((n) << 1)))
 #define FIX_PERCENT 10u                 // 0..9: digits
 #define FIX_LETTERS 11u                 // A T E M P

@@ -110,12 +110,20 @@ static void look_take(void) {
 }
 
 void level_start(uint8_t n) {
-    static const uint8_t regs[] = { 0x26, 0x80, 0xA2, 0x81, 0xFF, 0x82, 0xFF, 0x85, 0xFB, 0x86, 0x00, 0x87, 0xFF, 0x8A };
+    static const uint8_t regs[] =
+#ifdef SMS
+        { 0x36, 0x80, 0xA2, 0x81, 0xFF, 0x82, 0xFF, 0x85, 0xFB, 0x86, 0xF3, 0x87, 22, 0x8A };
+#else
+        { 0x26, 0x80, 0xA2, 0x81, 0xFF, 0x82, 0xFF, 0x85, 0xFB, 0x86, 0x00, 0x87, 0xFF, 0x8A };
+#endif
     // practice mode: the song goes on, from the last checkpoint
     uint8_t cp = practice && cp_n, keep = practice && mus_on, coins = (cp && n == level_no) ? coins_taken : 0;
     disable_interrupts();
     if (!keep) { mus_on = 0; psg_off(); }
     jump_off = 0;
+#ifdef SMS
+    sms_level = 1; sd_n = 0; sd_r = 255;
+#endif
     u_on = 0xA2;                        // the sky's colour until the level is there
     for (uint8_t i = 0; i < sizeof(regs); i++) VDP_CMD = regs[i];
     if (entering) {                     // black, whatever the menus left
@@ -184,9 +192,17 @@ void level_start(uint8_t n) {
     col_goal = cam_col + 11u;
     if (col_goal > L.w) col_goal = L.w;
     sky_start();                                // (with the first column)
+#ifdef SMS
+    side_start();
+    win_upload();
+    sd_n = 0; sd_r = 255;
+#endif
     for (col_next = view >> 4; col_next < col_goal; col_next++) {
         col_on = 0;
         column_prepare(col_next);
+#ifdef SMS
+        { extern uint8_t col_buf[]; side_trim(col_buf, view_rev ? (uint8_t)-(uint8_t)col_next : (uint8_t)col_next); }
+#endif
         win_upload();
         if (keep) enable_interrupts();
     }
