@@ -3,17 +3,18 @@
 
     python pce/tools/level_pack.py stereomadness ...      # sizes only
 
-A level is a grid of 16 x 16 cells, stored as columns; the same column is stored once. A cell is four
+A level is a grid of 16 x 16 cells, stored as parts of columns, 8 rows each; the same part is stored once. A cell is four
 8 x 8 tiles and a collision kind. The console itself decides which tile of VRAM holds what while the level
 goes by (engine.s, "slots"), so nothing here depends on the way through the level.
 
 Blob: parts one after the other, each found by its offset (level header, build_game.py):
-    columns   a cell number per row, lowest byte; with more than 256 cells the high bytes follow
-    index     3 bytes a column: offset of its data in `columns`' part, lo, mid, hi
+    columns   the parts: a cell number per row, lowest byte; with more than 256 cells the high bytes follow
+    index     where each column's part for rows 0-7 is, then rows 8-15, ... (build_game.py makes it 2 bytes each)
     cells     8 bytes a cell: its tiles as words (top left, top right, bottom left, bottom right)
     kinds     a byte a cell: its collision, a number in the game's list of kinds
     tiles     16 bytes a tile (bit planes 2 and 3), from tile 1 on
-    colours   steps: camera x, then the level's different colours; $FFFF ends
+    colours   steps: camera x, how many of the level's different colours change, for each its number * 2 and
+              the colour; $FFFF ends
     palettes  for each colour of the background palettes: which of a step's colours, * 2
     objects   x, y (Game Boy world), id: 5 bytes; x $FFFF ends
 Tile word: bits 0-9 tile, 10: one of the ground's (+ the column's place in the pattern), 11: never shows
@@ -80,10 +81,15 @@ def pack(name):
             mt = raw[x * 64 + 64 - h + y]
             k = (col[mt], mt if mt in SAWS or mt in PITS else 0)
             c.append(cells.setdefault((*(word[grid[2 * y + q // 2][2 * x + q % 2]] for q in range(4)), k), len(cells)))
-        index.append(columns.setdefault(tuple(c), len(columns)))
+        index.append(c)
     wide = len(cells) > 256
-    size = h * (2 if wide else 1)
-    data = b"".join(bytes(v & 255 for v in c) + (bytes(v >> 8 for v in c) if wide else b"") for c in columns)
+    refs = []                                           # for every 8 rows a part's place for each column
+    for y in range(0, h, 8):
+        for c in index:
+            c = (c[y:y + 8] + [0] * 8)[:8]
+            c = bytes(v & 255 for v in c) + (bytes(v >> 8 for v in c) if wide else b"")
+            refs.append(columns.setdefault(c, len(columns)) * len(c))
+    data = b"".join(columns)
     steps = C.colour_steps(name, sets, (w - 2) * 16)
     # the different colours: places that always hold the same share one
     kinds = {}
@@ -93,16 +99,18 @@ def pack(name):
         v = [0] * len(kinds)
         for i, k in enumerate(place):
             v[k] = p[i]
-        if v != before:
-            hues += b"".join(n.to_bytes(2, "little") for n in [x, *v])
+        change = [i for i in range(len(v)) if before is None or v[i] != before[i]]
+        if change:
+            hues += x.to_bytes(2, "little") + bytes([len(change)])
+            hues += b"".join(bytes([2 * i]) + v[i].to_bytes(2, "little") for i in change)
         before = v
-    if len(kinds) > 127:
+    if len(kinds) > 32:
         raise SystemExit(f"{name}: {len(kinds)} colours at once")
     obj = b"".join(x.to_bytes(2, "little") + y.to_bytes(2, "little") + bytes([o]) for x, y, o in objects(name)) + b"\xff" * 5
     return dict(
-        name=name, w=w, h=h, wide=wide, hues=2 * len(kinds) + 2, sets=sets, steps=steps, grid=grid, word=word, places=len(place),
+        name=name, w=w, h=h, wide=wide, refs=refs, sets=sets, steps=steps, grid=grid, word=word, places=len(place),
         kinds=[k[4] for k in cells],
-        parts=dict(columns=data, index=b"".join((i * size).to_bytes(3, "little") for i in index),
+        parts=dict(columns=data, index=b"".join(r.to_bytes(3, "little") for r in refs),
                    cells=b"".join(v.to_bytes(2, "little") for k in cells for v in k[:4]), tiles=b"".join(tiles),
                    colours=bytes(hues) + b"\xff\xff", palettes=bytes(2 * k for k in place), objects=obj))
 

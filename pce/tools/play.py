@@ -17,6 +17,7 @@ from check_player import MESEN
 LUA = """
 local M, cpu = emu.memType.pceMemory, emu.cpuType.pce
 local f = 0
+print("X")
 local function r(a) return emu.read(a, M) end
 local function w(a) return r(a) + 256 * r(a + 1) end
 local press = {@PRESS@}
@@ -57,10 +58,11 @@ def run(frames, press=(), shots=(), log=(), each=1, extra="", rom=None, timeout=
         r, lua = Path(tmp) / f"g{abs(hash((s, frames))) % 10 ** 8}.pce", Path(tmp) / "t.lua"
         r.write_bytes(Path(rom or PCE / "bin/POCKETDASH.pce").read_bytes())
         lua.write_text(s)
+        (OUT / "last.lua").write_text(s)
         out = subprocess.run([MESEN, "--testrunner", str(r), str(lua)], capture_output=True, text=True, timeout=timeout).stdout.splitlines()
     logs = [list(map(int, x.split()[1:])) for x in out if x.startswith("L ")]
     pics = {int(x.split()[1]): bytes.fromhex(x.split()[2]) for x in out if x.startswith("P ")}
-    return logs, pics, [x for x in out if x[:2] not in ("L ", "P ")]
+    return logs, pics, [x for x in out if x[:2] not in ("L ", "P ", "X")]
 
 
 def presses(text):

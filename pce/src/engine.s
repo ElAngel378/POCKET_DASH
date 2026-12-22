@@ -23,6 +23,8 @@
 BLOCK   = 15                    ; bytes of a slot in `pass`: st0 #0, st1, st2 (the address), st0 #2, tia
 WIN     = 32                    ; rows of the window
 COLS    = 34                    ; columns after the picture's first
+FEW     = 40
+NEVER   = 24                    ; rows of the picture under a tile that is still at its top
 PART    = 196                   ; the wait loop's delay: 1 % of a frame a round
 FREE    = 10                    ; sprites 0-7: halves of portals before the player, 8 and 9: the player
 
@@ -74,6 +76,14 @@ ci:      .res 1
 t0:      .res 2
 t1:      .res 2
 b0:      .res 2                 ; a slot's block in `pass`
+part:    .res 1                 ; first of the 8 rows `cp` is for
+col2:    .res 2                 ; column * 2
+base:    .res 1                 ; row_order
+rowr:    .res 1
+row0:    .res 1                 ; first row of the picture's first group
+spare:   .res 1                 ; free slots
+last:    .res 1                 ; (loading a level) the last column
+far:     .res 1                 ; a slot with the tile, but too far from its row
 flat:    .res 1                 ; no such column in the level
 lvl:     .res 1
 sh:      .res 1
@@ -94,7 +104,7 @@ lv_rows:  .res 1                ; tiles above the ground
 lv_wide:  .res 1
 lv_flags: .res 1
 lv_song:  .res 1
-lv_hue:   .res 1                ; bytes of a colour step
+lv_parts: .res 1                ; bank of the columns' parts
 lv_pal:   .res 2                ; bytes of the background palettes
 lv_gpal:  .res 1                ; the ground's palette << 4
 lv_index: .res 3                ; bank, address & $1FFF
@@ -108,6 +118,10 @@ HEADER = * - header
 .export _lv_w = lv_w, _lv_h = lv_h, _lv_flags = lv_flags, _lv_objs = lv_objs, _lv_rows = lv_rows
 
 column:  .res WIN * 2
+rowfree: .res 32                ; free slots of each 8
+now:     .res 64                ; the level's colours at this place
+part_lo: .res 8
+part_hi: .res 8
 colours: .res 512
 ram:     .res 40                ; pass_rom's copy
 .export _colours = colours
@@ -368,7 +382,12 @@ _load_window:
         bcs @air
         lda flat
         bne @air
-        lda (cp),y
+        tya
+        and #$F8
+        cmp part
+        beq :+
+        jsr part_ptr
+:       lda (cp),y
         clc
         adc lv_kinds+1
         sta t0
@@ -806,6 +825,7 @@ play:   lda #DATA_BANK
         bpl @h
         jsr _screen_off
         jsr mus_stop
+        jsr parts_init
         lda #GAME_BANK
         map 4
         jsr _game_begin
@@ -823,22 +843,18 @@ again:  jsr _screen_off
         jsr hue_start
         jsr new_colours
         jsr colours_up
-        lda camy+1              ; the window: rows
-        lsr
-        lda camy
-        ror
-        lsr
-        lsr
+        jsr cam_row             ; the window: rows
         dea
         bpl :+
         cla
 :       sta wt
+        jsr places
         jsr cam_col             ; columns
         lda t1
         sta cl
         clc
         adc #COLS
-        sta n
+        sta last
         lda t1+1
         sta cl+1
         lda cl
@@ -857,7 +873,7 @@ again:  jsr _screen_off
         sta tx+1
         jsr add_col
         lda cr
-        cmp n
+        cmp last
         bne @c
         jsr places
         jsr sprites_up
@@ -1038,9 +1054,28 @@ STRIP = ram + (strip_copy - pass_rom)
         lsr
         lsr
         sta first               ; (32 rows of 8 slots: 256 px of level go round once)
+        jsr cam_row
+        and #$FC
+        sta row0
         rts
 
 ; ---------------------------------------------------------------- columns and rows
+
+; A = camy / 8, the first row on the screen
+cam_row:
+        lda camy+1
+        asl
+        asl
+        asl
+        asl
+        asl
+        sta t0
+        lda camy
+        lsr
+        lsr
+        lsr
+        ora t0
+        rts
 
 ; t1 = cam / 8
 cam_col:
@@ -1058,11 +1093,17 @@ cam_col:
 
 ; one column and one row at most a frame
 stream: jsr cam_col
-        lda cl                  ; the first column has left the screen
-        cmp t1
-        lda cl+1
-        sbc t1+1
-        bcs :+
+        lda t1                  ; the first column has left the screen, also the picture still shown:
+        clc                     ; cl <= t1 - 2
+        sbc cl
+        tax
+        lda t1+1
+        sbc cl+1
+        bcc :+
+        bne @gone
+        cpx #1
+        bcc :+
+@gone:
         lda cl
         sta tx
         lda cl+1
@@ -1091,12 +1132,7 @@ stream: jsr cam_col
         lda cr+1
         sta tx+1
         jsr add_col
-@rows:  lda camy+1
-        lsr
-        lda camy
-        ror
-        lsr
-        lsr                     ; the first row on the screen
+@rows:  jsr cam_row
         cmp wt
         beq @up
         bcc @up
@@ -1122,59 +1158,101 @@ stream: jsr cam_col
         jmp add_row
 @x:     rts
 
-; tx: level column tx / 2 -> cp, cph (pages 2 and 3), flat
+; tx: level column tx / 2, for `part_ptr`; flat
 col_ptr:
-        lda lv_index
-        map 2
         stz flat
+        lda #$FF
+        sta part
         lda tx+1
         lsr
         sta t0+1
         lda tx
         ror
-        sta t0
         cmp lv_w
+        sta t0
         lda t0+1
         sbc lv_w+1
         bcc :+
         inc flat
         rts
-:       lda t0                  ; * 3
-        asl
+:       lda tx
+        and #$FE
+        sta col2
+        lda tx+1
+        sta col2+1
+        rts
+
+; the 8 rows from row A of that column -> cp, cph (page 2), so that (cp),y is row y. X and Y stay
+part_ptr:
+        sta part
+        phx
+        phy
+        lsr
+        lsr
+        lsr
         tax
-        lda t0+1
-        rol
-        tay
-        txa
+        lda lv_index
+        map 2
+        lda part_lo,x           ; a word a column: the address in page 2, + how many banks further on
         clc
-        adc t0
+        adc col2
         sta t0
-        tya
-        adc t0+1
-        sta t0+1
-        lda t0
-        clc
-        adc lv_index+1
-        sta t0
-        lda t0+1
-        adc lv_index+2
-        ora #$40
+        lda part_hi,x
+        adc col2+1
         sta t0+1
         lda (t0)
+        tax
+        and #$F8
+        sec
+        sbc part
         sta cp
         ldy #1
         lda (t0),y
+        sbc #0
         sta cp+1
-        iny
-        lda (t0),y
-        map 2
+        txa
+        and #7
+        clc
+        adc lv_parts
+        tam #1<<2
         lda cp
         clc
-        adc lv_h
+        adc #8
         sta cph
         lda cp+1
         adc #0
         sta cph+1
+        ply
+        plx
+        rts
+
+; where the index has each 8 rows' words
+parts_init:
+        lda lv_index+1
+        sta t0
+        lda lv_index+2
+        ora #$40
+        sta t0+1
+        clx
+@p:     lda t0
+        sta part_lo,x
+        clc
+        adc lv_w
+        sta t0
+        lda t0+1
+        sta part_hi,x
+        adc lv_w+1
+        sta t0+1
+        lda t0
+        clc
+        adc lv_w
+        sta t0
+        lda t0+1
+        adc lv_w+1
+        sta t0+1
+        inx
+        cpx #8
+        bne @p
         rts
 
 ; the map column of level column tx, the cells its tiles are in
@@ -1200,7 +1278,11 @@ fetch:  lda ty
         bne @none
         lsr
         tay
-        stz ce+1
+        and #$F8
+        cmp part
+        beq :+
+        jsr part_ptr
+:       stz ce+1
         lda (cp),y              ; the cell * 8
         asl
         rol ce+1
@@ -1261,11 +1343,13 @@ resolve:
         lda tw+1
         bne :+
         lda tw
-        beq @sky
-        lda tw+1
+        bne @some
+        jmp @sky
+@some:  lda tw+1
 :       bit #$04
-        bne @fixed
-        and #$03
+        beq :+
+        jmp @fixed
+:       and #$03
         sta thi
         lda tw+1
         bit #$08
@@ -1279,19 +1363,53 @@ resolve:
         tay
         ldx heads,y
         beq @alloc
+        stz far
 @s:     lda slo,x
         cmp tw
         bne @n
         lda shi,x
         cmp thi
-        beq @hit
+        beq @found
 @n:     lda snext,x
         tax
         bne @s
 @alloc: jsr new_slot
-        bcs @sky
-        bra @o
-@hit:   inc sref,x
+        bcc @o
+        ldx far
+        bne @hit
+        inc starved
+        bra @sky
+@found: lda sref,x              ; (used 255 times: another one)
+        ina
+        beq @n
+        lda tcell               ; is it refreshed in time for this row? (see new_slot)
+        cmp #48
+        beq @hit
+        jsr row_order
+        lda ty                  ; a row that is only ever at the top of the picture with the ground in
+        clc                     ; sight has time: the refresh starts at the ground
+        adc #NEVER
+        cmp lv_rows
+        bcs @hit
+        txa
+        lsr
+        lsr
+        lsr
+        sec
+        sbc base
+        and #31
+        ldy rowr
+        cmp in_time,y
+        bcc @hit
+        lda spare               ; few left: better a frame late now and then
+        cmp #FEW
+        bcc @hit
+        stx far
+        bra @n
+@hit:   lda sref,x
+        ina
+        beq @sky
+        sta sref,x
 @o:     stx out
         lda tw+1
         and #$F0
@@ -1317,31 +1435,75 @@ resolve:
         sta out+1
         rts
 
-; a free slot for tile tw in cell tcell, near its row's place in the order of `pass` -> X; carry: none
-new_slot:
+; `pass` goes through the slots from row `base` of the picture's first group on, 8 slots a row, while the
+; beam already draws the rows at the top: those need slots among the first (in_time: how many rows of slots
+; are refreshed before the beam comes to row r). base, rowr = ty's place after base
+row_order:
+        lda row0
+        sta base
         lda ty
+        sec
+        sbc base
+        bcs :+
+        adc #4                  ; above the picture: it may come in with the group before
+        pha
+        lda base
+        sbc #3                  ; (carry is clear, or the row is far away)
+        sta base
+        pla
+:       and #31
+        sta rowr
+        rts
+.segment "RODATA"
+in_time:                        ; 38 lines: the plain background 15, new colours 8, music 3; then 2.6 a row
+.repeat 32, r
+  .if r <= 3
+        .byte 5
+  .elseif 5 + (r - 3) * 3 < 32
+        .byte 5 + (r - 3) * 3
+  .else
+        .byte 32
+  .endif
+.endrepeat
+.segment "CODE"
+
+; A free slot for tile tw in cell tcell -> X; carry: none. Best its own row's or one before; else after.
+new_slot:
+        jsr row_order
+        ldy rowr
+@up:    tya
+        clc
+        adc base
         and #31
-        asl
-        asl
-        asl
-        ora #4
         tax
-        tay
-        lda #128
-        sta n
+        lda rowfree,x
+        bne @take
+        dey
+        bpl @up
+        ldy rowr
+@down:  iny
+        cpy #32
+        bcs @none
+        tya
+        clc
+        adc base
+        and #31
+        tax
+        lda rowfree,x
+        beq @down
+@take:  dec rowfree,x
+        dec spare
+        txa
+        asl
+        asl
+        asl
+        tax
 @f:     lda sref,x
         beq @got
         inx
-        lda sref,y
-        beq @goty
-        dey
-        dec n
-        bne @f
-        inc starved
-        sec
+        bra @f
+@none:  sec
         rts
-@goty:  tya
-        tax
 @got:   inc sref,x
         ldy tcell
         lda heads,y
@@ -1478,6 +1640,15 @@ free_slot:
         lda #$80                ; bra to the next block
         sta (b0)
         phy
+        txa
+        lsr
+        lsr
+        lsr
+        tay
+        lda rowfree,y
+        ina
+        sta rowfree,y
+        inc spare
         ldy #1
         lda #BLOCK - 2
         sta (b0),y
@@ -1713,6 +1884,14 @@ clear_slots:
         inx
         bne @b
         inc sref                ; (0 is no slot)
+        ldx #31
+        lda #8
+@f:     sta rowfree,x
+        dex
+        bpl @f
+        dec rowfree
+        lda #255
+        sta spare
         ldx #48
 @h:     stz heads,x
         dex
@@ -1738,24 +1917,38 @@ hue_when:
         lda (hue),y
         sta hue_x+1
         rts
-; the colour steps the picture has reached: the last of them goes to `colours`
+; the colour steps the picture has reached go to `now`, then to `colours`
 new_colours:
         lda cam
         cmp hue_x
         lda cam+1
         sbc hue_x+1
-        bcs :+
+        bcs @step
         rts
-:
+@step:  lda hue_b               ; a step: x, how many change, for each: its number * 2, the colour
+        map 2
+        ldy #2
+        lda (hue),y
+        sta n
+@k:     clc
         lda hue
-        sta t1
-        lda hue+1
-        sta t1+1
-        lda hue_b
-        pha
+        adc #3
+        sta hue
+        bcc :+
+        inc hue+1
+:       lda (hue)
+        tax
+        ldy #1
+        lda (hue),y
+        sta now,x
+        iny
+        lda (hue),y
+        sta now+1,x
+        dec n
+        bne @k
         lda hue
         clc
-        adc lv_hue
+        adc #3
         sta hue
         lda hue+1
         adc #0
@@ -1765,22 +1958,12 @@ new_colours:
         inc hue_b
 :       sta hue+1
         jsr hue_when
-        pla
-        tax
         lda cam                 ; more of them?
         cmp hue_x
         lda cam+1
         sbc hue_x+1
-        bcs new_colours
-        txa
-        map 2
-        lda t1
-        clc
-        adc #2
-        sta t1
-        bcc :+
-        inc t1+1
-:       lda lv_pals             ; colour k of the palettes is the step's number lv_pals[k] / 2
+        bcs @step
+        lda lv_pals             ; colour k of the palettes is number lv_pals[k] / 2 of `now`
         map 4
         lda lv_pals+1
         sta t0
@@ -1797,11 +1980,10 @@ new_colours:
 @c:     phy
         lda (t0),y
         tay
-        lda (t1),y
+        lda now,y
         sta colours,x
-        iny
         inx
-        lda (t1),y
+        lda now+1,y
         sta colours,x
         inx
         ply
@@ -1813,11 +1995,10 @@ new_colours:
 @d:     phy                     ; from colour 128 on
         lda (t0),y
         tay
-        lda (t1),y
+        lda now,y
         sta colours + 256,x
-        iny
         inx
-        lda (t1),y
+        lda now+1,y
         sta colours + 256,x
         inx
         ply
@@ -1905,8 +2086,10 @@ run_pass:
         asl
         tax
 @g:     phx
+        phy
         jsr @go
-        jsr poll
+        jsr poll                ; (may change X and Y)
+        ply
         plx
         inx
         inx

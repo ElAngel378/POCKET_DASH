@@ -77,14 +77,18 @@ class Rom:
         return where
 
 
+saw_kinds = {}
+
+
 def level_kinds(p):
-    """a byte a cell: its collision type, or KIND_SAW + the saw part's number"""
+    """a byte a cell: its collision type, or KIND_SAW + the number of a pair (saw part, collision type)"""
     out = []
     for col, mt in p["kinds"]:
         if mt in L.PITS:
             out.append(COL_DEATH_PIT)
         elif mt in L.SAWS and mt in SAW_IDS:
-            out.append(KIND_SAW | SAW_IDS.index(mt))
+            out.append(KIND_SAW + saw_kinds.setdefault((mt, col), len(saw_kinds)))
+            assert out[-1] < 256
         else:
             out.append(col)
     return bytes(out)
@@ -103,35 +107,27 @@ def song_file(name):
 def add_level(rom, p, songs):
     """puts a level's parts into the ROM -> its header (engine.s lv_...)"""
     d, h, w = p["parts"], p["h"], p["w"]
-    size = h * (2 if p["wide"] else 1)
     rom.align(16)
     start = len(rom.data)
     rom.data += d["columns"]
-    index = b""
-    for i in range(w):
-        at = start + int.from_bytes(d["index"][3 * i:3 * i + 3], "little")
-        index += (0x4000 + at % PAGE).to_bytes(2, "little") + bytes([FIRST + at // PAGE])
+    index = b""                 # the address in page 2 (a multiple of 8) + how many banks further on
+    for r in p["refs"]:
+        at = start % PAGE + r
+        assert at // PAGE < 8
+        index += (0x4000 + at % PAGE + at // PAGE).to_bytes(2, "little")
     where = [rom.add(index, within=2 * PAGE), rom.add(d["cells"], within=2 * PAGE), rom.add(level_kinds(p), within=2 * PAGE),
              rom.add(d["tiles"], 16), rom.add(d["colours"]), rom.add(d["palettes"], within=2 * PAGE), rom.add(d["objects"], within=2 * PAGE)]
     props, root = properties(p["name"])
     sys.path.insert(0, str(A.REPO / "tools"))
     import build_levels as BL
     flags = (1 if props.get("Max fall") == "7" else 0) | (2 if BL.orbs_without_rings(root) else 0) | (
-        FLAG_SAWS if any(k & KIND_SAW for k in level_kinds(p)) else 0)
+        FLAG_SAWS if any(k >= KIND_SAW for k in level_kinds(p)) else 0)
     f = song_file(props.get("Song") or "")
     song = 255 if f is None else songs.setdefault(f, len(songs))
-    head = w.to_bytes(2, "little") + bytes([h, 2 * h, p["wide"], flags, song, p["hues"]]) + (2 * p["places"]).to_bytes(2, "little")
+    head = w.to_bytes(2, "little") + bytes([h, 2 * h, p["wide"], flags, song, FIRST + start // PAGE]) + (2 * p["places"]).to_bytes(2, "little")
     head += bytes([len(p["sets"]) << 4]) + b"".join(bytes([b, o & 255, o >> 8]) for b, o in where)
     assert len(head) == 32
     return head
-
-
-def saw_types():
-    """the collision type under each saw part: the same in every level"""
-    t = (A.REPO / "include/famidash_metatiles_dmg.c").read_text()
-    a = t.index("famidash_metatile_collision[FAMIDASH_NUM_METATILES] =")
-    col = [int(v) for v in re.findall(r"\d+", t[t.index("{", a):t.index("};", a)])]
-    return {m: col[m] for m in SAW_IDS}
 
 
 def tables(names, heads, sheet, objs, song_text):
@@ -197,11 +193,13 @@ def main():
         h |= {f"R_{n}_BANK": b, f"R_{n}": o, f"R_{n}_SIZE": len(d)}
     if h["V_FREE"] > 0x8000:
         raise SystemExit("no room for the sprites")
+    (OUT / "levels.txt").write_text("\n".join(p["name"] for p in packs))
     heads = [add_level(rom, p, songs) for p in packs]
     rom.align()
-    saws = saw_types()
     text = "/* made by build_game.py */\n" + "".join(f"#define {k} {v}u\n" for k, v in h.items())
-    text += "#define SAW_COL { %s }\n" % ", ".join(str(saws[m]) for m in SAW_IDS)
+    pairs = list(saw_kinds) or [(4, 0)]
+    text += "#define SAW_COL { %s }\n" % ", ".join(str(c) for _, c in pairs)
+    text += "#define SAW_PART { %s }\n" % ", ".join(str(SAW_IDS.index(m)) for m, _ in pairs)
     text += "#define SAW_CORE { %s }\n" % ", ".join("{ %d, %d, %d }" % SAW_CORE[m] for m in SAW_IDS)
     (OUT / "vram.h").write_text(text)
     (OUT / "game.inc").write_text("".join(f"{k} = {v}\n" for k, v in inc.items()))

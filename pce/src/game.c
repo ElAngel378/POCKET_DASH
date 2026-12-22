@@ -61,7 +61,7 @@ enum { CUBE, SHIP, BALL, UFO };
 #define COL_DEATH_PIT 0x17
 #define COL_QUAD 0x20
 #define COL_QUADS 26
-#define KIND_SAW 0x40           /* + a saw part's number (vram.h SAW_COL) */
+#define KIND_SAW 0x40           /* + a pair's number (vram.h SAW_COL, SAW_PART) */
 #define SOLID(c) ((c) == COL_ALL || (u8)((c) - COL_TOP) < 2 || (c) == COL_FLOOR_CEIL)
 
 typedef union { u16 w; struct { u8 l, h; } b; } fix;
@@ -109,7 +109,8 @@ static const u8 quad_zone[COL_QUADS - 12][3] = {
     { 0, 2, 5 }, { 0, 10, 12 }, { 0, 2, 5 }, { 0, 10, 12 }, { 0, 0x82, 5 }, { 0, 7, 10 }, { 2, 5, 7 }, { 2, 5, 7 },
     { 1, 2, 5 }, { 1, 10, 12 }, { 0, 2, 5 }, { 0, 10, 12 }, { 1, 0x82, 5 }, { 0, 0x82, 5 }
 };
-static const u8 saw_col[16] = SAW_COL;
+static const u8 saw_col[] = SAW_COL;           /* of KIND_SAW + n: collision type, part of a saw */
+static const u8 saw_part[] = SAW_PART;
 static const s8 saw_core[16][3] = SAW_CORE;     /* centre x, y, radius */
 static const u8 sq[16] = { 0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225 };
 
@@ -128,8 +129,8 @@ static u8 __fastcall__ col_at(u8 off)
     cell();
     c = qk;
     if (c < COL_TOP || c == COL_ALL) return c;
-    if (c & KIND_SAW) {
-        c = saw_col[c & 15];
+    if (c >= KIND_SAW) {
+        c = saw_col[(u8)(c - KIND_SAW)];
         if (c < COL_TOP || c == COL_ALL) return c;
     }
     q = (u8)qy & 8;
@@ -158,7 +159,7 @@ static u8 __fastcall__ spike(u8 off)
     cell();
     c = qk;
     if (!c || c == COL_ALL) return 0;
-    if (c & KIND_SAW) c = saw_col[c & 15];
+    if (c >= KIND_SAW) c = saw_col[(u8)(c - KIND_SAW)];
     x = (u8)((u8)px + off) & 15;
     y = (u8)qy & 15;
     switch (c) {
@@ -200,8 +201,8 @@ static u8 __fastcall__ saw(u8 corner)
     w = mini ? 7 : 15;
     qx = (corner & 1) ? w : 0;
     cell();
-    if (!(qk & KIND_SAW)) return 0;
-    c = saw_core[qk & 15];
+    if (qk < KIND_SAW) return 0;
+    c = saw_core[saw_part[(u8)(qk - KIND_SAW)]];
     rad = c[2];
     l = (u8)((u8)px + qx) & 15;
     t = (u8)qy & 15;
@@ -282,6 +283,11 @@ static u8 solid_row(void)
 static const u8 spikes[6][2] = { { 3, 3 }, { 12, 3 }, { 3, 14 }, { 12, 14 }, { 6, 8 }, { 15, 8 } };
 static const u8 spikes_mini[5][2] = { { 3, 4 }, { 5, 4 }, { 3, 9 }, { 5, 9 }, { 3, 7 } };
 
+/* with noclip (tests) a hit only counts: the frame goes on, as in the Game Boy's test build */
+#define DIE() do { dead = 1; if (!noclip) return; } while (0)
+u8 noclip;
+u16 hits;
+
 static void player_update(void)
 {
     static u8 was_ground, jump, top, bot, c, y0, front, i;
@@ -328,8 +334,8 @@ static void player_update(void)
             if (vel.w < -SHIP_MAX_DOWN) vel.w = -SHIP_MAX_DOWN;
         }
     }
-    if (vel.w < 0 && wy.w > before) { wy.w = 0; vel.w = 0; dead = 1; return; }
-    if (vel.w > 0 && wy.w < before) { wy.w = 0xFF00; vel.w = 0; dead = 1; return; }
+    if (vel.w < 0 && wy.w > before) { wy.w = 0; vel.w = 0; DIE(); }
+    if (vel.w > 0 && wy.w < before) { wy.w = 0xFF00; vel.w = 0; DIE(); }
 
     y0 = wy.b.h;
     if (mini) { box_r = 8; bot = 11; top = 5; }
@@ -379,19 +385,19 @@ static void player_update(void)
     front = mini ? (mode == CUBE ? (flipped ? 10 : 5) : 7) : 8;
     qy = y0 + front;
     c = col_at(box_r);
-    if (SOLID(c)) { dead = 1; return; }
-    if (spike(box_r)) { dead = 1; return; }
+    if (SOLID(c)) { DIE(); }
+    if (spike(box_r)) { DIE(); }
     q = mini ? spikes_mini[0] : spikes[0];
     for (i = 5; i; --i) {
         qy = y0 + q[1];
-        if (spike(q[0])) { dead = 1; return; }
+        if (spike(q[0])) { DIE(); }
         q += 2;
     }
     if (lv_flags & FLAG_SAWS) {
         qy = y0 + (mini ? 3 : 0);
         c = saw(0) | saw(1);
         qy += mini ? 7 : 15;
-        if (c | saw(2) | saw(3)) { dead = 1; return; }
+        if (c | saw(2) | saw(3)) { DIE(); }
     }
 
     if (on_ground && jump) {
@@ -425,7 +431,13 @@ static void player_update(void)
             if (++step >= 24) step = 0;
         }
     }
-    if (wy.b.h >= 248) { dead = 1; return; }
+    if (wy.b.h >= 248) {
+        wy.b.h = 247;
+        wy.b.l = 0;
+        if (vel.w > 0) vel.w = 0;
+        if (!flipped) on_ground = 1;
+        DIE();
+    }
     last_joy = joy;
 }
 
@@ -839,6 +851,7 @@ u8 game_frame(void)
         load_window();
     }
     player_update();
+    if (noclip && dead) { dead = 0; ++hits; }
     if (dead) song_stop();
     else camera();
     cam = px > SCREEN_X ? px - SCREEN_X : 0;
