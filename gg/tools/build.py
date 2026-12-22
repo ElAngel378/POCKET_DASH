@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 LCC = "C:/gbdk/bin/lcc.exe"
 DATA_BANK = 16      # gg/tools/convert.py's data; the banks before it: code (menus: gg/tools/menusrc.py)
-MENU = ["-mz80:gg", "-Igg/compat", "-Igg/gen/menu", "-Igg/include", "-Iinclude", "-Isrc", "-Isrc/graphics"]
+MENU = ["-mz80:gg", "-Igg/compat", "-Igg/gen/menu", "-Igg/gen", "-Igg/include", "-Iinclude", "-Isrc", "-Isrc/graphics"]
 INC = ["-mz80:gg", "-Igg/include", "-Iinclude", "-Wp-include", "-Wpgg_look.h", "-Wf--opt-code-speed"]
 
 
@@ -52,12 +52,12 @@ def main():
             keys.append((key, h))
         objs.append(str(o))
     # the menus (compiled quickly: their speed does not matter)
-    heads = b"".join(f.read_bytes() for g in ("gg/compat", "gg/gen/menu", "gg/include", "include") for f in sorted((ROOT / g).rglob("*.h")))
+    heads = b"".join(f.read_bytes() for g in ("gg/compat", "gg/gen", "gg/gen/menu", "gg/include", "include") for f in sorted((ROOT / g).rglob("*.h")))
     for c in sorted((ROOT / "gg/gen/menu").glob("*.c")) + [ROOT / "gg/src/shim.c"]:
         o, key = data / (c.stem + ".o"), data / (c.stem + ".key")
         h = hashlib.sha256(c.read_bytes() + heads).hexdigest()
         if not o.exists() or not key.exists() or key.read_text() != h:
-            jobs.append(MENU + ["-Wf--max-allocs-per-node3000", "-c", "-o", str(o), c.relative_to(ROOT).as_posix()])
+            jobs.append(MENU + ["-Wf--max-allocs-per-node%d" % (1000 if "--fast" in sys.argv else 3000), "-c", "-o", str(o), c.relative_to(ROOT).as_posix()])
             keys.append((key, h))
         objs.append(str(o))
     with ThreadPoolExecutor(6) as ex:
@@ -74,7 +74,7 @@ def main():
     rom.unlink(missing_ok=True)
     print(run(["-mz80:gg", "-Wl-m", "-Wl-j", "-Wm-yo%d" % DATA_BANK, "-Wl-f" + str(lk), "-o", str(rom)]))
     # DATA_BANK on: the converted data as they are
-    d = rom.read_bytes()[:DATA_BANK * 16384].ljust(DATA_BANK * 16384, b"\xff") + (ROOT / "gg/gen/data.bin").read_bytes()
+    d = rom.read_bytes()[:DATA_BANK * 16384].ljust(DATA_BANK * 16384, b"\xff") + (ROOT / "gg/gen/data.bin").read_bytes() + (ROOT / "gg/gen/looks.bin").read_bytes()
     size = 65536
     while size < len(d):
         size *= 2

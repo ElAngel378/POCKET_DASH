@@ -13,6 +13,7 @@ FILES = {
     "state_icon_select.c": 4, "graphics/icon_select_bg.c": 4, "graphics/icon_catalog.c": 4,
     "graphics/icon_pages.c": 5, "graphics/icon_previews.c": 6,
     "state_music_test.c": 8, "state_intro.c": 8, "graphics/logo.c": 8,
+    "state_menu.c": 10, "graphics/menu_bg.c": 10, "help_text.c": 11,
     "stats.c": 9, "stats_page.c": 9, "save_manager.c": 9, "look.c": 9,
 }
 # the battery RAM is at 0x8000 here
@@ -23,9 +24,144 @@ SUBS = {
     "stats.c": [("(0xA000u + STATS_OFS)", "(0x8000u + STATS_OFS)")],
     "state_intro.c": [("#define PAGE_SCY    144 ", "#define PAGE_SCY    0 "), ("uint8_t mapy = t & 31u;", "uint8_t mapy = (uint8_t)(t - STRIP_ROWS);"),
                       ('"`GAME BOY AND",\n    "`GAME BOY COLOR",', '"`GAME GEAR",\n    "",')],
+    "state_menu.c": [
+        ('#include "title_buttons.h"\n', '#include "gg_title.h"\n'), ('#include "bg_parallax.h"\n', ""),
+        ("static uint8_t tb_cgb_place(uint8_t slot) __nonbanked;\n", ""), ("slot = tb_cgb_place(slot);", ""),
+        ("static void ground_rows_hblank(uint8_t phase) __nonbanked;\n", ""),
+        ("        ground_rows_hblank(phase);   // the rows worked out offline (this took ~24 lines of a DMG frame)\n        return;\n", ""),
+        ("    // A row at a time, the 20 visible columns", "    if (!fade_hold) { sh_ground(phase); return; }\n    // A row at a time, the 20 visible columns"),
+        # the box has palettes 0, 6, 7: the ground keeps its 4, the darker ones are the others
+        ("#define HB_PAL_EDGE   4u", "#define HB_PAL_EDGE   6u"), ("fade_dim_palettes(0x6Eu);", "fade_dim_palettes(0x3Eu);", 2),
+        ("        tb_cgb_load_gfx();\n", ""),
+        ("fade_set_bkg_palette(i ?", "sh_bkg_pal(i ?"),
+        ("for (uint8_t i = 0; i < TB_CORE_PAL_COUNT; i++)", "for (uint8_t i = 0; i < 2u; i++)"),
+        ("        tb_cgb_cores();\n", "        hb_palettes();\n"),
+        ("        tb_dmg_init();\n        tb_dmg_sky_init();\n", ""), ("        tb_dmg_show(sky_scx);\n", ""),
+        ("    fade_set_dmg_palettes(0xE4, 0xE4, 0xD2);\n\n    static uint16_t", "    sh_zone_start(16, 1);\n\n    static uint16_t"),
+        ("    uint16_t frame_counter = 77 << 4;", "    sh_zone_start(CR_ROWS * 8, 0);\n    uint16_t frame_counter = 77 << 4;"),
+        ("if (!popup) mc_update();", "if (!popup) mc_update(); else sh_run_y = 0;"),
+        ("for (uint8_t r = 0; r < CR_ROWS; r++) col[r] =", "for (uint8_t r = 0; r < CR_ROWS; r++, sh_poll()) col[r] ="),
+        ("#define CR_SPIKE_TILE 120u", "#define CR_SPIKE_TILE 40u"),
+        ("    OAM_item_t *o = &shadow_OAM[cgb ? CR_SPIKE_OAM : CR_SPIKE_OAM + 4u];\n", "    uint8_t o = CR_SPIKE_OAM;\n"),
+        ("o->y = on ? y : 0; o->x = ox; o->tile = (uint8_t)(t + up); o->prop = CR_SPIKE_PAL | fl; o++;", "sh_oam(o++, on ? y : 0, ox, (uint8_t)(t + up), CR_SPIKE_PAL | fl);"),
+        ("o->y = on ? (uint8_t)(y + 8u) : 0; o->x = ox; o->tile = (uint8_t)(t + 1u - up); o->prop = CR_SPIKE_PAL | fl; o++;", "sh_oam(o++, on ? (uint8_t)(y + 8u) : 0, ox, (uint8_t)(t + 1u - up), CR_SPIKE_PAL | fl);"),
+        ("o->y = on ? y : 0; o->x = ox; o->tile = t; o->prop = pal | fl; o++;", ""),
+        ('"DEMAKE FOR THE", "GAME BOY", ""', '"DEMAKE FOR THE", "GAME GEAR", ""'),
+        # (a sprite here is 8 x 8)
+        ("    OAM_item_t *o = &shadow_OAM[hp_n++];\n    o->y = (uint8_t)(y + 16u); o->x = (uint8_t)(x + 8u); o->tile = tile; o->prop = prop;\n",
+         "    uint8_t f = (prop & S_FLIPY) ? 1u : 0u;\n    sh_oam(hp_n++, (uint8_t)(y + 16u), (uint8_t)(x + 8u), (uint8_t)(tile + f), prop);\n"
+         "    sh_oam(hp_n++, (uint8_t)(y + 24u), (uint8_t)(x + 8u), (uint8_t)(tile + 1u - f), prop);\n"),
+        ("for (uint8_t i = hp_n; i < 40u; i++) shadow_OAM[i].y = 0;", "for (uint8_t i = hp_n; i < 40u; i++) hide_sprite(i);"),
+        ("    menu_load_playbutton_gfx();\n", ""),
+        ("    mc_bank = BANK(cube_icon_frames);\n", "", 2),
+        ("fade_set_black();\n    fade_hold = 1;\n    fade_set_dmg_palettes(0xE4, 0xE4, 0x6C);", "fade_set_black();\n    fade_hold = 1;\n    bg_parallax_isr_stop();"),
+        # the running icon: gg/tools/looks.py's pictures and the levels' ones
+        ("            mc_src = MINI_CUBE_FRAME(mc_rnd() & 31u, 0);\n            mc_bank = BANK(mini_cube_frames);\n", "            mc_bank = (uint8_t)(gg_icon_bank + (mc_rnd() & 31u));\n"),
+        ("        mc_s.no_flip = CUBE_NO_FLIP(icon);\n", "        mc_bank = (uint8_t)(gg_icon_bank + icon);\n"),
+    ],
     # there is no parallax yet, nor a chip that needs the fix, nor a DMG look
     "state_settings.c": [],
 }
+
+# from one text up to (not with) another: replaced
+CUTS = {
+    "state_menu.c": [
+        ("static void menu_load_bg_gfx(void) __nonbanked {", "// The ground is a flat strip", """static void menu_load_bg_gfx(void) {
+    for (uint8_t i = 0; i < GROUND_TILE_COUNT * 16; i++) ground_src[i] = menu_ground_tiles[i];
+    sh_bkg_data(8, LOGO_TILE_START, LOGO_TILE_COUNT, logo_tiles);
+}
+
+"""),
+        ("// The interrupt comes a few lines early", "// Sky rows 2..14:", ""),
+        ("static void draw_sky(void) {", "// CGB: the sky's parallax GDMA", """static void draw_sky(void) {
+    if (setting_show_bg_enabled) {
+        static const uint8_t row_to_ty0[3] = { 0, 16, 32 };
+        uint8_t tiles[20];
+        sh_bkg_data((uint8_t)(gg_title_bank + 6u), DMG_SKY_TILE, 48, (const uint8_t *)(0x4000u + TITLE_SKY_AT));
+        for (uint8_t ty = 2; ty < GROUND_ROW; ty++) {
+            uint8_t ty0 = (uint8_t)(DMG_SKY_TILE + row_to_ty0[(ty >> 1) % 3] + ((ty & 1) << 3));
+            for (uint8_t x = 0; x < 20; x++) tiles[x] = (uint8_t)(ty0 + (x & 7));
+            set_bkg_tiles(0, ty, 20, 1, tiles);
+        }
+    }
+    VBK_REG = 1;
+    fill_bkg_rect(0, 2, 20, GROUND_ROW - 2, 3);
+    VBK_REG = 0;
+}
+
+"""),
+        ("static void sky_upload(uint8_t phase) {", "// big buttons (generated data)", "#define sky_upload(p) request_bg_parallax(p)\n\n"),
+        ("// big buttons (generated data)", "// Music / settings button art", "#define sky_ty0_init()\n#define menu_stop_irqs(x)\n\n"),
+        ("    if (mc_mini) {\n        if (mc_mode == MODE_CUBE) {\n            mc_bank", "    if (_cpu == CGB_TYPE) {             // (DMG: OBP0",
+         """    if (mc_mode == MODE_CUBE) {
+        uint8_t icon = mc_rnd() & 63u;
+        if (icon >= NUM_CUBE_ICONS) icon -= NUM_CUBE_ICONS;
+        mc_bank = (uint8_t)(gg_icon_bank + icon);
+    }
+"""),
+        ("// An image into RAM (it is in another ROM bank", "static void mc_update(void) {", ""),
+        ("    if (mc_q_valid) {", "    if (mc_wait) {", "    sh_run_y = 0;\n"),
+        ("    mc_q_id = id;\n", "// ---------------------------------------------------------------------------------------------\n// The help box:", """    uint8_t bank = mc_bank, n = 128;
+    uint16_t at;
+    if (mc_mini) {
+        n = 64;
+        if (mc_mode == MODE_CUBE) at = 12288u + ((uint16_t)(flip ? id + 12u : id) << 6);
+        else {
+            if (!flip) id += 200u;
+            else id = (id >= MINI_UFO_FIRST) ? (uint8_t)(id + 240u - MINI_UFO_FIRST) : (uint8_t)(id + 243u - MINI_BALL_FIRST);
+            bank = (uint8_t)(gg_player_bank + 1u);
+            at = (uint16_t)(id & 127u) << 7;
+        }
+    } else {
+        if (mc_mode != MODE_CUBE) {
+            id = (mc_mode == MODE_SHIP) ? (uint8_t)(id + 64u) : (mc_mode == MODE_UFO) ? (uint8_t)(id + 192u) : (uint8_t)(half_steps + 128u);
+            bank = (uint8_t)(gg_player_bank + (id >> 7));
+            id &= 127u;
+        } else if (flip) id += 24u;
+        at = (uint16_t)id << 7;
+    }
+    sh_runner(bank, at + 0x4000u, n, mc_q_x, mc_q_y, !mc_credits);
+}
+
+"""),
+        ("// the page's icon: through mc_art_load", "#define hp_n", ""),
+        ("    const uint8_t *icon;\n", "    hp_sprite_palettes(page);", "    help_load_icon(HP_T_ICON, page);\n"),
+        ("// DMG sky below the band", "GameState update_credits_state", ""),
+        ("        if (dmg_scroll) {", "        if ((frame_counter & 15) == 0) rainbow_due = 1;", ""),
+        ("    if (dmg_sky_irq) {\n        menu_sky_scx = sky_scx;\n        disable_interrupts();\n        add_LCD(menu_stat_isr)", "    // DMG: the side buttons follow", ""),
+        ("    if (dmg_sky_irq) {\n        menu_sky_scx = sky_scx;\n        disable_interrupts();\n        add_LCD(cr_stat_isr)", "    SHOW_BKG;\n    SHOW_SPRITES;\n    DISPLAY_ON;\n    bg_parallax_isr_start();", ""),
+        ("        if (dmg_sky_irq && setting_parallax_enabled) menu_sky_scx", "        mc_update();", ""),
+        ("    if (dmg_sky_irq) {\n        disable_interrupts();\n        remove_LCD(cr_stat_isr)", "    bg_parallax_isr_stop();\n    HIDE_SPRITES;\n    for", ""),
+        ("            dmg_prep = sgb_title_sky", "            if (!dmg_prep) sky_scx++;", ""),
+        ("            if (!dmg_prep) sky_scx++;", "        }", ""),
+        ("        sgb_title_load(", "    } else {", ""),
+    ],
+}
+
+
+def help_tiles():
+    """How to Play's sprite tiles (src/graphics/pause_button_tiles.c help_load_tiles, its kinds 0..7)"""
+    import sys
+    sys.path.insert(0, str(ROOT / "gg/tools"))
+    from gg_convert import c_bytes
+    t = (SRC / "graphics/pause_button_tiles.c").read_text(encoding="utf8")
+    pr = (SRC / "graphics/practice_button_cgb.inc").read_text(encoding="utf8")
+    sp = (ROOT / "levels/chr_data/game_art/sprite_tiles.bin").read_bytes()
+    obj = int(re.search(r"HELP_OBJ_BIN (\d+)", t)[1])
+    o = c_bytes(t, "help_outline_tiles[2][64] =")
+    k = [sp[(obj + a) * 16:(obj + a + n) * 16] for a, n in ((0, 12), (20, 4), (24, 4))]
+    k += [c_bytes(t, "checkpoint_diamond_tiles[64] ="), c_bytes(pr, "practice_button_tiles_cgb[192] =") + c_bytes(pr, "practice_diamond_tiles_cgb[64] ="),
+          o[:64], o[64:], c_bytes(t, "help_arrow_tiles[64] =")]
+    fr = c_bytes(next(SRC.rglob("cube_icon_frames.c")).read_text(), "cube_icon_frames[")
+    at = [sum(len(x) for x in k[:i]) for i in range(8)]
+    return "\n".join(["#pragma bank 11", "/* Generated by gg/tools/menusrc.py - do not edit */", "#include <gb/gb.h>",
+                      "static const uint8_t tiles[] = { " + ", ".join(map(str, b"".join(k))) + " };",
+                      "static const uint16_t at[8] = { " + ", ".join(map(str, at)) + " };",
+                      "static const uint8_t n[8] = { " + ", ".join(str(len(x) // 16) for x in k) + " };",
+                      "void help_load_tiles(uint8_t dst, uint8_t what) BANKED { set_sprite_data(dst, n[what], tiles + at[what]); }",
+                      "static const uint8_t icon[] = { " + ", ".join(map(str, b"".join(fr[i * 64:i * 64 + 64] for i in (0, 3, 24 + 19, 55, 81)))) + " };",
+                      "static const uint16_t of[8] = { 64, 128, 192, 256, 0, 64, 0, 0 };",
+                      "void help_load_icon(uint8_t dst, uint8_t page) BANKED { set_sprite_data(dst, 4, icon + of[page]); }", ""])
 
 
 def main():
@@ -41,10 +177,15 @@ def main():
         t = (SRC / f).read_text(encoding="utf8")
         t, n = re.subn(r"^#pragma bank \d+", "#pragma bank %d" % bank, t, flags=re.M)
         assert n == 1, f
-        for a, b in SUBS.get(f, ()):
-            assert t.count(a) == 1, (f, a, t.count(a))
+        for a, b, *k in SUBS.get(f, ()):
+            assert t.count(a) == (k or [1])[0], (f, a, t.count(a))
             t = t.replace(a, b)
+        for a, b, c in CUTS.get(f, ()):
+            assert t.count(a) == 1, (f, a, t.count(a))
+            i = t.index(a)
+            t = t[:i] + c + t[t.index(b, i + 1):]
         write(Path(f).name, "/* Generated by gg/tools/menusrc.py from src/%s - do not edit */\n" % f + t)
+    write("help_tiles.c", help_tiles())
     a = (SRC / "assets.c").read_text(encoding="utf8")
     order = re.findall(r"&level_(\w+)", a.split("game_levels[] = {")[1].split("};")[0])
     levels = [n for n in order if not re.fullmatch(r"test\d*", n)]
@@ -58,6 +199,8 @@ def main():
     font = re.search(r"FontPusab\[\][^{]*\{(.*?)\};", font, re.S)[1]
     H = ["/* Generated by gg/tools/menusrc.py - do not edit */", '#include "assets.h"', '#include "states.h"',
          "const unsigned char FontPusab[] = {" + font + "};"]
+    gp = (SRC / "graphics" / "gbc_palettes.c").read_text(encoding="utf8")
+    H += ["const uint16_t gbc_sprite_palettes[32] = {" + re.search(r"gbc_sprite_palettes\[[^{]*\{(.*?)\};", gp, re.S)[1] + "};"]
     H += ['static const Level lv_%d = { "%s" };' % (i, n) for i, n in enumerate(names)]
     H += ["const Level * const game_levels[] = { " + ", ".join("&lv_%d" % i for i in range(len(names))) + " };",
           "const uint8_t MAX_LEVELS = %d;" % len(levels),
