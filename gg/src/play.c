@@ -920,10 +920,11 @@ void main(void) {
     for (;;) {
         PROF(1);    // input, scrolling
         uint8_t joy = joypad();
+        if (joy & J_B) joy |= J_A;              // both buttons jump (GBDK: J_B is button 1)
 #ifdef DEBUG_PROFILE
         joy = bot_joy;
 #endif
-        if ((joy & J_B) && !(prev & J_B)) {     // button 2: the other level
+        if ((joy & J_START) && !(prev & J_START)) {     // the other level
             level_start((uint8_t)(level_no ^ 1u));
             vis_n = vbl_n; prev = joy;
             continue;

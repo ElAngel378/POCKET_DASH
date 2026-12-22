@@ -5,7 +5,7 @@ tiles and colour triggers. No menus, saves, HUD, trail, fading blocks, mirrored 
 
     python gg/tools/songs.py            # songs -> gg/gen (needs ../fur2gb; ~100 s the first time, then cached)
     python gg/tools/convert.py          # levels -> gg/gen
-    python gg/tools/build.py speedtest  # -> gg/build/speedtest.gg  (button 1: jump, button 2: the other level)
+    python gg/tools/build.py speedtest  # -> gg/build/speedtest.gg  (buttons 1, 2: jump, START: the other level)
 
 Measuring (whole level along its portals and pads, collision on, no death; prints drops and cycles):
 
