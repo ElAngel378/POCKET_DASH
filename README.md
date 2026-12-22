@@ -4,6 +4,8 @@ The Game Gear version of [Pocket Dash](https://github.com/ElAngel378/POCKET_DASH
 The Game Boy version is on the branch `main`; this branch has only what the Game Gear build needs from it (levels,
 graphics, menus, songs).
 
+The ROM: [gg/build/POCKETDASH.gg](gg/build/POCKETDASH.gg).
+
 How to build it and how it works: [gg/README.md](gg/README.md).
 
 ## Taking over changes from main
