@@ -195,7 +195,7 @@ void fx_colours(uint8_t k) {
     if (!k) {
         uint8_t *q = (uint8_t *)fx_pal;
         q[0] = a; q[1] = b;
-        memcpy(q + 2, q, sizeof(fx_pal) - 2u);
+        memcpy(q + 2, q, 62);           // (32 colours; fx_pal is a pointer)
         return;
     }
     uint8_t vr = 0, vg = 0, vb = 0;
