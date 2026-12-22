@@ -27,6 +27,21 @@ frames, Lightning Road 17 %, Electroman 8 %; what the player uses is drawn first
 Known difference: in Best Automatic Lvl's strobe the GBC starts its fades ~8 frames late, this version on time.
 SDCC: gen.c internal errors in gg/src/end.c came from byte sums cast to int8_t in a big function; it is split up.
 
+## The parallax (step 6)
+
+- The pattern's lower half is its upper half moved, so 24 tiles (SKY_AT in convert.py) hold it. Per step only those that
+  differ are sent (~14 of 24): lists in two banks (sky_banks), by step and place. sky_step in play.c, sent by a loop
+  that takes the bytes off the stack pointer (575 cycles a tile).
+- sky_fits: a step only if the longest of the last 6 frames (work + upload) still fits behind it. Otherwise the pattern goes
+  with the level for a frame and catches up. This rests on upload_lines being close to the real cost of an upload: guesses that
+  are too high drop frames by themselves. SKY_SPARE = the margin in lines (32; 20 dropped more frames, 44 only skipped more).
+- Results with it and main of 2026-12-22 (all spinning objects): 32 dropped frames in 21 levels, 15 levels none; Clubstep 13,
+  Electroman 5, Lightning Road 5, Clutterfunk 4, Theory of Everything 4, Best Automatic Lvl 1. Steps skipped: 13 % in Theory of
+  Everything and Electroman, 10 % in Clubstep, 3 % in Clutterfunk, about 1 % or less elsewhere.
+- route.py's DROP is now frames of the screen minus frames of the game. Before, it counted frames without an upload
+  mark, which gave more (the 16 of the older result above were 10 to 14).
+- After merging main: convert.py, looks.py, then a build. menusrc.py replaces text of the GBC's files and stops where it no longer finds it.
+
 ## The menus (step 5)
 
 The GBC's menu files (src/state_*.c, stats, saves) run as they are; gg/tools/menusrc.py copies them into gg/gen/menu with
