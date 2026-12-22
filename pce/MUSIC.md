@@ -1,15 +1,15 @@
 # PC Engine music
 
-`pce/music/*.fur` are made from the Game Boy songs in `music/Furnace`. Edit the Game Boy song and
-convert again; changes made to a converted file are lost the next time.
+`pce/music_smooth/*.fur` are the songs the port uses, made from the Game Boy songs in `music/Furnace`.
+Edit the Game Boy song and convert again; changes made to a converted file are lost the next time.
 
-    python pce/tools/fur_gb2pce.py music/Furnace/*.fur -o pce/music
-    python pce/tools/check_convert.py music/Furnace/DryOut.fur -v
     python pce/tools/fur_gb2pce.py music/Furnace/*.fur -o pce/music_smooth --smooth
+    python pce/tools/check_convert.py music/Furnace/DryOut.fur -v
 
 The first line converts (a few seconds for all songs). The second plays both versions in the
-command-line Furnace that fur2gb builds, and compares pitch and loudness tick by tick. The third makes a second set whose wave channel is
-smoothed from the GB's 16 heights to the PCE's 32; only waves that get cleaner are changed.
+command-line Furnace that fur2gb builds, and compares pitch and loudness tick by tick. `--smooth`
+smooths the wave channel from the GB's 16 heights to the PCE's 32; only waves that get cleaner are
+changed. `pce/music` is the same without `--smooth`, no longer used: the smooth waves were picked by ear.
 
 ## Channels
 
@@ -39,10 +39,10 @@ smoothed from the GB's 16 heights to the PCE's 32; only waves that get cleaner a
     python pce/tools/check_player.py       # plays every song in Mesen, compares it with Furnace tick by tick
 
 - `tools/mus_compile.py` packs what Furnace writes into one byte stream per channel (format at its top),
-  `src/music.s` plays them from the timer interrupt. About 470 KB for one set of songs.
+  `src/music.s` plays them from the timer interrupt. About 450 KB for all songs.
 - **Clicks:** a wave loaded into a sounding note must start where the old one was. The compiler works that
   out from the timer's real tick lengths and the player's own cycle counts (`COST`): after changing
   `music.s`, look at check_player.py's phase numbers. Nothing may hold up the timer interrupt either.
 - Electrodynamix and Scheming weasel have an uneven tempo, so their loop is a tick off, as on the GB.
-- check_player.py plays only what changed; everything takes about 4 minutes.
+- check_player.py plays only what changed; everything takes about 2 minutes.
 - Assembler: ca65 from famidash-main/BIN (`CC65_BIN` for another place).

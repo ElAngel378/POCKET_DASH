@@ -1,5 +1,5 @@
-; Music test: every song, with plain or smoothed waves.
-;   UP / DOWN choose, I or RUN play, II stop, SELECT plain / smooth, LEFT / RIGHT a page
+; Music test: every song.
+;   UP / DOWN choose, I or RUN play, II stop, LEFT / RIGHT a page
 
 .setcpu "huc6280"
 .include "pce.inc"
@@ -19,7 +19,6 @@ held:   .res 1
 rep:    .res 1
 cursor: .res 1
 playing:.res 1                  ; $FF = none
-smooth: .res 1
 p:      .res 2
 row:    .res 1
 pal:    .res 1
@@ -130,8 +129,6 @@ reset:  sei
         jsr mus_init
         lda #$FF
         sta playing
-        lda #1
-        sta smooth
         jsr draw_all
         vreg $05, $0088         ; background on, interrupt at the end of the picture
         cli
@@ -150,13 +147,7 @@ main:   lda frame
         bbs4 pad, @play
         bbs7 pad, @play
         bbs5 pad, @stop
-        lda smooth              ; SELECT: the same song with the other waves
-        eor #1
-        sta smooth
-        lda playing
-        bmi @redraw
-        jsr start
-        bra @redraw
+        bra main                ; SELECT
 @up:    lda cursor
         bne :+
         lda #SONGS
@@ -184,7 +175,9 @@ main:   lda frame
         bra @redraw
 @play:  lda cursor
         sta playing
-        jsr start
+        sei
+        jsr mus_play
+        cli
         bra @redraw
 @stop:  sei
         jsr mus_stop
@@ -194,15 +187,6 @@ main:   lda frame
 @redraw:
         jsr draw_all
         bra main
-
-start:  ldx smooth
-        clc
-        adc set_first,x
-        sei
-        jsr mus_play
-        cli
-        rts
-set_first: .byte 0, SONGS
 
 draw_all:
         ldx #<title
@@ -240,16 +224,7 @@ draw_all:
         lda n
         cmp #SONGS
         bne @s
-        lda #SONGS + TOP + 1
-        sta row
-        ldx #<t_plain
-        ldy #>t_plain
-        lda smooth
-        beq :+
-        ldx #<t_smooth
-        ldy #>t_smooth
-:       lda #$20
-        jmp text
+        rts
 
 ; the string at X (low) Y (high) on line `row`, A = palette << 4
 text:   stx p

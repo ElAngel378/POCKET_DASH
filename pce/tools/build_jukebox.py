@@ -16,7 +16,7 @@ PCE = REPO / "pce"
 OUT = REPO / ".cache/pce_build"
 CC65 = Path(os.environ.get("CC65_BIN", REPO.parent / "famidash-main/BIN"))
 PAGE, WINDOW, BASE = 0x2000, 0x8000, 0x4000
-SETS = ("music", "music_smooth")
+SONGS = PCE / "music_smooth"
 TITLES = {"ToE": "Theory of Everything", "toe2": "Theory of Everything 2", "timemachine": "Time Machine",
           "Xstep": "xStep", "Ultimate": "Ultimate Destruction"}
 
@@ -54,15 +54,14 @@ def byte_lines(data, op=".byte"):
 
 
 def song_files():
-    """in the ROM's order: all plain ones, then all smooth ones"""
-    stems = sorted((f.stem for f in (PCE / SETS[0]).glob("*.fur")), key=title)
-    return [PCE / s / f"{x}.fur" for s in SETS for x in stems]
+    """in the ROM's order"""
+    return sorted(SONGS.glob("*.fur"), key=lambda f: title(f.stem))
 
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     files = song_files()
-    stems = [f.stem for f in files[:len(files) // len(SETS)]]
+    stems = [f.stem for f in files]
     with ProcessPoolExecutor(8) as pool:
         songs = list(pool.map(compile_song, files))
     waves = {}
@@ -93,7 +92,7 @@ def main():
     font = re.findall(r"0x([0-9A-Fa-f]{2})", (REPO / "src/graphics/Font.c").read_text().split("{", 1)[1])
     text = '.setcpu "huc6280"\n.export song_bank, song_step, song_whole, song_split\n'
     text += ".export song_ptr_lo, song_ptr_hi, song_rot_lo, song_rot_hi, names_lo, names_hi, font\n"
-    text += ".export title, t_plain, t_smooth\n"
+    text += ".export title\n"
     text += '.segment "RODATA"\n'
     text += col("song_bank", [b for b, _ in places]) + col("song_step", [s["step"] & 255 for s in songs])
     text += col("song_whole", [s["step"] >> 8 for s in songs]) + col("song_split", [s["split"] for s in songs])
@@ -103,11 +102,10 @@ def main():
     text += "names_hi: .hibytes " + ", ".join(f"n{i}" for i in range(len(stems))) + "\n"
     for i, x in enumerate(stems):
         text += f"n{i}:\n{byte_lines(glyphs(title(x)) + [255])}\n"
-    for name, t in (("title", "POCKET DASH MUSIC TEST"), ("t_plain", "SELECT  PLAIN WAVES "), ("t_smooth", "SELECT  SMOOTH WAVES")):
-        text += f"{name}:\n{byte_lines(glyphs(t) + [255])}\n"
+    text += f"title:\n{byte_lines(glyphs('POCKET DASH MUSIC TEST') + [255])}\n"
     text += f"font:\n{byte_lines([int(x, 16) for x in font[:39 * 16]])}\n"
     (OUT / "tables.s").write_text(text)
-    (OUT / "songs.inc").write_text(f"SONGS = {len(stems)}\n.import title, t_plain, t_smooth\n")
+    (OUT / "songs.inc").write_text(f"SONGS = {len(stems)}\n.import title\n")
     (OUT / "pce.cfg").write_text(CFG % wave_bank)
 
     objs = []

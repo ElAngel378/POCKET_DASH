@@ -225,7 +225,7 @@ def main():
             uneven = loop and not loop[2]                # its loop is a tick off, see mus_compile.py
             ok = done >= total and bad <= (8 if uneven else 0)
             fails += not ok
-            print(f"{'ok  ' if ok else 'FAIL'} {song:2} {fur.parent.name[5:]:7} {fur.stem:22} {done}/{total} ticks, {bad} differ, {hz:.3f} Hz (Furnace {want:.3f}), "
+            print(f"{'ok  ' if ok else 'FAIL'} {song:2} {fur.stem:22} {done}/{total} ticks, {bad} differ, {hz:.3f} Hz (Furnace {want:.3f}), "
                   f"phase right in {100 * sum(j == 0 for j in jumps) / max(1, len(jumps)):.0f} %, within 1 step {100 * sum(abs(j) < 2 for j in jumps) / max(1, len(jumps)):.0f} % of {len(jumps)}"
                   + ("" if not bad and ok else f"   <-- {first or head}"))
     raise SystemExit(f"{fails} of {len(jobs)} songs failed" if fails else 0)
