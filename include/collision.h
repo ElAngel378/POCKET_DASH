@@ -113,6 +113,7 @@ extern uint8_t bm_mixed;   // the level has cells with a palette per quarter: it
 void mj_build_row(uint8_t row, uint8_t part, uint16_t loaded_r, const uint8_t* map, uint16_t map_w, uint8_t map_bank, uint8_t reversed, uint8_t map_hi) BANKED;
 // Saw animation (see mt_renderer.c): call before waiting for VBlank, the VBlank handler uploads
 void saw_anim_request(void) BANKED;
+void saw_idle(uint8_t vb) BANKED;   // CGB: the turning tiles' copies in the time left
 void saw_set_reversed(uint8_t reversed) BANKED;   // DMG mirror portal (mt_renderer.c)
 extern uint8_t saw_on;   // the level has saws (mt_renderer.c)
 void request_mt_column_slice(uint8_t ring_col, uint8_t step) BANKED;

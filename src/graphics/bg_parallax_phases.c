@@ -30,7 +30,6 @@ volatile uint8_t bg_saw_pending;
 uint8_t bg_saw_vbk;     // VRAM bank of the chunk (saws: 1; spinning objects, bg_stream.c: 0)
 uint8_t bg_saw_bank, bg_saw_blocks;
 const uint8_t *bg_saw_src;
-uint16_t bg_saw_dst;
 volatile uint8_t bg_saw_dmg_n;
 uint8_t * const *bg_saw_dmg_dsts;
 volatile uint8_t bg_cube_pending;
@@ -45,7 +44,7 @@ volatile uint8_t bg_scx;
 volatile uint8_t bg_scy;
 
 static void parallax_gdma(uint8_t phase);
-static void saw_gdma(void);
+
 
 void set_bg_parallax_phase(uint8_t phase) {
     if (_cpu == CGB_TYPE) {
@@ -153,9 +152,8 @@ static void copy_row16x2(void) __naked {
     __endasm;
 }
 
-// Writes the 40 bytes of famidash_bg_palettes to CGB background palette RAM 0.., then palette 5
-// (fake spikes, Famidash's PAL_3): colours 0 and 1 of palette 0 (sky, darker sky), black, black.
-// Not stored: 8 more bytes in the palette, fade and checkpoint arrays overflowed the stack.
+// Writes the 40 bytes of famidash_bg_palettes to CGB background palette RAM 0.., then palettes
+// 5..7 from shadow_bkg_palettes (famidash_bg.c shadow_extra_palettes).
 static void upload_palette(void) __naked {
     __asm
         ld      hl, #_famidash_bg_palettes
@@ -170,18 +168,8 @@ static void upload_palette(void) __naked {
         .endm
         dec     b
         jr      NZ, 1$
-        ld      hl, #_famidash_bg_palettes
-        .rept 4
-        ld      a, (hl+)
-        ldh     (c), a
-        .endm
-        xor     a, a
-        .rept 4
-        ldh     (c), a
-        .endm
-        ; palettes 6 (background shades) and 7 (faded look, player colour 2): famidash_bg.c
-        ld      hl, #(_shadow_bkg_palettes + 48)
-        .rept 16
+        ld      hl, #(_shadow_bkg_palettes + 40)
+        .rept 24
         ld      a, (hl+)
         ldh     (c), a
         .endm
@@ -688,10 +676,13 @@ void bg_parallax_vbl_isr(void) {
 #endif
 }
 
-// The spinning objects' copies of this VBlank (bg_spin_list; VRAM bank 0): leaves another ROM bank
-static void spin_gdma(void) __naked {
+// The copies of bg_spin_list (bg_saw_blocks of them, to VRAM bank bg_saw_vbk) at once: in VBlank or
+// with the display off
+void saw_gdma(void) __naked {
     __asm
-        xor     a, a
+        ldh     a, (__current_bank + 0)
+        push    af
+        ld      a, (_bg_saw_vbk)
         ldh     (_VBK_REG + 0), a
         ld      hl, #_saw_dmg_dst
         ld      a, (_bg_saw_blocks)
@@ -708,26 +699,107 @@ static void spin_gdma(void) __naked {
         .endm
         dec     b
         jr      NZ, 1$
+        xor     a, a
+        ldh     (_VBK_REG + 0), a
+        pop     af
+        ldh     (__current_bank + 0), a
+        ld      (_rROMB0), a
         ret
     __endasm;
 }
 
-static void saw_gdma(void) {
-    uint8_t prev_b = _current_bank;
-    if (!bg_saw_vbk) {
-        spin_gdma();
-        SWITCH_ROM(prev_b);
-        return;
-    }
-    SWITCH_ROM(bg_saw_bank);
-    VBK_REG = bg_saw_vbk;
-    HDMA1_REG = (uint8_t)((uint16_t)bg_saw_src >> 8);
-    HDMA2_REG = (uint8_t)((uint16_t)bg_saw_src & 0xF0);
-    HDMA3_REG = (uint8_t)((bg_saw_dst >> 8) & 0x1F);
-    HDMA4_REG = (uint8_t)(bg_saw_dst & 0xF0);
-    HDMA5_REG = (uint8_t)(bg_saw_blocks - 1u);
-    VBK_REG = 0;
-    SWITCH_ROM(prev_b);
+// The same while the screen is drawn: 3 tiles a line, from the start of its HBlank. VRAM is free then
+// and in the OAM scan after it: 167 dots at least (10 sprites on the line), 3 tiles take 96. Every
+// part sets its bank and registers itself with interrupts off (a line and a half at most), so the
+// music and VBlank interrupts can come between two parts; past line 142 the rest waits for VBlank.
+void spin_hbl(void) __naked {
+    __asm
+        ldh     a, (_VBK_REG + 0)
+        push    af
+        ld      a, (_bg_saw_vbk)
+        ldh     (_VBK_REG + 0), a
+        ldh     a, (__current_bank + 0)
+        push    af
+        ld      hl, #_saw_dmg_dst
+        ld      a, (_bg_saw_blocks)
+        ld      b, a
+    1$:
+        ei
+        nop
+        di
+        ldh     a, (_LY_REG + 0)
+        cp      a, #142
+        jr      C, 2$
+        cp      a, #144
+        jr      C, 1$
+        cp      a, #152
+        jr      NC, 1$
+    2$:
+        push    hl
+        ld      a, (hl+)
+        ldh     (__current_bank + 0), a
+        ld      (_rROMB0), a
+        ld      c, #0x51                ; HDMA1..HDMA4
+        .rept 4
+        ld      a, (hl+)
+        ldh     (c), a
+        inc     c
+        .endm
+        ld      a, (hl)                 ; the tiles left - 1
+        cp      a, #3
+        jr      C, 3$
+        ld      a, #2
+    3$:
+        ld      e, a                    ; this part - 1
+    4$:
+        ldh     a, (_STAT_REG + 0)      ; the picture part of the line, then its end
+        and     a, #3
+        cp      a, #1
+        jr      Z, 6$                   ; (VBlank)
+        cp      a, #3
+        jr      NZ, 4$
+    5$:
+        ldh     a, (_STAT_REG + 0)
+        and     a, #3
+        jr      NZ, 5$
+    6$:
+        ld      a, e
+        ldh     (c), a
+        ld      a, (hl)
+        sub     a, e
+        dec     a
+        ld      (hl), a
+        inc     a                       ; (0xFF: all of it done)
+        jr      Z, 9$
+        dec     hl                      ; 48 bytes on: the target, the source
+        ld      a, (hl)
+        add     a, #48
+        ld      (hl-), a
+        jr      NC, 7$
+        inc     (hl)
+    7$:
+        dec     hl
+        ld      a, (hl)
+        add     a, #48
+        ld      (hl-), a
+        jr      NC, 8$
+        inc     (hl)
+    8$:
+        pop     hl
+        jr      1$
+    9$:
+        inc     hl                      ; the next copy
+        pop     de
+        dec     b
+        jr      NZ, 1$
+        pop     af
+        ldh     (__current_bank + 0), a
+        ld      (_rROMB0), a
+        pop     af
+        ldh     (_VBK_REG + 0), a
+        ei
+        ret
+    __endasm;
 }
 
 // 48 tiles (768 bytes) to VRAM bank 1, 0x9000 (tiles 0..47). Every table is at the start of its bank

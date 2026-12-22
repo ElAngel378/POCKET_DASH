@@ -73,7 +73,7 @@ def title(sky):
     """the sky, the logo, play's corners, the ground and its buttons (the big ones': BTN)"""
     return ([K, sky, shade(sky, 11), W],
             [K, (189, 255, 66), (57, 173, 41), sky],
-            [K, (0, 247, 255), shade(sky, 6), (255, 247, 0)])
+            [K, (0, 247, 255), shade(sky, 11), (255, 247, 0)])
 
 
 btn = [K, (140, 247, 24), (24, 140, 16), (255, 247, 0)]

@@ -27,16 +27,41 @@ GROUND = "ground"
 # What the colours of the CGB palettes that objects use are (src/famidash_bg.c)
 # (1: the small spikes on background spikes, tools/bg_stream.py CGB_ART; only for cells with one)
 COLOURS = {0: ("sky", "dark", "black", "white"), 1: ("sky", "player", "black", "white"), 2: ("sky", "dark", "black", "player"),
-           5: ("sky", "dark", "black", "black"), 6: ("sky", "white", "deep sky", "light sky"),
+           5: ("sky", "player2", "black", "light sky"), 6: ("sky", "white", "deep sky", "light sky"),
            7: ("sky", "player2", "mid sky", "light sky")}   # (7's light sky: palette 6's, so a ring over a hill keeps both)
 # The SGB's tile colour of each (the others: the sky). Both inner shades are black, like Famidash's
 # when a level's colour is dark: the art's own fades then go from black to the sky
 SGB_ROLE = {"player": 1, "player2": 1, "dark": 2, "black": 2, "white": 3}
 # A cell has one palette: a colour it hasn't becomes the nearest one it has
 NEAR = {"player2": ("player", "white"), "player": ("player2", "white"), "white": ("player", "player2")}
-# A cell whose objects fit no one palette: its 8x8 quarters choose between two palettes. Its palette
-# byte is 0x81 | a bit per quarter (1: the pair's second) << 1 | pair << 5. src/graphics/quarter_pals.c
-QUARTER_PAIRS = ((0, 2), (0, 7), (2, 7), (0, 6))
+# Shades of the sky a palette lacks: the nearest it has, in this order (none of them: the sky)
+NEAR_SHADE = {"dark": ("deep sky", "mid sky", "black"), "deep sky": ("dark", "mid sky", "black"),
+              "mid sky": ("dark", "deep sky", "black"), "black": ("deep sky", "dark", "mid sky"),
+              "light sky": ("mid sky", "dark", "deep sky")}
+# A cell whose objects fit no one palette: each 8x8 quarter takes the palette that shows it best. Its
+# palette is a number of 4 palettes (split_code), in the game an index into the level's list of them
+# (tools/bg_stream.py MIXED, src/graphics/quarter_pals.c), at most MIXED_MAX in a level.
+QUARTER_PALS = (0, 2, 7, 5, 6, 1)
+MIXED_MAX = 48      # (of the 64: room for some of them in VRAM bank 1 too)
+# What a pixel in a colour its palette lacks costs: outlines and the player's colours the most, a dark
+# shade a little (it goes to another one or to black)
+LOSS = {"white": 3, "player": 3, "player2": 3, "black": 2, "light sky": 1}
+
+
+def split_code(pals):
+    return 0x10000 | sum(p << (4 * q) for q, p in enumerate(pals))
+
+
+def loss(role, pal):
+    have = COLOURS[pal]
+    if role in have:
+        return 0
+    dark = any(d in have for d in ("dark", "deep sky", "mid sky"))
+    if role in ("dark", "deep sky", "mid sky"):
+        return 0.3 if dark or "black" in have else 1
+    return 1 if role == "black" and dark else LOSS[role]
+
+
 VARIANT_SETS = {None: (None, None), "B": ("B", None), "SB": (None, "B"), "SC": (None, "C"), "NS": (None, None)}
 # metatile ids the engine treats by id: never given another look
 RESERVED = ({0, 12, 24, BG.SAW_CENTER_MT} | set(BG.SAW_METATILES) | BS.CGB_GROUND_LOOK)
@@ -123,6 +148,7 @@ class Composer:
         self.sgb_saws = BG.sgb_saws([[t[y * 8:y * 8 + 8] for y in range(8)] for t in self.bs.sec["SAWS_0"]])
         # cgb -> (key, tf) -> {object quarter: pixels | None | GROUND}
         self.opal = {}
+        self.combos = None
         self.kind = {}
         self.mixed = {}
         self.split = {}
@@ -391,6 +417,8 @@ class Composer:
         for wanted in (role,) + NEAR.get(role, ()):
             if wanted in to:
                 return to.index(wanted)
+        if role in NEAR_SHADE:
+            return next((to.index(d) for d in NEAR_SHADE[role] if d in to), 0)
         return v
 
     def outlined_deco(self, parts):
@@ -417,24 +445,21 @@ class Composer:
         if key in self.split:
             return self.split[key]
         self.split[key] = None
-        if self.outlined_deco(parts):
-            return None
         pals = {self.opal.get(p[0], 0) for p in parts if p[0] not in GO.INVISIBLE}
         if len(pals) < 2 or not all(p in COLOURS for p in pals) or any(p[0] in GO.FADE for p in parts):
             return None
-        shown = self.shown(parts)
-        exact = lambda pal, q: sum(r in COLOURS[pal] for r in shown[q])
         one = self.mixed_palette(parts)
-        best = max(sum(exact(one, q) for q in range(4)), 0)
-        for n, (a, b) in enumerate(QUARTER_PAIRS):
-            mask, total = 0, 0
-            for q in range(4):
-                if exact(b, q) > exact(a, q):
-                    mask |= 1 << q
-                total += max(exact(a, q), exact(b, q))
-            if total > best and 0 < mask < 15:
-                best = total
-                self.split[key] = (0x81 | mask << 1 | n << 5, [(b if mask >> q & 1 else a) for q in range(4)])
+        shown = self.shown(parts)
+        cost = [{p: round(sum(loss(r, p) for r in s), 3) for p in QUARTER_PALS} for s in shown]
+        if self.combos is None:
+            pals = [min(QUARTER_PALS, key=lambda p: (c[p], p != one)) if s else None for c, s in zip(cost, shown)]
+            # (an empty quarter shows the parallax: any palette, so the same as another's)
+            first = next((p for p in pals if p is not None), one)
+            pals = [first if p is None else p for p in pals]
+        else:           # more different ones than a level can have: the best of the most used
+            pals = min(self.combos, key=lambda ps: sum(c[p] for c, p in zip(cost, ps)), default=[one] * 4)
+        if sum(c[p] for c, p in zip(cost, pals)) < sum(c[one] for c in cost):
+            self.split[key] = (split_code(pals) if len(set(pals)) > 1 else pals[0], list(pals))
         return self.split[key]
 
     def shown(self, parts):
@@ -696,6 +721,20 @@ class Composer:
         a metatile of its own (on CGB it looks and collides as before), so an object is painted
         whole while the level has metatile ids left for it, or not at all."""
         from collections import Counter
+        # the palettes per quarter this level uses: all of them, or the MIXED_MAX most used
+        if self.combos is not None:
+            self.split.clear()
+        self.combos = None
+        count = Counter()
+        for cx, cy, parts in novel:
+            for ps in (parts, [p for p in parts if p[0] not in GO.FADE],
+                       [p for p in parts if p[0] != "fd_orb_ring" or (cx * 16 + p[1], cy * 16 + p[2]) not in self.rings]):
+                split = self.quarter_split(ps) if ps else None
+                if split and split[0] & 0x10000:
+                    count[tuple(split[1])] += 1
+        if len(count) > MIXED_MAX:
+            self.combos = [c for c, _ in count.most_common(MIXED_MAX)]
+            self.split.clear()
         used = {m for row in grid for m in row if m >= 0}
         cells, out, warn = {}, {}, []
         # a level without saws gives their ids to its own cells (the engine's saw handling is off there:

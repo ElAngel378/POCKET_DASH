@@ -533,78 +533,142 @@ static uint16_t dz_part(uint16_t c, uint8_t k) {
     return m;
 }
 #define DZ_N (((uint8_t *)step_spr)[60])    // colours dz_mix_asm does
-// dst[i] = DZ_SKY + DZ_T eighths of src[i], DZ_N colours. DZ_T is 2, 4, 6 or 8 (dz_part in C was
+// dst[i] = DZ_SKY + DZ_T eighths of src[i], DZ_N colours. DZ_T is 0, 2, 4, 6 or 8 (dz_part in C was
 // ~30 lines of a double speed frame for the 32 colours of the background)
 static void dz_mix_asm(palette_color_t *dst, const palette_color_t *src) __naked {
     (void)dst; (void)src;
     __asm
-        ; de = dst, bc = src
-        ld      a, (_step_spr + 60)
-        push    af
-    1$:
-        ld      a, (bc)
-        inc     bc
-        ld      l, a
-        ld      a, (bc)
-        inc     bc
-        ld      h, a                    ; hl = the colour
-        push    bc
-        push    de
+        ; de = dst, bc = src: a loop for each DZ_T
+        ld      h, b
+        ld      l, c
         ld      a, (_step_spr + 57)     ; DZ_T
-        bit     3, a
-        jr      NZ, 5$                  ; all of it
-        ld      de, #0
-        ld      b, h
-        ld      c, l
-        srl     b
-        rr      c                       ; bc = colour >> 1
-        bit     2, a
-        jr      Z, 2$
+        ld      b, a
+        ld      a, (_step_spr + 60)     ; DZ_N
+        bit     3, b
+        jp      NZ, 80$
+        bit     2, b
+        jr      Z, 10$
+        bit     1, b
+        jp      NZ, 60$
+    40$:
+        push    af
+        ld      a, (hl+)
+        ld      c, a
+        ld      a, (hl+)
+        srl     a
+        rr      c
+        and     a, #0x3D
+        ld      b, a
         ld      a, c
         and     a, #0xEF
-        ld      e, a
-        ld      a, b
-        and     a, #0x3D
-        ld      d, a                    ; de = half
-    2$:
-        ld      a, (_step_spr + 57)
-        bit     1, a
-        jr      Z, 3$
-        srl     b
-        rr      c                       ; bc = colour >> 2
-        ld      a, b
-        and     a, #0x1C                ; (before the sum: it clears the carry. Green lost 8, a purple flash)
+        ld      c, a                    ; half
+        ld      a, (_step_spr + 58)
+        add     a, c
+        ld      (de), a
+        inc     de
+        ld      a, (_step_spr + 59)
+        adc     a, b
+        ld      (de), a
+        inc     de
+        pop     af
+        dec     a
+        jr      NZ, 40$
+        ret
+    10$:
+        bit     1, b
+        jp      Z, 70$
+    20$:
+        push    af
+        ld      a, (hl+)
+        ld      c, a
+        ld      a, (hl+)
+        srl     a
+        rr      c
+        srl     a
+        rr      c
+        and     a, #0x1C
         ld      b, a
         ld      a, c
         and     a, #0xE7
-        add     a, e
-        ld      e, a
-        ld      a, b
-        adc     a, d
-        ld      d, a                    ; + a quarter
-    3$:
-        ld      h, d
-        ld      l, e
-    5$:
-        ld      a, (_step_spr + 58)     ; + DZ_SKY
-        add     a, l
-        ld      l, a
+        ld      c, a                    ; a quarter
+        ld      a, (_step_spr + 58)
+        add     a, c
+        ld      (de), a
+        inc     de
         ld      a, (_step_spr + 59)
-        adc     a, h
-        ld      h, a
-        pop     de
-        ld      a, l
+        adc     a, b
         ld      (de), a
         inc     de
-        ld      a, h
-        ld      (de), a
-        inc     de
-        pop     bc
         pop     af
         dec     a
-        ret     Z
+        jr      NZ, 20$
+        ret
+    60$:
         push    af
-        jr      1$
+        ld      a, (hl+)
+        ld      c, a
+        ld      a, (hl+)
+        push    hl
+        srl     a
+        rr      c
+        ld      b, a
+        and     a, #0x3D
+        ld      h, a
+        ld      a, c
+        and     a, #0xEF
+        ld      l, a
+        srl     b
+        rr      c
+        ld      a, b
+        and     a, #0x1C               ; (before the sum: it clears the carry. Green lost 8, a purple flash)
+        ld      b, a
+        ld      a, c
+        and     a, #0xE7
+        add     a, l
+        ld      c, a
+        ld      a, b
+        adc     a, h
+        ld      b, a
+        pop     hl                     ; half and a quarter
+        ld      a, (_step_spr + 58)
+        add     a, c
+        ld      (de), a
+        inc     de
+        ld      a, (_step_spr + 59)
+        adc     a, b
+        ld      (de), a
+        inc     de
+        pop     af
+        dec     a
+        jr      NZ, 60$
+        ret
+    70$:
+        push    af
+        ld      bc, #0                  ; the sky alone
+        ld      a, (_step_spr + 58)
+        add     a, c
+        ld      (de), a
+        inc     de
+        ld      a, (_step_spr + 59)
+        adc     a, b
+        ld      (de), a
+        inc     de
+        pop     af
+        dec     a
+        jr      NZ, 70$
+        ret
+    80$:
+        ld      b, a                    ; the colours themselves (DZ_SKY is 0)
+    81$:
+        ld      a, (hl+)
+        ld      (de), a
+        inc     de
+        ld      a, (hl+)
+        ld      (de), a
+        inc     de
+        dec     b
+        jr      NZ, 81$
+        ret
     __endasm;
 }
 static void dz_mix(palette_color_t *dst, const palette_color_t *src, uint8_t n) {
@@ -619,9 +683,7 @@ static void dz_bkg(uint8_t t) {
     step_bkg[12] = famidash_bg_palettes[12]; step_bkg[13] = famidash_bg_palettes[13];
     step_bkg[14] = famidash_bg_palettes[14]; step_bkg[15] = famidash_bg_palettes[15];
     dz_mix(step_bkg + 16, famidash_bg_palettes + 16, 4);
-    dz_mix(step_bkg + 20, famidash_bg_palettes, 2);      // palette 5 (upload_palette)
-    step_bkg[22] = step_bkg[23] = DZ_SKY;
-    dz_mix(step_bkg + 24, shadow_bkg_palettes + 24, 8);
+    dz_mix(step_bkg + 20, shadow_bkg_palettes + 20, 12);  // palettes 5..7 (upload_palette)
 }
 static void dz_spr(uint8_t t) {
     DZ_T = t;

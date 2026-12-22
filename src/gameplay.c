@@ -179,10 +179,18 @@ uint16_t loaded_r;
 // uploaded after it), so no single frame has to pay for a whole column. The
 // column is written >= 6 frames before it can scroll into view.
 #define COL_JOB_STEPS 4
-#define COL_JOB_LY 84u         // the first slice waits from this line on, if it can
+// the first slice waits from line 84 on, if it can; CGB: the others from 108 on, all of them sooner while
+// a row is written (the view climbs or falls: rows can't wait, a column has ~11 frames)
+#define COL_JOB_LY() ((bg_gdma_isr_on && row0_job_pos < 16) ? 60u : col_job_step ? 108u : 84u)
 // Row job: the map row that just entered the VRAM band is written over 2 frames,
 // ROW_JOB_PER_FRAME ring positions per frame (as fast as the camera can move vertically).
 #define ROW_JOB_PER_FRAME BG_RJ_SLOTS
+// CGB: a row's half late in the frame waits for the next one (3 at most) while the view is 2 rows or more
+// from both ends of the band: a row, a column and new tiles in one frame made it late (^ 2: never
+// the frame a waiting column must go on in, COL_JOB_LY)
+#define ROW_JOB_LY 96u
+#define ROW_JOB_WAITS() (bg_gdma_isr_on && LY_REG >= ROW_JOB_LY && ((bg_vbl_frames ^ 2u) & 3u) \
+    && (uint8_t)(cam_row - mt_band) >= 2u && (uint8_t)(mt_band + 15u - (uint8_t)((uint16_t)(cam_py + 143u) >> 4)) >= 2u)
 static uint8_t row0_job_pos = 16; // == 16: idle
 static uint8_t row_job_row;       // map row being written
 static uint8_t band_cam_row = 0xFF; // camera row the band was last checked against
@@ -2101,7 +2109,7 @@ void play_level(uint8_t idx) BANKED {
         // The first slice is the heavy one: late in the frame it waits for the next, as long as no
         // other column waits behind it, 3 frames at most (a column is needed ~11 frames after it is asked for)
         if (col_job_step < COL_JOB_STEPS && !col_job_issued &&
-            (col_job_step || LY_REG < COL_JOB_LY || loaded_r != col_job_col || !(bg_vbl_frames & 3u)) &&
+            ((col_job_step && !bg_gdma_isr_on) || LY_REG < COL_JOB_LY() || loaded_r != col_job_col || !(bg_vbl_frames & 3u)) &&
             prepare_mt_column_slice(col_job_col, level_map, level_map_bank, view_rev, col_job_step)) {
             request_mt_column_slice(col_job_slot, col_job_step);
             col_job_issued = 1;
@@ -2111,7 +2119,8 @@ void play_level(uint8_t idx) BANKED {
         // while this column is built: their tiles go to slots of columns that left the ring, the
         // oldest ring column is ~4 behind the screen (these two take 2 of them), and shared ids
         // change look only 17 columns after their previous look (bg_stream.py, compose.py SHARE_GAP)
-        if (col_job_step != 0 && LY_REG < 92u) BG_STREAM_TO(col_job_col + 2u);
+        // (mostly at the end of the frame, in time really left)
+        if (col_job_step != 0 && LY_REG < (bg_gdma_isr_on ? 60u : 76u)) BG_STREAM_TO(col_job_col + 2u);
         }
 
         PROF_MARK(8);   // band, parallax, palettes, row job requests
@@ -2184,7 +2193,7 @@ void play_level(uint8_t idx) BANKED {
         // The parallax GDMA (768 bytes, ~1.9k dots) is executed by the VBlank
         // interrupt itself the instant VBlank starts (see bg_parallax_phases.c),
         // so it never depends on how late this thread wakes up.
-        if (row0_job_pos < 16 && !row0_job_issued && !mj_switched) {
+        if (row0_job_pos < 16 && !row0_job_issued && !mj_switched && !ROW_JOB_WAITS()) {
             if (mirror_fx_state == MIRROR_FX_CLOSED) {
                 // the view fully closed: the row is all sky (mirror_fx_row), nothing to build
                 bg_rj_x = (uint8_t)(row0_job_pos << 1);
@@ -2255,9 +2264,14 @@ void play_level(uint8_t idx) BANKED {
             }
             enable_interrupts();
         }
-        // (the VBlank came while the trail was drawn, a music tick in it: it showed this frame, go on)
         // (the display off: a mirror portal, above. No VBlank would come)
-        if ((LCDC_REG & LCDCF_ON) && bg_vbl_frames == vb) bg_wait_vbl();
+        if (LCDC_REG & LCDCF_ON) {
+            // the next columns' records in the time left (see above), then CGB's turning tiles
+            if (col_job_step && !mj_switched && !MIRROR_FX_CLOSES() && bg_vbl_frames == vb && LY_REG < 112u) BG_STREAM_TO(col_job_col + 2u);
+            if (bg_gdma_isr_on) saw_idle(vb);
+            // (the VBlank came while the trail was drawn, a music tick in it: it showed this frame, go on)
+            if (bg_vbl_frames == vb) bg_wait_vbl();
+        }
         PROF_MARK(10);  // after VBlank: DMG scroll / VRAM writes, saw animation
         if (dmg_mirror_due && !died) {
             dmg_mirror_due = 0;

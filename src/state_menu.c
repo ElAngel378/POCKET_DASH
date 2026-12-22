@@ -270,8 +270,11 @@ static void build_ground_variants(void) {
 
 // phase = screen x of the first pillar's left edge (pillars are GROUND_PERIOD apart)
 static void ground_rows_hblank(uint8_t phase) __nonbanked;
+#define GROUND_NEXT 0x80u   // SGB title, with the phase: into the map shown next
 BANKREF_EXTERN(menu_ground_map)
 extern const uint8_t menu_ground_map[];   // [phase][row][32]: tools/gen_menu_ground.py
+BANKREF_EXTERN(menu_ground_map_sgb)
+extern const uint8_t menu_ground_map_sgb[];   // the SGB title's: no pillars behind the small buttons
 
 // The 3 rows are written whole (32 columns, contiguous in the map): on DMG with the fast HBlank
 // copy (set_bkg_tiles waits on STAT per byte: ~66 scanlines for these 60 bytes). Columns 20..31
@@ -526,12 +529,21 @@ static void tb_hblank_copy(void) __naked __nonbanked {   // (called with a data 
 
 static void ground_rows_hblank(uint8_t phase) __nonbanked {
     uint8_t prev_bank = _current_bank;
-    SWITCH_ROM(BANK(menu_ground_map));
-    hb_src = menu_ground_map + (uint16_t)phase * (GROUND_ROWS * 32u);
-    // the map shown (SGB title: two, sgb_title_sky)
-    hb_dst = (LCDC_REG & LCDCF_BG9C00) ? (uint8_t *)(0x9CC0u + GROUND_ROW * 32u) : (uint8_t *)(0x9800u + GROUND_ROW * 32u);
-    hb_bursts = GROUND_ROWS * 32 / 8;
-    tb_hblank_copy();
+    const uint8_t *map = menu_ground_map;
+    uint8_t bank = BANK(menu_ground_map);
+    if (sgb_present && !mc_credits) { map = menu_ground_map_sgb; bank = BANK(menu_ground_map_sgb); }
+    SWITCH_ROM(bank);
+    // the map shown (SGB title: two, sgb_title_sky), or with GROUND_NEXT the other one
+    uint8_t second = LCDC_REG & LCDCF_BG9C00;
+    if (phase & GROUND_NEXT) { phase &= (uint8_t)~GROUND_NEXT; second ^= LCDCF_BG9C00; }
+    hb_src = map + (uint16_t)phase * (GROUND_ROWS * 32u);
+    hb_dst = second ? (uint8_t *)(0x9CC0u + GROUND_ROW * 32u) : (uint8_t *)(0x9800u + GROUND_ROW * 32u);
+    for (uint8_t k = GROUND_ROWS; k; k--) {   // (24 of a row's 32 cells: 20 are seen)
+        hb_bursts = 3;
+        tb_hblank_copy();
+        hb_src += 32;
+        hb_dst += 32;
+    }
     SWITCH_ROM(prev_bank);
 }
 
@@ -566,7 +578,7 @@ static void tb_dmg_copy(uint8_t first, uint8_t n, uint8_t scx, uint8_t buf) __no
 // Map cells of the sides. SCX runs 0..255 (the sky repeats every 64 px and the 32 column map is
 // 256 px wide), so a scroll step moves a side's cells by at most one column, wrapping around the
 // map (no jump back at the 64 px wrap, which made that frame rewrite 13 columns and miss a VBlank).
-// A step (tb_dmg_step) writes the button's 5 x 4 cells and the column it left (its sky tiles back)
+// A step (tb_dmg_step) writes the button's 4 x 3 cells and the column it left (its sky tiles back)
 static uint8_t dmg_sky_col[2][8][TB_DMG_ROWS];             // [side][map column & 7]: sky tiles
 
 static void tb_dmg_sky_init(void) {
@@ -613,7 +625,7 @@ static void tb_dmg_plan(uint8_t scx, uint8_t buf) {
     }
 }
 
-// In VBlank, ~3 lines, ~4 with a button across the map's right edge. In C it took up to 7, and the
+// (its numbers: TB_DMG_COLS 4, TB_DMG_ROWS 3). In VBlank, ~2 lines, ~3 with a button across the map's right edge. In C it took up to 7, and the
 // last cells, written in line 0, were lost: wrong sky tiles stayed behind.
 static void tb_dmg_step(void) __naked {
     __asm
@@ -634,9 +646,9 @@ static void tb_dmg_step(void) __naked {
         or      a, a
         ld      a, b
         jr      NZ, 2$
-        ld      de, #28                 ; to the next row
+        ld      de, #29                 ; to the next row
+        .rept 2
         .rept 3
-        .rept 4
         ld      (hl+), a
         inc     a
         .endm
@@ -644,7 +656,7 @@ static void tb_dmg_step(void) __naked {
         inc     a
         add     hl, de
         .endm
-        .rept 4
+        .rept 3
         ld      (hl+), a
         inc     a
         .endm
@@ -652,13 +664,13 @@ static void tb_dmg_step(void) __naked {
         jr      4$
     2$:                                 ; a column at a time
         ld      de, #32
-        ld      c, #5
+        ld      c, #4
     3$:
         ld      b, a
         push    hl
-        .rept 3
+        .rept 2
         ld      (hl), a
-        add     a, #5
+        add     a, #4
         add     hl, de
         .endm
         ld      (hl), a
@@ -690,7 +702,7 @@ static void tb_dmg_step(void) __naked {
         ld      h, d
         ld      l, e
         ld      de, #32
-        .rept 3
+        .rept 2
         ld      a, (bc)
         ld      (hl), a
         inc     bc
@@ -1489,7 +1501,7 @@ GameState update_menu_state(void) BANKED {
 
     // The sky starts where it is drifting to (frame_counter carries over between visits): shown
     // at 0 through the fade-in, it jumped there on the first frame
-    uint8_t sky_scx = setting_parallax_enabled ? (uint8_t)(frame_counter >> 1) : 0u;   // DMG SCX
+    uint8_t sky_scx = (setting_parallax_enabled && setting_show_bg_enabled) ? (uint8_t)(frame_counter >> 1) : 0u;   // DMG SCX (no sky: the side buttons stay in place)
     uint8_t sky_phase = (uint8_t)(-(int8_t)sky_scx) & 63u;                            // CGB
     if (_cpu == CGB_TYPE && setting_show_bg_enabled) {
         sky_upload(sky_phase);
@@ -1533,6 +1545,7 @@ GameState update_menu_state(void) BANKED {
     fade_from_black(2);
     uint8_t prev_joy = joypad();
     uint8_t rainbow_due = 0;
+    uint8_t ground_ready = 0;
 
     while (1) {
         if (_cpu == CGB_TYPE && setting_show_bg_enabled && setting_parallax_enabled) {
@@ -1545,12 +1558,20 @@ GameState update_menu_state(void) BANKED {
         }
         bg_wait_vbl();
         if (popup) WY_REG = hb_wy;
+        // SGB: before the beam is there. A map about to be shown got its ground with its sky (below): a
+        // frame missed right then showed the ground of 2 frames before
+        if (sgb_present && !ground_ready) draw_ground(ground_x);
+        ground_ready = 0;
         if (sgb_present && setting_parallax_enabled) {
             dmg_prep = sgb_title_sky(dmg_prep, (uint8_t)(sky_scx + 1u));
-            if (!dmg_prep) sky_scx++;
+            if (!dmg_prep) {
+                sky_scx++;
+                draw_ground((uint8_t)(((uint8_t)(ground_x - GROUND_SPEED) & (GROUND_PERIOD - 1)) | GROUND_NEXT));
+                ground_ready = 1;
+            }
         }
         if (!popup) mc_update();   // (the box covers the ground: the icon waits, hidden)
-        draw_ground(ground_x);
+        if (!sgb_present) draw_ground(ground_x);
         if (dmg_scroll) {
             // the next scroll position into the buffer not shown, a burst a line, as many as fit
             // before the rest of the loop and VBlank (more, and frames are dropped). A music tick

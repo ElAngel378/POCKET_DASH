@@ -83,7 +83,8 @@ def write_metatile_files(metatiles, out_c, out_h):
 
     lines.append("const uint8_t famidash_metatile_palettes[FAMIDASH_NUM_METATILES] = {")
     for index in range(0, len(metatiles), 16):
-        values = ", ".join(str(mt["palette"]) for mt in metatiles[index:index + 16])
+        # (5, the fake spikes: palette 0 has their colours, bg_stream.py cgb_art)
+        values = ", ".join(str(mt["palette"] if mt["palette"] != 5 else 0) for mt in metatiles[index:index + 16])
         lines.append(f"    {values},")
     lines.append("};")
     lines.append("")

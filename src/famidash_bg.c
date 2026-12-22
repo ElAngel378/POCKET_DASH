@@ -33,8 +33,8 @@ static const uint16_t vibrant_palette_default[20] = {
 palette_color_t famidash_bg_palettes[20];
 palette_color_t famidash_bg_target[20];
 // Only the colours that change are faded: fade_col[k] (k < fade_n) is a colour index, and
-// fade_ch[3k .. 3k+2] its r, g, b channels, each { value 0..31, 8.8 fraction, step lo, step hi }
-typedef struct { uint8_t val, frac, step_lo, step_hi; } FadeCh;
+// fade_ch[3k .. 3k+2] its r, g, b channels, each { step lo, step hi, 8.8 fraction, value 0..31 }
+typedef struct { uint8_t step_lo, step_hi, frac, val; } FadeCh;
 static FadeCh fade_ch[60];
 static uint8_t fade_col[20];
 static uint8_t fade_n;
@@ -121,14 +121,14 @@ static void setup_ch(void) __naked {
         ld      a, (hl+)
         ld      h, (hl)
         ld      l, a
-        ld      a, d
-        ld      (hl+), a                ; val
-        ld      a, #0x80                ; frac: rounds to the nearest step
-        ld      (hl+), a
         ld      a, c
         ld      (hl+), a                ; step lo
         ld      a, b
         ld      (hl+), a                ; step hi
+        ld      a, #0x80                ; frac: rounds to the nearest step
+        ld      (hl+), a
+        ld      a, d
+        ld      (hl+), a                ; val
         ld      a, l
         ld      (_ch_p), a
         ld      a, h
@@ -295,67 +295,49 @@ static void fade_apply(void) __naked {
         inc     de
         push    de
         push    af
-        ld      c, (hl)             ; value
-        inc     hl
-        ld      a, (hl+)            ; fraction
-        add     a, (hl)             ; + step lo
-        inc     hl
-        ld      e, a
-        ld      a, c
-        adc     a, (hl)             ; value + step hi + carry
-        dec     hl
-        dec     hl
-        ld      (hl), e
-        dec     hl
+        ld      a, (hl+)
+        ld      c, a
+        ld      a, (hl+)
+        ld      b, a
+        ld      a, (hl)                 ; fraction + step lo
+        add     a, c
         ld      (hl+), a
-        inc     hl
-        inc     hl
-        inc     hl
+        ld      a, (hl)                 ; value + step hi + carry
+        adc     a, b
+        ld      (hl+), a
         ld      d, a                ; red
-        ld      c, (hl)             ; value
-        inc     hl
-        ld      a, (hl+)            ; fraction
-        add     a, (hl)             ; + step lo
-        inc     hl
-        ld      e, a
-        ld      a, c
-        adc     a, (hl)             ; value + step hi + carry
-        dec     hl
-        dec     hl
-        ld      (hl), e
-        dec     hl
+        ld      a, (hl+)
+        ld      c, a
+        ld      a, (hl+)
+        ld      b, a
+        ld      a, (hl)                 ; fraction + step lo
+        add     a, c
         ld      (hl+), a
-        inc     hl
-        inc     hl
-        inc     hl
-        ld      b, a                ; green
-        ld      c, (hl)             ; value
-        inc     hl
-        ld      a, (hl+)            ; fraction
-        add     a, (hl)             ; + step lo
-        inc     hl
-        ld      e, a
-        ld      a, c
-        adc     a, (hl)             ; value + step hi + carry
-        dec     hl
-        dec     hl
-        ld      (hl), e
-        dec     hl
+        ld      a, (hl)                 ; value + step hi + carry
+        adc     a, b
         ld      (hl+), a
-        inc     hl
-        inc     hl
-        inc     hl
+        ld      e, a                ; green
+        ld      a, (hl+)
+        ld      c, a
+        ld      a, (hl+)
+        ld      b, a
+        ld      a, (hl)                 ; fraction + step lo
+        add     a, c
+        ld      (hl+), a
+        ld      a, (hl)                 ; value + step hi + carry
+        adc     a, b
+        ld      (hl+), a
         add     a, a                ; blue << 2
         add     a, a
         ld      c, a
-        ld      a, b
+        ld      a, e
         rrca
         rrca
         rrca
         and     a, #3               ; green >> 3
         or      a, c
         ld      c, a                ; high byte
-        ld      a, b
+        ld      a, e
         swap    a
         add     a, a
         and     a, #0xE0            ; (green & 7) << 5
@@ -363,13 +345,10 @@ static void fade_apply(void) __naked {
         ld      e, a                ; low byte
         pop     af
         push    hl
-        ld      l, a
-        ld      h, #0
-        add     hl, hl
-        ld      a, l
+        add     a, a
         add     a, #<_famidash_bg_palettes
         ld      l, a
-        ld      a, h
+        ld      a, #0
         adc     a, #>_famidash_bg_palettes
         ld      h, a
         ld      (hl), e
@@ -406,19 +385,19 @@ static palette_color_t add_sky(palette_color_t a, palette_color_t b) {
 }
 
 // shadow_bkg_palettes' palettes 5..7, from the level palettes (not stored there, see upload_palette):
-// 5 (fake spikes, Famidash PAL_3): sky, darker sky, black, black
+// 5 (decorations in the player's colour 2 with something black, tools/compose.py): sky, accent 2, black,
+//   palette 6's colour 3
 // 6 (GDA's background shades: 1.6 blocks, wave hills): sky, outline colour, sky at a quarter, 3/8 of
 //   the way from the sky to the outline colour (GDA: 30..50 %, tools/gd_objects.py SHADES)
 // 7 (the fading objects' faded look, bg_stream.c: colours 2, 3 of palette 0 most of the way to the
 //   sky): sky, accent 2 (the decorations in the player's colour 2: tools/compose.py), 3/4 sky, and
 //   palette 6's colour 3 (3/8 of the way to the outline colour): a cell where a player colour 2
 //   decoration meets a wave hill shows both in this palette
-static void shadow_fake_spike_palette(void) {
+static void shadow_extra_palettes(void) {
     shadow_bkg_palettes[20] = shadow_bkg_palettes[24] = shadow_bkg_palettes[28] = famidash_bg_palettes[0];
-    shadow_bkg_palettes[21] = famidash_bg_palettes[1];
-    shadow_bkg_palettes[22] = shadow_bkg_palettes[23] = 0;
+    shadow_bkg_palettes[22] = 0;
     shadow_bkg_palettes[25] = famidash_bg_palettes[3];
-    shadow_bkg_palettes[29] = add_sky(famidash_bg_accent2, famidash_bg_palettes[0]);
+    shadow_bkg_palettes[21] = shadow_bkg_palettes[29] = add_sky(famidash_bg_accent2, famidash_bg_palettes[0]);
     const uint8_t *s = (const uint8_t *)famidash_bg_palettes;
     uint8_t sr = s[0] & 31u, sg = (uint8_t)((s[0] >> 5) | (s[1] << 3)) & 31u, sb = (s[1] >> 2) & 31u;
     uint8_t r = s[6] & 31u, g = (uint8_t)((s[6] >> 5) | (s[7] << 3)) & 31u, b = (s[7] >> 2) & 31u;
@@ -430,7 +409,7 @@ static void shadow_fake_spike_palette(void) {
     // channels: it is also these tiles' STRIPES colour, which must match the other stripes)
     shadow_bkg_palettes[30] = famidash_bg_palettes[1];
     r = (uint8_t)(r + r + r); g = (uint8_t)(g + g + g); b = (uint8_t)(b + b + b);
-    shadow_bkg_palettes[27] = shadow_bkg_palettes[31] =
+    shadow_bkg_palettes[23] = shadow_bkg_palettes[27] = shadow_bkg_palettes[31] =
         RGB((uint8_t)((r3 + sr + sr + r) >> 3), (uint8_t)((g3 + sg + sg + g) >> 3), (uint8_t)((b3 + sb + sb + b) >> 3));
 }
 
@@ -439,14 +418,19 @@ void famidash_bg_fade_step(void) BANKED {
     if (fade_restart) {
         // set up over this frame and the next one, first step on the one after (spreads the work:
         // the set-up took ~1/5 of a CGB frame, and a trigger mostly fires at a portal, on its
-        // busiest frame). A frame already this late waits for the next one (at most 2 frames).
-        // fade_restart 1..3: the first half to do, 4: the second
+        // busiest frame). A frame already this late waits for the next one (each half at most 2 frames).
+        // fade_restart 1..3: the first half to do, 4..6: the second
+        uint8_t late = (LY_REG >= 84u && LY_REG < 144u);
         if (fade_restart >= 4u) {
+            if (late && fade_restart < 6u) {
+                fade_restart++;
+                return;
+            }
             fade_restart = 0;
             start_fade_rest();
             return;
         }
-        if (LY_REG >= 96u && LY_REG < 144u && fade_restart < 3u) {
+        if (late && fade_restart < 3u) {
             fade_restart++;
             return;
         }
@@ -461,10 +445,10 @@ void famidash_bg_fade_step(void) BANKED {
         memcpy(famidash_bg_palettes, famidash_bg_target, sizeof(famidash_bg_target));
         // the pause box and the death fade start from shadow_bkg_palettes
         memcpy(shadow_bkg_palettes, famidash_bg_palettes, 20 * sizeof(palette_color_t));
-        shadow_fake_spike_palette();
+        shadow_extra_palettes();
     } else {
         fade_apply();
-        shadow_fake_spike_palette();   // (palette 7 follows the sky: it is uploaded from there)
+        shadow_extra_palettes();   // (palette 7 follows the sky: it is uploaded from there)
     }
     famidash_bkg_palettes_dirty = 1;
 }
@@ -474,7 +458,7 @@ void famidash_bg_set_now(const palette_color_t *pal) BANKED {
     memcpy(famidash_bg_target, pal, sizeof(famidash_bg_target));
     memcpy(famidash_bg_palettes, pal, sizeof(famidash_bg_target));
     memcpy(shadow_bkg_palettes, pal, 20 * sizeof(palette_color_t));
-    shadow_fake_spike_palette();
+    shadow_extra_palettes();
     famidash_fade_left = 0;
     fade_restart = 0;
 }
@@ -485,7 +469,7 @@ static palette_color_t bg_accent = RGB(15, 31, 0);
 
 void famidash_set_bg_accent(palette_color_t c, palette_color_t c2) BANKED {
     famidash_bg_accent2 = c2;
-    shadow_bkg_palettes[29] = add_sky(c2, famidash_bg_palettes[0]);
+    shadow_bkg_palettes[21] = shadow_bkg_palettes[29] = add_sky(c2, famidash_bg_palettes[0]);
     bg_accent = c;
     // (and colour 1 of palette 1)
     famidash_bg_target[11] = famidash_bg_target[5] = add_sky(c, famidash_bg_target[8]);
@@ -667,7 +651,7 @@ void famidash_apply_outline_trigger(uint8_t n) BANKED {
     famidash_bg_palettes[7] = c;
     shadow_bkg_palettes[3] = c;
     shadow_bkg_palettes[7] = c;
-    shadow_fake_spike_palette();
+    shadow_extra_palettes();
     famidash_bkg_palettes_dirty = 1;
 }
 

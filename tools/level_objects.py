@@ -646,7 +646,7 @@ GROUND, GROUND_DARK, CUBE_1, CUBE_2 = (74, 205, 32, 255), (41, 115, 0, 255), (74
 PALETTES = {0: (DARKER_SKY, BLACK, WHITE),
             1: (GROUND, GROUND_DARK, WHITE),                    # ground
             2: (DARKER_SKY, BLACK, CUBE_1),                     # background deco
-            5: (DARKER_SKY, BLACK, BLACK),                      # fake
+            5: (CUBE_2, BLACK, (255, 255, 255, 64)),            # player colour 2 with black
             6: (WHITE, (0, 0, 0, 191), (255, 255, 255, 96)),    # background shades
             7: (CUBE_2, DARKER_SKY, (255, 255, 255, 64))}       # player colour 2
 TILESET_BACKGROUND = "#084ac5"      # the default sky, in Tiled's Tilesets panel
