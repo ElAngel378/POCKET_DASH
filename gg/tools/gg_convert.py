@@ -40,7 +40,7 @@ SRC = {
     2: ("S", "D", "K", "A"),
     3: ("S", "P1", "P2", "P2"),
     4: ("W", "G", "G18", "G9"),
-    5: ("S", "D", "K", "K"),
+    5: ("S", "A2", "K", "M"),
     6: ("S", "O", "Q", "M"),
     7: ("S", "A2", "D", "M"),
 }
@@ -63,15 +63,13 @@ SPR_SRC = {
 }
 SPR_BASE = ["S", "sSEC", "sPRI", "sK", "sW", "sGRN", "sCY", "sOR", "sGO", "sPK", "sRD", "sOR2", "sCY2", "sLB"]
 SPR_MERGE = [("sCY2", "sCY"), ("sOR2", "sOR"), ("sLB", "sW")]   # (0,236,240) ~ (0,255,255), ...
-QUARTER_PAIRS = ((0, 2), (0, 7), (2, 7), (0, 6))   # tools/compose.py, src/graphics/quarter_pals.c
 
 
 def quarter_pals(v):
-    """CGB palette byte of a cell -> the CGB palette of each of its 4 quarters"""
-    if v & 0x81 == 0x81:
-        a, b = QUARTER_PAIRS[(v >> 5) & 3]
-        mask = (v >> 1) & 15
-        return [b if mask >> q & 1 else a for q in range(4)]
+    """CGB palette number of a cell (tools/bg_stream.py) -> the CGB palette of each of its 4 quarters"""
+    if v & BS.MIXED:                    # 4 bits a quarter (tools/compose.py split_code)
+        return [v >> (4 * q) & 7 for q in range(4)]
+    assert v < 128, "a palette number of a kind this converter doesn't know: %x" % v
     return [v & 7] * 4
 
 
