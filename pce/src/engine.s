@@ -878,6 +878,10 @@ turn_over:
         lda mirror
         sta turned
         jsr _screen_off
+        lda #GAME_BANK
+        map 4
+        lda #DATA_BANK
+        tam #1<<6
         jsr _ground_up
         jsr clear_slots
         jsr all_columns
@@ -967,10 +971,13 @@ work:   stz flag
         jmp turn_over
 :       jsr places
         jsr stream
-        jsr sprites_up
+        lda _brick
+        beq :+
+        jsr brick_out
+:       jsr sprites_up
         lda #1
         sta ready
-        bra main
+        jmp main
 @leave: rts
 
 ; ---------------------------------------------------------------- the background behind the objects
@@ -1970,6 +1977,63 @@ row_next:
         inc tx+1
 :       clc
         rts
+
+; a brick has broken: only background from here on in the 2 x 2 tiles of cell _brick_x, _brick_y
+.export _brick, _brick_x, _brick_y
+.bss
+_brick:   .res 1
+_brick_x: .res 2
+_brick_y: .res 1
+.segment "CODE"
+brick_out:
+        stz _brick
+        lda _brick_x
+        asl
+        sta tx
+        lda _brick_x+1
+        rol
+        sta tx+1
+        jsr @col
+        inc tx
+@col:   lda cr                  ; in the window?
+        cmp tx
+        lda cr+1
+        sbc tx+1
+        bcc @x
+        lda _brick_y
+        asl
+        sta ty
+        jsr bat_col
+        jsr @tile
+        inc ty
+@tile:  lda ty
+        sec
+        sbc wt
+        cmp #WIN
+        bcs @x
+        lda ty
+        and #63
+        tax
+        lda row6,x
+        clc
+        adc tc
+        sta out
+        txa
+        jsr read_at
+        ldx a:VDC_LO
+        lda a:VDC_HI
+        and #$0F
+        cmp #>(V_SLOTS >> 4)
+        bne :+
+        unref
+:       lda ty
+        and #63
+        jsr map_at
+        lda out
+        sta a:VDC_LO
+        lda #>(V_SKY >> 4)
+        sta a:VDC_HI
+@x:     rts
 
 clear_slots:
         clx

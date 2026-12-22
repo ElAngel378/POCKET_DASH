@@ -60,7 +60,7 @@ def cell_look(parts):
             ground = None
             if key in GO.CGB_RECOLOUR:
                 px = [GO.CGB_RECOLOUR[key].get(v, v) for v in px]
-            pal = PALS[co.opal[key]]
+            pal = PALS.get(co.opal[key], PALS[0])       # (4, the ground's: only fd_fake_block)
             opaque = (co.kind[key] == "solid" and key not in GO.OUTLINE and key not in GO.GDA_KEYS) or key in compose.FILLS
             for i in range(64):
                 if opaque or px[i]:

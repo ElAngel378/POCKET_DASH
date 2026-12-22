@@ -52,8 +52,12 @@ extern u8 activated[128], anim4, anim6, pulse, coins_had, plx, new_song, plain;
 extern u16 obj_top;
 extern u8 satb[512];
 extern u16 colours[256];
+extern const u8 sprite_colours[256];
 extern u8 v_bank;
 extern u16 v_from, v_to, v_len;
+
+extern u8 brick, brick_y;        /* a brick breaks: its cell in the level */
+extern u16 brick_x;
 
 void load_window(void);
 void draw_objects(void);

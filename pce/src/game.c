@@ -4,13 +4,12 @@
  * fixed point, 714/256 pixels a frame, levels as maps of 64 rows with their last row at the bottom.
  * Only the screen is larger: 256 x 224 instead of 160 x 144.
  */
-#include "engine.h"
+#include "game.h"
 #include "vram.h"
 
 #pragma code-name("GAME")
 #pragma rodata-name("GAME")
 
-enum { CUBE, SHIP, BALL, UFO };
 
 #define GRAVITY 108
 #define JUMP_FORCE (-1436)
@@ -35,15 +34,13 @@ enum { CUBE, SHIP, BALL, UFO };
 
 #define SCROLL_SPEED 714
 #define SCREEN_X 80             /* the player's place on the screen */
-#define VIEW_H 224u
 #define MAP_Y0 768u             /* world y of the lowest collision window */
 #define GROUND_Y 1024u
 #define CAM_MAX (GROUND_Y + 48u - VIEW_H)
 #define ZONE_TOP 64             /* the cube moves freely between these rows of the screen */
 #define ZONE_BOTTOM 144
 #define CAM_STEP 8
-#define DEATH_FRAMES 38
-#define END_FRAMES 90
+#define END_FRAMES 200
 
 /* collision types (include/collision.h) */
 #define COL_DEATH_RIGHT 1
@@ -88,8 +85,12 @@ u8 dead, joy, last_joy, ball_switched, orb_buffered, orbed;
 u8 step, step_t;                /* the turn of the picture: 24 a turn, and 21sts of one */
 u16 cam_py;                     /* the picture's top in the world */
 u8 mode_shown;
-static u16 cam_px_max, top_px, portal_y, acc_w;
+u16 cam_px_max;
+int player_x, player_y;
+u8 practice, paused;
+static u16 top_px, portal_y, acc_w;
 static u8 cached_ok, end_t, mirrored, complete;
+static int end_px, end_py;
 static u16 cached_col;
 static u8 draw_dy, draw_was_flipped, cube_mirror;
 static u8 angle, angle_shown, turn_step;
@@ -113,6 +114,22 @@ static const u8 saw_col[] = SAW_COL;           /* of KIND_SAW + n: collision typ
 static const u8 saw_part[] = SAW_PART;
 static const s8 saw_core[16][3] = SAW_CORE;     /* centre x, y, radius */
 static const u8 sq[16] = { 0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225 };
+
+#define BRICKS 16
+static u8 broken_n, broken_y[BRICKS];
+static u16 broken_x[BRICKS];
+/* the brick at qx, qy: only the wall in front breaks */
+static void brick_break(void)
+{
+    win[(u8)((u8)(((u8)px & 15) + qx) & 0x10) | (u8)((u8)qy >> 4)] = 0;
+    brick_x = (px + qx) >> 4;
+    brick_y = (u8)((y_base + qy) >> 4) - (64 - lv_h);
+    brick = 1;
+    if (broken_n < BRICKS) {
+        broken_x[broken_n] = brick_x;
+        broken_y[broken_n++] = brick_y;
+    }
+}
 
 /* the kind of cell at the player's x + qx, y qy (both in the window) */
 static void cell(void)
@@ -385,7 +402,11 @@ static void player_update(void)
     front = mini ? (mode == CUBE ? (flipped ? 10 : 5) : 7) : 8;
     qy = y0 + front;
     c = col_at(box_r);
-    if (SOLID(c)) { DIE(); }
+    if (SOLID(c)) {
+        qx = box_r;
+        if (!((u16)qy & 0xFF00) && (cell(), qk == COL_BREAKABLE)) brick_break();
+        else { DIE(); }
+    }
     if (spike(box_r)) { DIE(); }
     q = mini ? spikes_mini[0] : spikes[0];
     for (i = 5; i; --i) {
@@ -441,7 +462,25 @@ static void player_update(void)
     last_joy = joy;
 }
 
+/* the bricks broken in this try read as empty */
+static void bricks_out(void)
+{
+    static u8 i, c, r;
+    for (i = 0; i < broken_n; ++i) {
+        c = broken_x[i] - cx;
+        r = broken_y[i] - cy;
+        if (c < 2 && r < 16) win[(u8)(c << 4) | r] = 0;
+    }
+}
+
 /* ---------------------------------------------------------------- objects */
+
+/* the speed / 2 towards 0 (cc65's own / 2 of a negative number rounds down) */
+static void halve(void)
+{
+    if (vel.w < 0) ++vel.w;
+    vel.w >>= 1;
+}
 
 /* [mini][yellow orb, yellow pad, pink orb, pink pad, red pad][mode] */
 static const int force[2][5][4] = {
@@ -475,7 +514,7 @@ static void __fastcall__ gravity_to(u8 up)
 {
     if (flipped != up) {
         flipped = up;
-        vel.w /= 2;
+        halve();
     }
 }
 
@@ -492,7 +531,7 @@ static void __fastcall__ touch(u8 id)
     case 0: case 1: case 2: case 3:                     /* cube, ship, ball, UFO */
         BOX(0, 16, -3, 52);
         if (touches()) {
-            if (id && id != mode) vel.w /= 2;
+            if (id && id != mode) halve();
             mode = id;
             portal_y = oy;
             *act = 1;
@@ -725,6 +764,8 @@ static void draw_player(void)
         }
     }
     if (mirror) x = 240 - x;
+    if (complete) { x += player_x - end_px; y += player_y - end_py; }
+    else { player_x = mirror ? 240 - plx : plx; player_y = y; }
     x += 32;
     y += 64;
     w = PLAYER_PATTERN + ((u16)n << 1);
@@ -748,12 +789,20 @@ void ground_up(void)
 
 void game_begin(void)
 {
+    static u8 n;
     v_from = 0; v_to = V_SLOTS; v_len = V_GROUND - V_SLOTS;
     vram_fill();
     mirror = 0;
     ground_up();
     LOAD(R_SPRITES, V_SPRITES);
     LOAD(R_PLAYER, V_PLAYER);
+    LOAD(R_FX, V_FX);
+    n = 0;
+    do {
+        ((u8 *)colours)[n] = sprite_colours[n];
+        ((u8 *)colours)[n + 256] = 0;
+    } while (++n);
+    set_colours(1);
     attempts = 0;
     coins_had = 0;
 }
@@ -795,6 +844,10 @@ void game_start(void)
     for (i = 0; i < 128; ++i) activated[i] = 0;
     new_song = 1;
     plx = 0;
+    paused = 0;
+    broken_n = brick = 0;
+    fx_start();
+    hud();
     draw_player();
     draw_objects();
 }
@@ -803,7 +856,7 @@ static void draw(void)
 {
     if (++anim_t4 >= 5) { anim_t4 = 0; anim4 = (anim4 + 1) & 3; }
     if (++anim_t6 >= 5) { anim_t6 = 0; if (++anim6 >= 6) anim6 = 0; }
-    if (!dead) draw_player();
+    if (!dead && complete != 2) draw_player();
     draw_objects();
 }
 
@@ -813,16 +866,50 @@ u8 game_frame(void)
     static u8 d;
     static u16 room;
 
-    if (pad & PAD_SEL) return 2;
+    sfx_tick();
+    if (paused) {
+        if (pad & PAD_UP && pause_at) --pause_at;
+        if (pad & PAD_DOWN && pause_at < 2) ++pause_at;
+        if (pad & (PAD_RUN | PAD_I)) {
+            if (pad & PAD_RUN || !pause_at) { paused = 0; music_pause(0); }
+            else return 3 - pause_at;
+        }
+        if (pad & PAD_SEL) return 2;
+        if (paused) pause_draw();
+        --anim_t4; --anim_t6;                           /* (nothing moves) */
+        draw();
+        last_joy = held;
+        return 0;
+    }
     if (dead) {
+        hud();
+        death_draw(end_t);
         if (++end_t >= DEATH_FRAMES) return 1;
         draw();
         return 0;
     }
     if (complete) {
-        if (++end_t >= END_FRAMES) return 2;
+        ++end_t;
+        if (complete == 1) {
+            hud();
+            if (!pull(end_t)) {
+                complete = 2;
+                end_t = 0;
+                sfx(SFX_DONE);
+            }
+            step_t += 10;
+            if (step_t >= 21) { step_t -= 21; if (++step >= 24) step = 0; }
+        } else {
+            end_draw(end_t);
+            if (end_t >= END_FRAMES || end_t > 40 && pad & (PAD_I | PAD_RUN)) return 2;
+        }
         draw();
         return 0;
+    }
+    if (pad & PAD_RUN) {
+        paused = 1;
+        pause_at = 0;
+        music_pause(1);
     }
     joy = held;
 
@@ -832,7 +919,14 @@ u8 game_frame(void)
         acc_w &= 0xFF;
         if (px > cam_px_max) px = cam_px_max;
         if (px > SCREEN_X) ++drift;
-    } else complete = 1;
+    } else {
+        complete = 1;
+        end_px = player_x;
+        end_py = player_y;
+        end_begin();
+        draw();
+        return 0;
+    }
     if ((joy & (PAD_I | PAD_UP)) && !(last_joy & (PAD_I | PAD_UP)) && vel.w && mode != UFO && mode != SHIP) orb_buffered = 1;
     objects();
     mirror = mirrored ? 0x3F : 0;
@@ -857,14 +951,16 @@ u8 game_frame(void)
         cached_ok = 1;
         cy = (u8)(y_base >> 4) - (64 - lv_h);
         load_window();
+        if (broken_n) bricks_out();
     }
     player_update();
     if (noclip && dead) { dead = 0; ++hits; }
-    if (dead) song_stop();
+    if (dead) { song_stop(); sfx(SFX_CRASH); }
     else camera();
     cam = px > SCREEN_X ? px - SCREEN_X : 0;
     plx = px < SCREEN_X ? px : SCREEN_X;
     camy = cam_py - top_px;
+    hud();
     draw();
     return 0;
 }

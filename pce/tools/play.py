@@ -7,12 +7,17 @@ Frames count from the game's first picture. --log: names of engine.s / game.c (`
 every --each frames.
 """
 import argparse
+import os
 import subprocess
 import tempfile
 from pathlib import Path
 
 from build_jukebox import OUT, PCE
 from check_player import MESEN
+
+if os.environ.get("PCE_BUILD"):                         # a copy of the build (snapshot), so that a check can go on during the next
+    OUT = Path(os.environ["PCE_BUILD"])
+ROM = OUT / "POCKETDASH.pce" if os.environ.get("PCE_BUILD") else PCE / "bin/POCKETDASH.pce"
 
 LUA = """
 local M, cpu = emu.memType.pceMemory, emu.cpuType.pce
@@ -56,7 +61,7 @@ def run(frames, press=(), shots=(), log=(), each=1, extra="", rom=None, timeout=
     s = s.replace("@EXTRA@", extra)
     with tempfile.TemporaryDirectory() as tmp:
         r, lua = Path(tmp) / f"g{abs(hash((s, frames))) % 10 ** 8}.pce", Path(tmp) / "t.lua"
-        r.write_bytes(Path(rom or PCE / "bin/POCKETDASH.pce").read_bytes())
+        r.write_bytes(Path(rom or ROM).read_bytes())
         lua.write_text(s)
         (OUT / "last.lua").write_text(s)
         out = subprocess.run([MESEN, "--testrunner", str(r), str(lua)], capture_output=True, text=True, timeout=timeout).stdout.splitlines()

@@ -14,6 +14,7 @@ from concurrent.futures import ProcessPoolExecutor
 import level_art as A
 import level_compile as C
 import level_pack as L
+import screens
 import sprites as S
 from build_jukebox import CC65, OUT, PAGE, PCE, SONGS, byte_lines, pack_songs
 
@@ -152,6 +153,7 @@ def tables(names, heads, sheet, objs, song_text):
             b += [x & 255, y & 255, w & 255, w >> 8, 0x80 | pal, (8 if turn & S.FX else 0) | (0x80 if turn & S.FY else 0)]
         t += f"pic{i}:\n{byte_lines(b)}\n"
     kind = {i: objs.get(i, (255, 0)) for i in range(256)}
+    t += ".export _sprite_colours\n_sprite_colours:\n" + byte_lines(b"".join(c.to_bytes(2, "little") for c in S.colours() + screens.fx_colours())) + "\n"
     t += "obj_kind:\n" + byte_lines([5 if i in (5, 6, 11) else kind[i][0] for i in range(256)]) + "\n"
     t += "obj_pic:\n" + byte_lines([kind[i][1] for i in range(256)]) + "\n"
     return t
@@ -184,11 +186,13 @@ def main():
     v_player = V_SPRITES + 64 * len(sheet.patterns)
     player = S.Sheet()
     player.patterns = S.player()
+    fx = S.Sheet()
+    fx.patterns, fx_at, fx_tables = screens.fx()
     h = {"PLAYER_PATTERN": v_player >> 5, "FLAG_SAWS": FLAG_SAWS, "V_SLOTS": V_SLOTS, "V_GROUND": V_GROUND, "V_SPRITES": V_SPRITES, "V_PLAYER": v_player,
          "P_CUBE": S.CUBE, "P_SHIP": S.SHIP, "P_BALL": S.BALL, "P_UFO": S.UFO, "P_MINI": S.MINI, "P_MINI_CUBE": S.MINI_CUBE,
-         "V_FREE": v_player + 64 * len(player.patterns), "LEVELS": len(packs)}
-    for n, d in (("GROUND", C.ground_tiles()[0]), ("GROUND_REV", C.ground_tiles(True)[0]), ("SPRITES", sheet.data()), ("PLAYER", player.data()),
-                 ("COLOURS", b"".join(c.to_bytes(2, "little") for c in S.colours()))):
+         "V_FX": v_player + 64 * len(player.patterns), "FX_PATTERN": (v_player >> 5) + 2 * len(player.patterns),
+         "V_FREE": v_player + 64 * (len(player.patterns) + len(fx.patterns)), "LEVELS": len(packs)}
+    for n, d in (("GROUND", C.ground_tiles()[0]), ("GROUND_REV", C.ground_tiles(True)[0]), ("SPRITES", sheet.data()), ("PLAYER", player.data()), ("FX", fx.data())):
         b, o = rom.add(d)
         h |= {f"R_{n}_BANK": b, f"R_{n}": o, f"R_{n}_SIZE": len(d)}
     if h["V_FREE"] > 0x8000:
@@ -197,18 +201,20 @@ def main():
     heads = [add_level(rom, p, songs) for p in packs]
     rom.align()
     text = "/* made by build_game.py */\n" + "".join(f"#define {k} {v}u\n" for k, v in h.items())
+    text += "".join(f"#define {k} {v}u\n" for k, v in fx_at.items())
     pairs = list(saw_kinds) or [(4, 0)]
     text += "#define SAW_COL { %s }\n" % ", ".join(str(c) for _, c in pairs)
     text += "#define SAW_PART { %s }\n" % ", ".join(str(SAW_IDS.index(m)) for m, _ in pairs)
     text += "#define SAW_CORE { %s }\n" % ", ".join("{ %d, %d, %d }" % SAW_CORE[m] for m in SAW_IDS)
     (OUT / "vram.h").write_text(text)
+    (OUT / "fx_tables.h").write_text(fx_tables)
     (OUT / "game.inc").write_text("".join(f"{k} = {v}\n" for k, v in inc.items()))
     song_banks, song_text, wave_bank, _ = pack_songs(list(songs), FIRST + len(rom.data) // PAGE)
     rom.data += song_banks
     (OUT / "game_tables.s").write_text(tables(names, heads, sheet, objs, song_text))
     (OUT / "game.cfg").write_text(CFG % {"o": OUT.as_posix(), "wave": wave_bank})
     objs_ = []
-    for src in (PCE / "src/engine.s", PCE / "src/music.s", OUT / "game_tables.s", compile_c(PCE / "src/game.c"), compile_c(PCE / "src/menu.c")):
+    for src in (PCE / "src/engine.s", PCE / "src/music.s", OUT / "game_tables.s", compile_c(PCE / "src/game.c"), compile_c(PCE / "src/effects.c"), compile_c(PCE / "src/menu.c")):
         objs_.append(OUT / f"game_{src.stem}.o")
         subprocess.run([CC65 / "ca65.exe", "-g", "--cpu", "huc6280", "-I", OUT, "-I", PCE / "src", "-l", OUT / f"game_{src.stem}.lst", src, "-o", objs_[-1]], check=True)
     subprocess.run([CC65 / "ld65.exe", "-C", OUT / "game.cfg", *objs_, LIB, "-o", OUT / "game_x.bin", "-m", OUT / "game.map", "-Ln", OUT / "game.lbl"], check=True)

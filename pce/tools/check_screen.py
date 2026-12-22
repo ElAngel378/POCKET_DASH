@@ -121,7 +121,7 @@ def judge(job):
 
 
 def rom_without_sprites(path):
-    d = bytearray((play.PCE / "bin/POCKETDASH.pce").read_bytes())
+    d = bytearray(play.ROM.read_bytes())
     at = bytes([0x03, 0x05, 0x13, 0xCC, 0x23, 0x00])
     if d.count(at) != 1:
         raise SystemExit("the picture's switch was not found in the ROM")
