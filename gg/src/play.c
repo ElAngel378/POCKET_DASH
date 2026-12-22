@@ -1492,6 +1492,7 @@ static void player_draw(void) {
     s[0] = x; s[1] = 0;
     if (player.mini && player.mode == MODE_CUBE) { sat_n = n + 1u; return; }     // (one sprite wide)
     s[2] = (uint8_t)(x + 8u); s[3] = 2;
+    if (view_rev && player.mode == MODE_CUBE) { s[1] = 2; s[3] = 0; }   // (never mirrored; sprites_turn swaps the halves)
     sat_n = n + 2u;
 }
 
@@ -1951,7 +1952,7 @@ again:
         // the parallax; not while the curtain closes or the other view loads (every colour is the sky's then)
         uint8_t m = blocks;
         if (setting_parallax_enabled && setting_show_bg_enabled && fx != FX_CLOSE && fx != FX_CLOSED && fx != FX_LOAD) {
-            sky_step(view_rev ? (uint8_t)((uint8_t)view + sky_drift) : (uint8_t)((uint8_t)view - sky_drift));
+            sky_step((uint8_t)((uint8_t)view - sky_drift));     // (the mirrored view too: its tiles are flipped)
             if (sky_n) m += (sky_n > 17u) ? 14u : 8u;       // (what it takes of TILES_A_FRAME)
         }
 

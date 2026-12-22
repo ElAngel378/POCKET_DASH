@@ -118,10 +118,13 @@ uint8_t *end_cut(const uint8_t *src) {
     const uint8_t *m = view_rev ? right : left;
     l = m[(n > 8u) ? 8u : n];
     r = m[(n > 8u) ? (uint8_t)(n - 8u) : 0];
+    if (player.mode == MODE_CUBE) {
+        if (player.mini) r = 0;         // (its picture has only the left half)
+        else if (view_rev) { uint8_t k = l; l = r; r = k; }     // (its halves change places: player_draw)
+    }
     uint8_t *p = scratch_buf;           // (the collision table was there: no physics any more)
     uint8_t i;
     for (i = 64u; i; i--) *p++ = *src++ & l;
-    if (player.mini && player.mode == MODE_CUBE) r = 0;     // (its picture has only the left half)
     for (i = 64u; i; i--) *p++ = *src++ & r;
     return scratch_buf;
 }
