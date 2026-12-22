@@ -241,11 +241,31 @@ def player(icon=0):
     f = frames(c_array("src/graphics/cube_icon_frames.c", "cube_icon_frames"))
     small = c_array("src/graphics/mini_cube_frames.c", "mini_cube_frames")
     m = []
-    t = gb_tiles(small)
+    t = gb_tiles(small[32 * 12 * 32:])         # (the game's own mini cube)
     for k in range(12):
         a, b = t[2 * k], t[2 * k + 1]
         m.append([tuple(r + [0] * 8) for r in a + b])
     return f + m
+
+
+def planes2(px):
+    """rows of 16 colours below 4 -> planes 0 and 1 of a sprite pattern"""
+    return b"".join(sum((c >> k & 1) << (15 - x) for x, c in enumerate(r)).to_bytes(2, "little") for k in (0, 1) for r in px)
+
+
+def icons():
+    """-> ([pictures of each icon, 64 bytes each], [half of the spin is enough], mini pictures, mini set of each icon)"""
+    own = frames(c_array("src/graphics/cube_icon_frames.c", "cube_icon_frames"))[:24]
+    fd = [p for i in range(5) for p in frames(c_array(f"src/graphics/cube_fd_frames_{i}.c", f"cube_fd_frames_{i}"))]
+    turn = lambda p: [tuple(r) for r in zip(*p[::-1])]
+    out, half = [], []
+    for q in [own] + [fd[i:i + 24] for i in range(0, len(fd), 24)]:
+        q = [[tuple(r) for r in p] for p in q]
+        half.append(all(q[i + 12] == turn(q[i]) for i in range(12)))
+        out.append(b"".join(planes2(p) for p in q[:12 if half[-1] else 24]))
+    small = gb_tiles(c_array("src/graphics/mini_cube_frames.c", "mini_cube_frames"))[::2]
+    minis = b"".join(b"".join(b"".join(bytes([0, sum((c >> k & 1) << (7 - x) for x, c in enumerate(r))]) for r in t) for k in (0, 1)) for t in small)
+    return out, half, minis, c_array("src/graphics/mini_cube_icons.c", "mini_of_icon")
 
 
 def colours():

@@ -189,7 +189,8 @@ reset:  sei
 ; ---------------------------------------------------------------- what C asks for
 
 .export _screen_off, _screen_on, _wait_frame, _play_level, _song, _song_stop, _vram_copy, _load_window, _put_picture
-.export _set_colours, _music_pause, _vram_fill
+.export _set_colours, _music_pause, _vram_fill, _bg_at, _bg_put, _split, _split_x
+.exportzp _scx = scx, _scy = scy
 
 ; the picture off, at the end of the one being shown
 _screen_off:
@@ -328,6 +329,31 @@ _set_colours:
         tia colours, VCE_DATA, 512
         rts
 
+_bg_at: php                     ; (the interrupt leaves register 2 chosen)
+        sei
+        st0 #$00
+        lda _v_to
+        sta a:VDC_LO
+        lda _v_to+1
+        sta a:VDC_HI
+        st0 #$02
+        plp
+        rts
+_bg_put:
+        sta a:VDC_LO
+        stx a:VDC_HI
+        rts
+
+; the sprites' in a level
+.export _sprite_colours_up
+.import _sprite_colours
+_sprite_colours_up:
+        stz VCE_ADDR
+        lda #1
+        sta VCE_ADDR+1
+        tia _sprite_colours, VCE_DATA, 512
+        rts
+
 ; A frame of a screen without a level: C has set the picture up, this waits for its end and shows the sprites
 _wait_frame:
         jsr sprites_up
@@ -425,7 +451,7 @@ _sy:    .res 2
 _flip:  .res 1                  ; $08: mirrored, about _sx + 8
 pp:     .res 2
 .exportzp _sx, _sy, _flip
-.segment "CODE"
+.segment "TABLES"               ; (page 6 holds the pictures' tables whenever these run)
 no_picture: rts
 _put_picture:
         tax
@@ -570,7 +596,7 @@ _pulse:  .res 1
 _coins_had: .res 1              ; coins of earlier runs: grey
 _plx:    .res 1                 ; the player's place on the screen (not mirrored)
 _obj_top: .res 2                ; the lists' y of the level's first row
-.segment "CODE"
+.segment "TABLES"
 _draw_objects:
         lda _obj_ptr
         sta op
@@ -761,6 +787,100 @@ _draw_objects:
         ina
         jmp @put
 
+.segment "CODE"
+; 32 bytes at VRAM address v_to <- point_ram, or (A = 0) -> it. While the game works the interrupt leaves the VDC alone
+.export _vram_point
+.import _point_ram
+.segment "TABLES"
+_vram_point:
+        pha
+        st0 #$01
+        cmp #0
+        beq :+
+        st0 #$00
+:       lda _v_to
+        sta a:VDC_LO
+        lda _v_to+1
+        sta a:VDC_HI
+        st0 #$02
+        pla
+        beq @r
+        tia _point_ram, VDC_LO, 32
+        rts
+@r:     tai VDC_LO, _point_ram, 32
+        rts
+.segment "CODE"
+
+; the player's pictures (icon.c); `pieces` is free then
+.export _icon_read, _icon_turn, _icon_write
+.segment "TABLES"
+_icon_read:
+        st0 #$01
+        jsr icon_at
+        tai VDC_LO, pieces, 64
+        rts
+_icon_write:
+        st0 #$00
+        jsr icon_at
+        tia pieces + 64, VDC_LO, 64
+        rts
+icon_at:    lda _v_to
+        sta a:VDC_LO
+        lda _v_to+1
+        sta a:VDC_HI
+        st0 #$02
+        rts
+_icon_turn:
+        ldy #30                 ; row 15 becomes the left column
+@r:     lda pieces,y
+        sta t0
+        lda pieces + 1,y
+        sta t0+1
+        lda pieces + 32,y
+        sta t1
+        lda pieces + 33,y
+        sta t1+1
+        clx
+@c:     asl t0
+        rol t0+1
+        rol pieces + 64,x
+        rol pieces + 65,x
+        asl t1
+        rol t1+1
+        rol pieces + 96,x
+        rol pieces + 97,x
+        inx
+        inx
+        cpx #32
+        bne @c
+        dey
+        dey
+        bpl @r
+        rts
+.segment "CODE"
+
+; the backup memory at page 2 (it is slow), and locked again
+.export _bram_on, _bram_off
+.bss
+bram_page: .res 1
+.segment "TABLES"
+_bram_on:
+        tma #1<<2
+        sta bram_page
+        lda #$F7
+        tam #1<<2
+        csl
+        lda #$80
+        sta $1807
+        rts
+_bram_off:
+        lda $1803
+        csh
+        lda bram_page
+        tam #1<<2
+        rts
+.segment "CODE"
+
 ; this frame's sprites into VRAM, the rest away
 sprites_up:
         lda satn
@@ -780,8 +900,11 @@ sprites_up:
         lda satn
         cmp #64
         bne @z
-@full:  vreg $00, V_SATB
+@full:  php
+        sei
+        vreg $00, V_SATB
         st0 #$02
+        plp
         tia _satb, VDC_LO, 128  ; (in parts: the music's interrupt)
         tia _satb + 128, VDC_LO, 128
         tia _satb + 256, VDC_LO, 128
@@ -2193,7 +2316,18 @@ vdc_irq:
         lda a:VDC_AR
         bit #$20
         bne @end
-        lda ready               ; the beam has reached the ground: the next picture's tiles, if it is
+        lda plain
+        beq @level
+        st0 #$07                ; a screen's lower part
+        lda _split_x
+        sta a:VDC_LO
+        lda _split_x+1
+        and #1
+        sta a:VDC_HI
+        st0 #$02
+        pla
+        rti
+@level: lda ready               ; the beam has reached the ground: the next picture's tiles, if it is
         beq @x                  ; worked out already
         lda #%00000011          ; the end of the picture comes in between: `poll` sees to it
         sta IRQ_OFF
@@ -2222,7 +2356,10 @@ vdc_irq:
         phy
         jsr show_picture
         lda plain
-        bne @done
+        beq :+
+        st0 #$02
+        bra @done
+:
         lda early
         bne @done
         cli
@@ -2241,6 +2378,8 @@ pass_over:
         pla
         rti
 .bss
+_split:  .res 2
+_split_x: .res 2
 plain:  .res 1                  ; no level: nothing to refresh
 .export _plain = plain
 .segment "CODE"
@@ -2309,6 +2448,10 @@ show_picture:
         beq :+
 @no:    clx
         cly
+        lda plain
+        beq :+
+        ldx _split
+        ldy _split+1
 :       txa
         sta a:VDC_LO
         tya

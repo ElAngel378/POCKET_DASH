@@ -27,11 +27,14 @@ local function r(a) return emu.read(a, M) end
 local function w(a) return r(a) + 256 * r(a + 1) end
 local press = {@PRESS@}
 local shots = {@SHOTS@}
+local auto = @AUTO@
 emu.addEventCallback(function()
   local t = {}
   for _, p in ipairs(press) do if f >= p[1] and f <= p[2] then t[p[3]] = true end end
+  if auto and f % 8 < 4 then t.run = true end      -- through the menus into the level
   emu.setInput(t, 0)
 end, emu.eventType.inputPolled)
+emu.addMemoryCallback(function() auto = false end, emu.callbackType.exec, @PLAYS@, @PLAYS@, cpu, M)
 @EXTRA@
 emu.addEventCallback(function()
   f = f + 1
@@ -53,12 +56,12 @@ def var(lb, name):
     return f"{'w' if wide else 'r'}({a + 0x2000 if a < 0x100 else a})"
 
 
-def run(frames, press=(), shots=(), log=(), each=1, extra="", rom=None, timeout=60):
+def run(frames, press=(), shots=(), log=(), each=1, extra="", rom=None, timeout=90, menu=False):
     """press: [(from, to, button)] -> (log lines as lists of numbers, {frame: png bytes}, other lines)"""
     lb = labels()
     s = LUA.replace("@PRESS@", ",".join('{%d,%d,"%s"}' % p for p in press)).replace("@SHOTS@", ",".join(f"[{n}]=true" for n in shots))
     s = s.replace("@LOG@", "".join(f' .. " " .. {var(lb, v)}' for v in log)).replace("@EACH@", str(each)).replace("@END@", str(frames))
-    s = s.replace("@EXTRA@", extra)
+    s = s.replace("@EXTRA@", extra).replace("@AUTO@", "false" if menu or "play" not in lb else "true").replace("@PLAYS@", str(lb.get("play", 0xFFFF)))
     with tempfile.TemporaryDirectory() as tmp:
         r, lua = Path(tmp) / f"g{abs(hash((s, frames))) % 10 ** 8}.pce", Path(tmp) / "t.lua"
         r.write_bytes(Path(rom or ROM).read_bytes())
@@ -88,7 +91,7 @@ if __name__ == "__main__":
     ap.add_argument("--each", type=int, default=1)
     ap.add_argument("--out", default=".cache/play")
     a = ap.parse_args()
-    log, pics, rest = run(a.frames, presses(a.press), [int(x) for x in a.at.split(",") if x], [x for x in a.log.split(",") if x], a.each)
+    log, pics, rest = run(a.frames, presses(a.press), [int(x) for x in a.at.split(",") if x], [x for x in a.log.split(",") if x], a.each, menu=True)
     for x in log if a.log else ():
         print(*x)
     Path(a.out).mkdir(parents=True, exist_ok=True)

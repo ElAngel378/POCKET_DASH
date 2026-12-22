@@ -23,7 +23,7 @@ LIB = CC65.parent / "LIB/nes.lib"               # cc65's own C runtime (multiply
 V_SLOTS, V_SKY, V_GROUND, V_SATB = 0x1000, 0x2000, 0x2300, 0x2500
 V_SPRITES = 0x2800
 GAME_BANK, MENU_BANK, DATA_BANK, FIRST = 1, 3, 5, 6
-C_STACK = 0x4000
+C_STACK = 0x2140              # (under it: the processor's own, $2140-$21FF)
 FLAG_SAWS = 128
 SAW_IDS = [4, 8, 9, 10, 11, *range(0x74, 0x7E), 0x7F]
 SAW_CORE = {4: (8, 0, 4), 8: (16, 16, 10), 9: (0, 16, 10), 10: (16, 0, 10), 11: (0, 0, 10),
@@ -33,7 +33,7 @@ COL_DEATH_PIT, KIND_SAW = 0x17, 0x40
 CFG = """
 MEMORY {
     ZP:    start = $00, size = $100, type = rw;
-    RAM:   start = $2200, size = $1D80, type = rw;
+    RAM:   start = $2200, size = $1E00, type = rw;
     ROM:   start = $E000, size = $1FF6, fill = yes, fillval = $FF, file = "%(o)s/game_0.bin";
     VEC:   start = $FFF6, size = $0A, fill = yes, file = "%(o)s/game_0.bin";
     GAMEB: start = $8000, size = $4000, fill = yes, fillval = $FF, file = "%(o)s/game_1.bin";
@@ -131,7 +131,7 @@ def add_level(rom, p, songs):
     return head
 
 
-def tables(names, heads, sheet, objs, song_text):
+def tables(names, heads, sheet, objs, song_text, slots):
     lo = lambda n, v: f"{n}_lo:\n        .lobytes " + "\n        .lobytes ".join(", ".join(v[i:i + 8]) for i in range(0, len(v), 8)) + "\n"
     both = lambda n, v: lo(n, v) + lo(n, v).replace("lobytes", "hibytes").replace("_lo:", "_hi:")
     t = song_text
@@ -154,9 +154,17 @@ def tables(names, heads, sheet, objs, song_text):
         t += f"pic{i}:\n{byte_lines(b)}\n"
     kind = {i: objs.get(i, (255, 0)) for i in range(256)}
     t += ".export _sprite_colours\n_sprite_colours:\n" + byte_lines(b"".join(c.to_bytes(2, "little") for c in S.colours() + screens.fx_colours())) + "\n"
+    t += ".export _save_slot\n_save_slot:\n" + byte_lines(slots) + "\n"
     t += "obj_kind:\n" + byte_lines([5 if i in (5, 6, 11) else kind[i][0] for i in range(256)]) + "\n"
     t += "obj_pic:\n" + byte_lines([kind[i][1] for i in range(256)]) + "\n"
     return t
+
+
+def icon_tables(at, half, mini_of):
+    t = ""
+    for name, v in (("bank", [b for b, _ in at]), ("half", [int(h) for h in half]), ("from", sum(([o & 255, o >> 8] for _, o in at), []))):
+        t += f".export _icon_{name}\n_icon_{name}:\n{byte_lines(v)}\n"
+    return t + f".export _mini_of\n_mini_of:\n{byte_lines(mini_of)}\n"
 
 
 def compile_c(src):
@@ -167,7 +175,7 @@ def compile_c(src):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    names = sys.argv[1:] or L.level_names()
+    names = sys.argv[1:] or [n for n in L.level_names() if song_file(properties(n)[0].get("Song") or "")]     # (the test levels have no song)
     with ProcessPoolExecutor(8) as ex:
         packs = list(ex.map(L.try_pack, names))
     for p in [p for p in packs if isinstance(p, str)]:
@@ -186,15 +194,28 @@ def main():
     v_player = V_SPRITES + 64 * len(sheet.patterns)
     player = S.Sheet()
     player.patterns = S.player()
+    sys.path.insert(0, str(A.REPO / "tools"))
+    import build_levels as BL
+    mtiles, msprites, menu_tables = screens.menu([BL.level_info(p["name"]) for p in packs])
+    (OUT / "menu_tables.h").write_text(menu_tables)
     fx = S.Sheet()
     fx.patterns, fx_at, fx_tables = screens.fx()
     h = {"PLAYER_PATTERN": v_player >> 5, "FLAG_SAWS": FLAG_SAWS, "V_SLOTS": V_SLOTS, "V_GROUND": V_GROUND, "V_SPRITES": V_SPRITES, "V_PLAYER": v_player,
          "P_CUBE": S.CUBE, "P_SHIP": S.SHIP, "P_BALL": S.BALL, "P_UFO": S.UFO, "P_MINI": S.MINI, "P_MINI_CUBE": S.MINI_CUBE,
          "V_FX": v_player + 64 * len(player.patterns), "FX_PATTERN": (v_player >> 5) + 2 * len(player.patterns),
          "V_FREE": v_player + 64 * (len(player.patterns) + len(fx.patterns)), "LEVELS": len(packs)}
-    for n, d in (("GROUND", C.ground_tiles()[0]), ("GROUND_REV", C.ground_tiles(True)[0]), ("SPRITES", sheet.data()), ("PLAYER", player.data()), ("FX", fx.data())):
+    for n, d in (("GROUND", C.ground_tiles()[0]), ("GROUND_REV", C.ground_tiles(True)[0]), ("SPRITES", sheet.data()), ("PLAYER", player.data()), ("FX", fx.data()), ("MTILES", mtiles), ("MSPRITES", msprites)):
         b, o = rom.add(d)
         h |= {f"R_{n}_BANK": b, f"R_{n}": o, f"R_{n}_SIZE": len(d)}
+    h |= {"V_MTILES": 0x2800, "V_MSPRITES": 0x2800 + -(-len(mtiles) // 512) * 256}
+    h["V_MICONS"] = h["V_MSPRITES"] + len(msprites) // 2
+    if h["V_MICONS"] + 64 * 46 > 0x8000:
+        raise SystemExit("no room for the menus' sprites")
+    h["MENU_SONG"] = songs.setdefault(song_file("menuloop"), len(songs)) if song_file("menuloop") else 255
+    icon_data, half, minis, mini_of = S.icons()
+    icon_at = [rom.add(d) for d in icon_data]
+    b, o = rom.add(minis)
+    h |= {"ICONS": len(icon_data), "R_MINIS_BANK": b, "R_MINIS": o}
     if h["V_FREE"] > 0x8000:
         raise SystemExit("no room for the sprites")
     (OUT / "levels.txt").write_text("\n".join(p["name"] for p in packs))
@@ -202,6 +223,7 @@ def main():
     rom.align()
     text = "/* made by build_game.py */\n" + "".join(f"#define {k} {v}u\n" for k, v in h.items())
     text += "".join(f"#define {k} {v}u\n" for k, v in fx_at.items())
+    text += "#define ICON_COLOURS { %s }\n" % ", ".join(map(str, screens.icon_colours()))
     pairs = list(saw_kinds) or [(4, 0)]
     text += "#define SAW_COL { %s }\n" % ", ".join(str(c) for _, c in pairs)
     text += "#define SAW_PART { %s }\n" % ", ".join(str(SAW_IDS.index(m)) for m, _ in pairs)
@@ -211,10 +233,10 @@ def main():
     (OUT / "game.inc").write_text("".join(f"{k} = {v}\n" for k, v in inc.items()))
     song_banks, song_text, wave_bank, _ = pack_songs(list(songs), FIRST + len(rom.data) // PAGE)
     rom.data += song_banks
-    (OUT / "game_tables.s").write_text(tables(names, heads, sheet, objs, song_text))
+    (OUT / "game_tables.s").write_text(tables(names, heads, sheet, objs, song_text, [BL.level_info(p["name"])["save"] for p in packs]) + icon_tables(icon_at, half, mini_of))
     (OUT / "game.cfg").write_text(CFG % {"o": OUT.as_posix(), "wave": wave_bank})
     objs_ = []
-    for src in (PCE / "src/engine.s", PCE / "src/music.s", OUT / "game_tables.s", compile_c(PCE / "src/game.c"), compile_c(PCE / "src/effects.c"), compile_c(PCE / "src/menu.c")):
+    for src in (PCE / "src/engine.s", PCE / "src/music.s", OUT / "game_tables.s", compile_c(PCE / "src/game.c"), compile_c(PCE / "src/effects.c"), compile_c(PCE / "src/sfx.c"), compile_c(PCE / "src/save.c"), compile_c(PCE / "src/icon.c"), compile_c(PCE / "src/menu.c")):
         objs_.append(OUT / f"game_{src.stem}.o")
         subprocess.run([CC65 / "ca65.exe", "-g", "--cpu", "huc6280", "-I", OUT, "-I", PCE / "src", "-l", OUT / f"game_{src.stem}.lst", src, "-o", objs_[-1]], check=True)
     subprocess.run([CC65 / "ld65.exe", "-C", OUT / "game.cfg", *objs_, LIB, "-o", OUT / "game_x.bin", "-m", OUT / "game.map", "-Ln", OUT / "game.lbl"], check=True)

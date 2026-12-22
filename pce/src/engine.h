@@ -52,7 +52,7 @@ extern u8 activated[128], anim4, anim6, pulse, coins_had, plx, new_song, plain;
 extern u16 obj_top;
 extern u8 satb[512];
 extern u16 colours[256];
-extern const u8 sprite_colours[256];
+void sprite_colours_up(void);
 extern u8 v_bank;
 extern u16 v_from, v_to, v_len;
 
@@ -69,8 +69,15 @@ void __fastcall__ play_level(u8 n);
 void __fastcall__ song(u8 n);
 void song_stop(void);
 void __fastcall__ music_pause(u8 on);
+void __fastcall__ vram_point(u8 write);
 void vram_copy(void);
 void vram_fill(void);
 void __fastcall__ set_colours(u8 sprites);
+/* a screen without a level: where the background is; from line split - 64 on (0: none) at split_x */
+extern u16 scx, scy, split, split_x;
+#pragma zpsym("scx")
+#pragma zpsym("scy")
+void bg_at(void);               /* the next bg_put goes to v_to, the ones after it on from there */
+void __fastcall__ bg_put(u16 v);
 
 #endif

@@ -1,4 +1,4 @@
-/* What is drawn over a level: percent, attempts, the crash, the level's end, the pause; and the sounds.
+/* What is drawn over a level: percent, attempts, the crash, the level's end, the pause.
  * The movements and numbers are the Game Boy game's (src/percent_hud.c, src/death_effect.c, src/end_wall.c). */
 #include "game.h"
 #include "vram.h"
@@ -7,17 +7,20 @@
 #pragma rodata-name("GAME")
 #include "fx_tables.h"
 
-#define PSG(n) (*(volatile u8 *)(0x0800 + (n)))
 #define PAL_TEXT 7              /* the sprite palettes: text and particles, LEVEL COMPLETE!, discs and stars */
 #define PAL_COMPLETE 8
 #define PAL_DISC 9
+#define PAL_DIM 10
 
 u8 fx_pal, fx_flip, pause_at, percent;
 static u16 pct_acc, pct_px;
 static u8 pct_n, pct_g[4];
 static u8 att_n, att_g[5];
-static u16 att_y;
+static u16 att_y, att_x;
+#pragma bss-name(push, "ZEROPAGE")
 static u8 i, k;
+static int fx_x, fx_y;
+#pragma bss-name(pop)
 
 void __fastcall__ fx(u8 n)
 {
@@ -76,6 +79,7 @@ void fx_start(void)
     att_y = cam_py;
     pct_acc = pct_px = 0;
     percent = 0;
+    att_x = px > 80 ? px - 80 : 0;
     percent_text();
 }
 
@@ -98,8 +102,8 @@ void hud(void)
     sy = 6;
     sx = 128 - (pct_n << 2);
     for (i = 0; i < pct_n; ++i, sx += 8) fx(FX_FONT + pct_g[i]);
-    if (cam < 240 && !mirror) {
-        sx = 88 - (int)cam;
+    if (cam - att_x < 240 && !mirror) {
+        sx = 88 - (int)(cam - att_x);
         sy = 72 + (int)(att_y - cam_py);
         for (i = 0; i < 4; ++i, sx += 16) fx(FX_ATTEMPT + i);
         for (i = 0; i < att_n; ++i, sx += 8) fx(FX_FONT + att_g[i]);
@@ -111,7 +115,6 @@ void hud(void)
 static const s8 shake_x[6] = { 2, -2, 1, -1, 1, 0 };
 static const s8 shake_y[6] = { 1, -1, -1, 1, 0, 0 };
 
-static int fx_x, fx_y;
 static const s8 *at;
 static void burst(u8 frame)                     /* 12 particles from fx_x, fx_y */
 {
@@ -218,7 +221,7 @@ void end_draw(u8 f)
     fx_flip = 0;
     sy = 48;
     for (i = 0; i < 16; ++i) {                  /* it comes in from the left */
-        if (!(i & 7)) { sx = 64; if (i) sy += 16; }
+        if (!(i & 7)) { sx = i ? 64 : 88; if (i) sy += 16; }
         if ((f >> 1) > (i & 7)) fx(FX_COMPLETE + i);
         sx += 16;
     }
@@ -235,7 +238,14 @@ void end_draw(u8 f)
     disc(cur ^ 1);
 }
 
-/* ---------------------------------------------------------------- pause */
+/* ---------------------------------------------------------------- practice, pause */
+
+void checkpoint_draw(void)
+{
+    fx_pal = 0x80 | PAL_COMPLETE;
+    fx_flip = 0;
+    fx(FX_DIAMOND);
+}
 
 static const char *const pause_text[3] = { "RESUME", "RETRY", "MENU" };
 void pause_draw(void)
@@ -249,71 +259,7 @@ void pause_draw(void)
     for (p = 0; p < 3; ++p) {
         sy = 88 + (p << 4);
         sx = 112;
+        fx_pal = 0x80 | (p == pause_at ? PAL_TEXT : PAL_DIM);
         text_at(pause_text[p]);
-        if (p == pause_at) { sx = 96; fx(FX_STAR_BIG); }
     }
-}
-
-/* ---------------------------------------------------------------- sounds: channels 3 and 5, which no song uses */
-
-static u8 sfx_n, sfx_t;
-static const u16 done_notes[8] = { 214, 170, 143, 107, 143, 107, 85, 71 };
-
-static void __fastcall__ tone(u16 period)
-{
-    PSG(2) = period;
-    PSG(3) = period >> 8;
-}
-
-void __fastcall__ sfx(u8 n)
-{
-    sfx_n = n;
-    sfx_t = 0;
-    __asm__("php");
-    __asm__("sei");
-    PSG(0) = 3;
-    PSG(4) = 0x40;
-    PSG(4) = 0;
-    for (k = 0; k < 32; ++k) PSG(6) = k < 16 ? 24 : 7;
-    PSG(5) = 0xFF;
-    PSG(0) = 5;
-    PSG(4) = 0;
-    PSG(5) = 0xFF;
-    PSG(7) = 0;
-    __asm__("plp");
-}
-
-/* once a frame */
-void sfx_tick(void)
-{
-    static u8 v;
-    if (!sfx_n) return;
-    v = 0;
-    __asm__("php");
-    __asm__("sei");
-    if (sfx_n == SFX_CRASH) {
-        PSG(0) = 5;
-        PSG(7) = 0x80 | 26;
-        v = 31 - sfx_t;
-        if (v & 0x80) v = 0;
-    } else {
-        PSG(0) = 3;
-        switch (sfx_n) {
-        case SFX_DONE:
-            if (sfx_t < 40) { tone(done_notes[sfx_t >> 2 > 7 ? 7 : sfx_t >> 2]); v = sfx_t < 28 ? 26 : 26 - ((sfx_t - 28) << 1); }
-            break;
-        case SFX_MOVE:
-            if (sfx_t < 5) { tone(160); v = 22 - (sfx_t << 2); }
-            break;
-        case SFX_OK:
-            if (sfx_t < 10) { tone(sfx_t < 4 ? 143 : 95); v = 26 - (sfx_t << 1); }
-            break;
-        case SFX_COIN:
-            if (sfx_t < 20) { tone(sfx_t < 4 ? 85 : 64); v = 28 - sfx_t; }
-        }
-    }
-    PSG(4) = v ? 0x80 | v : 0;
-    ++sfx_t;
-    if (!v) sfx_n = SFX_NONE;
-    __asm__("plp");
 }

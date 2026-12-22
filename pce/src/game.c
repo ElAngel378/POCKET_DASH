@@ -744,7 +744,7 @@ static void draw_player(void)
     } else {
         switch (mode) {
         case CUBE:
-            if (s >= 24) { s -= 24; f = 0x88; }
+            if (s >= 24) { s -= 24; if (icon_flips) f = 0x88; }
             n = P_CUBE + s;
             --x;
             break;
@@ -780,6 +780,86 @@ static void draw_player(void)
 
 #define LOAD(from, to) (v_bank = from##_BANK, v_from = from, v_to = to, v_len = from##_SIZE, vram_copy())
 
+/* the checkpoints of practice; from the last one a try goes on */
+#define POINTS 8
+typedef struct {
+    u16 px, y_base, cam_py, portal_y;
+    fix wy;
+    sfix vel;
+    u8 acc, drift, mode, mini, flipped, mirrored, step, step_t, coins, ship_tilt, ufo_tilt, switched, ground;
+    u8 dy, was, cube, spare[4];
+} point;
+point point_ram;                /* one of them; all are in VRAM, V_FREE */
+#define pt (&point_ram)
+static u8 points;
+static u16 point_x[POINTS], point_y[POINTS];
+
+static void point_add(void)
+{
+    static u8 i;
+    if (points == POINTS) {                             /* the oldest makes room */
+        for (i = 1; i < POINTS; ++i) {
+            v_to = V_FREE + (i << 4);
+            vram_point(0);
+            v_to -= 16;
+            vram_point(1);
+            point_x[i - 1] = point_x[i];
+            point_y[i - 1] = point_y[i];
+        }
+        --points;
+    }
+    pt->px = px; pt->y_base = y_base; pt->cam_py = cam_py; pt->portal_y = portal_y;
+    pt->wy = wy; pt->vel = vel;
+    pt->acc = acc_w; pt->drift = drift;
+    pt->mode = mode; pt->mini = mini; pt->flipped = flipped; pt->mirrored = mirrored;
+    pt->step = step; pt->step_t = step_t; pt->coins = coins;
+    pt->ship_tilt = ship_tilt; pt->ufo_tilt = ufo_tilt; pt->switched = ball_switched; pt->ground = on_ground;
+    pt->dy = draw_dy; pt->was = draw_was_flipped; pt->cube = cube_mirror;
+    v_to = V_FREE + (points << 4);
+    vram_point(1);
+    point_x[points] = px;
+    point_y[points++] = y_base + wy.b.h;
+}
+
+static void point_back(void)
+{
+    v_to = V_FREE + ((points - 1) << 4);
+    vram_point(0);
+    px = pt->px; y_base = pt->y_base; cam_py = pt->cam_py; portal_y = pt->portal_y;
+    wy = pt->wy; vel = pt->vel;
+    acc_w = pt->acc; drift = pt->drift;
+    mode = pt->mode; mini = pt->mini; flipped = pt->flipped; mirrored = pt->mirrored;
+    step = pt->step; step_t = pt->step_t; coins = pt->coins;
+    ship_tilt = pt->ship_tilt; ufo_tilt = pt->ufo_tilt; ball_switched = pt->switched; on_ground = pt->ground;
+    draw_dy = pt->dy; draw_was_flipped = pt->was; cube_mirror = pt->cube;
+    last_joy = PAD_I;                                   /* (a button held from before does not count) */
+}
+
+static void points_draw(void)
+{
+    static u8 i;
+    for (i = 0; i < points; ++i) {
+        sx = (int)(point_x[i] - px) + plx;
+        if (mirror) sx = 240 - sx;
+        sy = (int)point_y[i] - (int)cam_py;
+        if (sx > -16 && sx < 256) checkpoint_draw();
+    }
+}
+
+/* percent and coins kept, if they are new */
+static void record(void)
+{
+    static u8 *b;
+    static u8 c;
+    b = practice ? best_practice + lvl : best + lvl;
+    c = complete && !practice ? coins : 0;
+    if (percent > *b || c & ~best_coins[lvl]) {
+        if (percent > *b) *b = percent;
+        best_coins[lvl] |= c;
+        save_store();
+    }
+}
+
 /* once when a level is entered; the picture is off */
 void ground_up(void)
 {
@@ -789,7 +869,6 @@ void ground_up(void)
 
 void game_begin(void)
 {
-    static u8 n;
     v_from = 0; v_to = V_SLOTS; v_len = V_GROUND - V_SLOTS;
     vram_fill();
     mirror = 0;
@@ -797,12 +876,10 @@ void game_begin(void)
     LOAD(R_SPRITES, V_SPRITES);
     LOAD(R_PLAYER, V_PLAYER);
     LOAD(R_FX, V_FX);
-    n = 0;
-    do {
-        ((u8 *)colours)[n] = sprite_colours[n];
-        ((u8 *)colours)[n + 256] = 0;
-    } while (++n);
-    set_colours(1);
+    points = 0;
+    icon_up();
+    sprite_colours_up();
+    icon_paint();
     attempts = 0;
     coins_had = 0;
 }
@@ -842,8 +919,14 @@ void game_start(void)
     near_ptr = obj_ptr = *(u16 *)(lv_objs + 1) | 0x4000;
     near_idx = obj_idx = 0;
     for (i = 0; i < 128; ++i) activated[i] = 0;
-    new_song = 1;
-    plx = 0;
+    new_song = !practice || attempts == 1;
+    if (points) {
+        point_back();
+        camy = cam_py - top_px;
+        cam = px > SCREEN_X ? px - SCREEN_X : 0;
+        if (mirrored) { mirror = 0x3F; ground_up(); }
+    }
+    plx = px < SCREEN_X ? px : SCREEN_X;
     paused = 0;
     broken_n = brick = 0;
     fx_start();
@@ -872,9 +955,11 @@ u8 game_frame(void)
         if (pad & PAD_DOWN && pause_at < 2) ++pause_at;
         if (pad & (PAD_RUN | PAD_I)) {
             if (pad & PAD_RUN || !pause_at) { paused = 0; music_pause(0); }
-            else return 3 - pause_at;
+            else {
+                if (pause_at == 2) record();
+                return pause_at;
+            }
         }
-        if (pad & PAD_SEL) return 2;
         if (paused) pause_draw();
         --anim_t4; --anim_t6;                           /* (nothing moves) */
         draw();
@@ -896,6 +981,8 @@ u8 game_frame(void)
                 complete = 2;
                 end_t = 0;
                 sfx(SFX_DONE);
+                percent = 100;
+                record();
             }
             step_t += 10;
             if (step_t >= 21) { step_t -= 21; if (++step >= 24) step = 0; }
@@ -912,6 +999,10 @@ u8 game_frame(void)
         music_pause(1);
     }
     joy = held;
+    if (practice) {
+        if (pad & PAD_II) point_add();
+        if (pad & (PAD_SEL | PAD_DOWN) && points) --points;
+    }
 
     if (px < cam_px_max) {
         acc_w += SCROLL_SPEED;
@@ -955,12 +1046,13 @@ u8 game_frame(void)
     }
     player_update();
     if (noclip && dead) { dead = 0; ++hits; }
-    if (dead) { song_stop(); sfx(SFX_CRASH); }
+    if (dead) { if (!practice) song_stop(); sfx(SFX_CRASH); record(); }
     else camera();
     cam = px > SCREEN_X ? px - SCREEN_X : 0;
     plx = px < SCREEN_X ? px : SCREEN_X;
     camy = cam_py - top_px;
     hud();
+    if (points) points_draw();
     draw();
     return 0;
 }

@@ -57,6 +57,10 @@ def fx():
     g = S.gb_tiles(S.c_array("src/graphics/level_complete_gfx.c", "level_complete_text_tiles"))
     m = S.c_array("src/graphics/level_complete_gfx.c", "level_complete_text_map")
     add("FX_COMPLETE", block([g[k] if k < len(g) else [[0] * 8] * 8 for k in m], 16))
+    d = [sum(([0] * (3 - y) + [1] + [2] * y for _ in "l"), []) for y in range(4)]
+    d = [r + [3 if v == 2 else v for v in r[::-1]] for r in d]
+    d = [[0] * 4 + r + [0] * 4 for r in d + d[::-1]]
+    add("FX_DIAMOND", [[0] * 16] * 4 + d + [[0] * 16] * 4)
     at.pop("_")
 
     t = (S.REPO / "src/death_effect.c").read_text()
@@ -77,7 +81,184 @@ def fx():
     return out, at, h
 
 
+def icon_colours():
+    t = (S.REPO / "src/graphics/icon_catalog.c").read_text()
+    return [rgb(*map(int, c)) for c in re.findall(r"RGB8\(\s*(\d+),\s*(\d+),\s*(\d+)\), //", t)]
+
+
 def fx_colours():
-    """sprite palettes 8-10: the particles and text (the game's palettes 0 and 7 stay as they are), LEVEL COMPLETE, discs"""
-    return ([0, rgb(0, 0, 0), rgb(255, 255, 90), rgb(255, 180, 20)] + [0] * 12
-            + [0, rgb(255, 255, 255), rgb(255, 240, 140), rgb(170, 236, 255)] + [0] * 12)
+    """sprite palettes 8-11: the particles and text (the game's palettes 0 and 7 stay as they are), LEVEL COMPLETE, discs, text not chosen"""
+    return ([0, rgb(20, 48, 6), rgb(176, 226, 64), rgb(104, 178, 28)] + [0] * 12
+            + [0, rgb(255, 255, 255), rgb(255, 240, 140), rgb(170, 236, 255)] + [0] * 12
+            + [0, rgb(0, 0, 0), rgb(90, 90, 110), rgb(140, 140, 160)] + [0] * 12 + [0] * 16 * 5)
+
+
+# ---------------------------------------------------------------- the menus
+
+BACK = 4                        # the colour behind text on a dark box, in any palette
+
+
+def double(px):
+    return [sum(([v, v] for v in r), []) for r in px for _ in (0, 1)]
+
+
+def art(name, keep=()):
+    """rows of 9-bit colours, None: outside its black outline"""
+    im = Image.open(ART / f"{name}.png").convert("RGB")
+    w, h = im.size
+    px = [[rgb(*im.getpixel((x, y))) for x in range(w)] for y in range(h)]
+    todo = [(x, y) for x in range(w) for y in range(h) if x in (0, w - 1) or y in (0, h - 1)]
+    while todo:
+        x, y = todo.pop()
+        if 0 <= x < w and 0 <= y < h and px[y][x] not in (0, None) and px[y][x] not in keep:
+            px[y][x] = None
+            todo += [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+    return px
+
+
+def indexed(px, pal):
+    """colours -> numbers in the palette `pal` (0: none), which grows"""
+    for r in px:
+        for c in r:
+            if c is not None and c not in pal:
+                pal.append(c)
+    return [[0 if c is None else pal.index(c) + 1 for c in r] for r in px]
+
+
+class Tiles:
+    def __init__(self):
+        self.tiles, self.where = [], {}
+
+    def add(self, px):
+        """8 x 8 -> its number"""
+        k = tuple(map(tuple, px))
+        if k not in self.where:
+            self.where[k] = len(self.tiles)
+            self.tiles.append(k)
+        return self.where[k]
+
+    def picture(self, px):
+        """-> (columns, tile numbers)"""
+        return len(px[0]) // 8, [self.add([r[x:x + 8] for r in px[y:y + 8]]) for y in range(0, len(px), 8) for x in range(0, len(px[0]), 8)]
+
+    def data(self):
+        out = bytearray()
+        for t in self.tiles:
+            for k in (0, 2):
+                for r in t:
+                    out += bytes(sum((v >> j & 1) << (7 - i) for i, v in enumerate(r)) for j in (k, k + 1))
+        return bytes(out)
+
+
+def menu(info):
+    """info: a dict a level (title, difficulty, extra, save) -> (tiles, sprite patterns, the C tables)"""
+    import level_compile as C
+    t, h, blocks = Tiles(), "", []
+    t.add([[0] * 8] * 8)
+    t.add([[BACK] * 8] * 8)
+
+    def words(name, v, kind="u16"):
+        nonlocal h
+        h += f"static const {kind} {name}[{len(v)}] = {{ {', '.join(map(str, v))} }};\n"
+    sky = C.pattern("parallax_preview.png", 64, 48)
+    words("t_sky", t.picture([[v + 1 for v in r] for r in sky])[1])
+    g = C.pattern("ground_preview.png", 64, 16)
+    words("t_ground", t.picture([[v + 1 for v in r] for r in g])[1])
+    f = font()
+    onbox = [[[v or BACK for v in r] for r in q] for q in f]
+    words("t_small", [t.add(q) for q in f])
+    words("t_box", [t.add(q) for q in onbox])
+    words("t_big", sum((t.picture(double(q))[1] for q in onbox), []))
+    orn = []
+    for name in ("top", "corner"):
+        words("t_" + name, t.picture(double(indexed(art(name), orn)))[1])
+    words("t_corner_r", t.picture([r[::-1] for r in double(indexed(art("corner"), orn))])[1])
+    B, W = BACK, 3                          # the box: round corners, a white line
+    q = [[0] * 8 for _ in range(8)]
+    for y in range(8):
+        for x in range(8):
+            d = ((7.5 - x) ** 2 + (7.5 - y) ** 2) ** .5
+            q[y][x] = 0 if d > 8 else W if d > 6.6 else B
+    top = [[W] * 8] + [[B] * 8] * 7
+    left = [[W] + [B] * 7] * 8
+    fx_, fy = (lambda p: [r[::-1] for r in p]), (lambda p: p[::-1])
+    words("t_frame", [t.add(p) for p in (q, top, fx_(q), left, [[B] * 8] * 8, fx_(left), fy(q), fy(top), fy(fx_(q)))])
+    bars = []                               # a bar: 0-8 of its columns full; then its ends, empty and full
+    for n in range(9):
+        bars.append([[W] * 8] + [[5 if x < n else B for x in range(8)]] * 6 + [[W] * 8])
+    for full in (0, 5):
+        e = [[0] * 5 + [W] * 3, [0] * 4 + [W] + [full or B] * 3] + [[0] * 3 + [W] + [full or B] * 4] * 4
+        e = e + [e[1], e[0]]
+        bars += [e, fx_(e)]
+    words("t_bar", [t.add(p) for p in bars])
+    dot = [[0] * 8] + [[0, 0] + r + [0, 0] for r in ([0, W, W, 0], [W] * 4, [W] * 4, [0, W, W, 0])] + [[0] * 8] * 3
+    words("t_dot", [t.add([[v and c for v in r] for r in dot]) for c in (W, 2)])
+
+    words("t_colour", [t.add([[c + 1] * 8] * 8) for c in range(12)])
+
+    def sprite(name, px):                   # in blocks of 32 x 32
+        nonlocal h
+        hh, w = -(-len(px) // 32) * 32, -(-len(px[0]) // 32) * 32
+        px = [list(r) + [0] * (w - len(r)) for r in px] + [[0] * w] * (hh - len(px))
+        h += f"#define {name} {len(blocks) // 4}\n"
+        for y in range(0, hh, 32):
+            for x in range(0, w, 32):
+                blocks.extend(patterns([r[x:x + 32] for r in px[y:y + 32]]))
+    logo, but, plain = [], [], [rgb(255, 255, 255), 0]
+    l = art("logo")
+    sprite("S_POCKET", double(indexed([r[:96] for r in l], logo)))
+    sprite("S_DASH", double(indexed([r[96:] for r in l], logo)))
+    for n in ("play", "icon", "extra"):
+        sprite("S_" + n.upper(), double(indexed(art(n), but)))
+    arrow = Image.open(ART / "left.png").convert("RGB")
+    ar = [[c if (c := rgb(*arrow.getpixel((x, y)))) in plain else None for x in range(8)] for y in range(32)]
+    sprite("S_ARROW", double(indexed(ar, plain)))
+    m = ["bbbbbbb", "bwwwwwb", "bwwwwwb", ".bwwwb.", ".bwwwb.", "..bwb..", "...b..."]
+    sprite("S_MARK", double([[{".": 0, "b": 2, "w": 1}[c] for c in r] for r in m]))
+    coin = S.gb_tiles(S.c_array("src/sprites/coin_tiles.h", "coin_tiles_cgb"))
+    sprite("S_COIN", block([coin[0], coin[2], coin[1], coin[3]], 2))
+    d = (S.REPO / "src/graphics/difficulty_faces.h").read_text()
+    faces = S.numbers(re.search(r"difficulty_face_cgb_tiles\[10\]\[64\] = \{(.*?)\n\};", d, re.S).group(1))
+    pals = re.findall(r"RGB8\((\d+), (\d+), (\d+)\)", d[d.index("difficulty_face_pals"):])
+    fp = []
+    for k in range(10):
+        q = S.gb_tiles(faces[k * 64:k * 64 + 64])
+        px = block(q, 2)
+        sprite("S_FACE" if not k else "S_", double([[v and v + (3 if y > 7 else 0) for v in r] for y, r in enumerate(px)]))
+        c = [rgb(*map(int, p)) for p in pals[k * 8:k * 8 + 8]]
+        fp += c[1:4] + c[5:8]
+    h = re.sub(r"#define S_ \d+\n", "", h)
+    words("face_colours", fp)
+
+    pad = lambda p: (list(p) + [0] * 16)[:16]
+    spr = [pad([0] + logo), pad([0] + but), pad([0] + plain), S.colours()[48:64], pad([0, 0, rgb(70, 70, 90), rgb(100, 100, 120)])]
+    words("menu_sprite_colours", sum(spr, []))
+    words("ornament_colours", orn)
+    st = (S.REPO / "src/state_new_menu_select.c").read_text()
+    st = st[st.index("cgb_level_bg_colors[NUM"):]
+    cards = [tuple(map(int, c)) for c in re.findall(r"RGB8\(\s*(\d+),\s*(\d+),\s*(\d+)\)", st[:st.index("};")])]
+    words("card_colours", [rgb(*c) for c in cards])
+    words("card_dark", [rgb(*(v * 7 // 31 for v in c)) for c in cards])
+    import colorsys
+    hues = []
+    for k in range(48):                     # the main menu's colours go round: two shades of sky, a line, two of ground
+        for v, s in ((1, 1), (.8, 1), (.68, 1), (.34, 1), (.18, 1)):
+            hues.append(rgb(*(255 * c for c in colorsys.hsv_to_rgb((k / 48 + .69) % 1, s, v))))
+    words("menu_hues", hues)
+
+    at = []
+    for lv in info:                         # a title: lines of at most 11 letters
+        out = [""]
+        for w in lv["title"].split():
+            if out[-1] and len(out[-1]) + 1 + len(w) > 11:
+                out.append("")
+            out[-1] = (out[-1] + " " + w).strip()
+        at.append('"' + "\\n".join(out) + '"')
+    h += f"static const char *const titles[{len(at)}] = {{ {', '.join(at)} }};\n"
+    words("difficulty", [lv["difficulty"] for lv in info], "u8")
+    h += f"#define MAIN_LEVELS {sum(lv['menu'] == 'Main' for lv in info)}\n"
+    o = re.search(r"ICON_ORDER \{(.*?)\}", (S.REPO / "include/icon_catalog.h").read_text()).group(1)
+    words("icon_order", o.replace(" ", "").split(","), "u8")
+    s = S.Sheet()
+    s.patterns = blocks
+    return t.data(), s.data(), h
