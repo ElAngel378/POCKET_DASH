@@ -1,20 +1,24 @@
-# Game Gear version: speed test (step 1)
+# Game Gear version: the level renderer (step 2)
 
-Two levels (Clubstep, Electroman Adventures) with the game's real physics and objects, music, scrolling, animated
-tiles and colour triggers. No menus, saves, HUD, trail, fading blocks, mirrored view, coin pickup, bricks or parallax.
+All 21 levels with the game's real physics and objects, music, scrolling, animated tiles, colour triggers and the
+mirrored view. No menus, saves, HUD, trail, fading blocks, coin pickup, brick breaking or parallax yet.
 
-    python gg/tools/songs.py            # songs -> gg/gen (needs ../fur2gb; ~100 s the first time, then cached)
-    python gg/tools/convert.py          # levels -> gg/gen
-    python gg/tools/build.py speedtest  # -> gg/build/speedtest.gg  (buttons 1, 2: jump, START: the other level)
+    python gg/tools/songs.py            # songs -> gg/gen (needs ../fur2gb; minutes the first time, then cached)
+    python gg/tools/convert.py          # levels -> gg/gen/data.bin (5 s)
+    python gg/tools/build.py native     # -> gg/build/native.gg  (1, 2: jump; START, right / left: next / previous level)
 
-Measuring (whole level along its portals and pads, collision on, no death; prints drops and cycles):
+Measuring (whole levels along their portals and pads, collision on, no death; prints drops and cycles):
 
-    python gg/tools/build.py c0 -DDEBUG_GODMODE -DDEBUG_PROFILE
-    python gg/tools/build.py c1 -DDEBUG_GODMODE -DDEBUG_PROFILE -DSTART_LEVEL=1
-    python gg/tools/route.py c0:clubstep:sheet0.png c1:electromanadventures:sheet1.png
+    python gg/tools/build.py c0 -DDEBUG_GODMODE -DDEBUG_PROFILE      (--fast: quick compile, slower code)
+    python gg/tools/route.py c0:clubstep:sheet.png c0:dryout ...
+    python gg/tools/lines.py c0 clubstep ...                         (sprites a line, by kind)
+    python gg/tools/mirror.py c0 LEVEL OUT.png FROM STEP COUNT       (a stretch frame by frame)
 
-How it works: gg/src/play.c. Everything is converted to the VDP's formats at build time; each frame's uploads go out
-with the screen off between line 168 and line 24, the lines a Game Gear never shows.
+How it works: gg/src/play.c. Everything is converted to the VDP's formats at build time (one pool of data for all
+levels, the same bytes stored once); each frame's uploads go out with the screen off between line 168 and line 24, the
+lines a Game Gear never shows. Tile loads, map rows and map columns take turns.
 
-Results (Mesen, 2026-12-22): 0 dropped frames of 5093 and of 4978. Frames with more than 8 sprites on a line (the
-Game Gear's limit): 42 % and 21 %.
+Results (Mesen, 2026-12-22): 2.8 MB with every level and song. 16 levels without a dropped frame; Lightning Road 8,
+Theory of Everything 6, Clubstep, Electroman and Clutterfunk 1 each. More than 8 sprites on a line: Clubstep 13 % of
+frames, Lightning Road 17 %, Electroman 8 %; what the player uses is drawn first, so mostly decorations lose pieces.
+(The first speed test's counts were wrong: the music interrupt hid some drops and doubled the sprite counts.)

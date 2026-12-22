@@ -27,6 +27,8 @@
 #define QUEUE_MAX 20
 
 #define SPR_MAX 64
+#define SKY_AT 400                      // mirror levels: the sky's pattern, 6 rows of 8 tiles (gg/tools/convert.py)
+#define RECORDS_A_FRAME 11              // tiles for the columns to come: they have ~6 frames
 #define TILES_A_FRAME 26                // sent at most, animated ones too
 
 #ifdef DEBUG_PROFILE
@@ -52,7 +54,8 @@ static uint16_t level_map_h = 64;
 // ---- music (one frame of register writes each VBlank)
 static const uint8_t *mus_p;
 static uint8_t mus_bank, mus_on;
-static uint8_t song;
+static const uint8_t *mus_loop;
+static uint8_t mus_loop_bank;
 volatile uint8_t vbl_n;
 volatile uint16_t mus_frame;
 
@@ -71,6 +74,11 @@ static void vbl(void) {
         if (h == 0x7F) {
             SLOT2 = ++mus_bank;
             q = (const uint8_t *)0x8000;
+            h = *q++;
+        }
+        if (h == 0x7E && mus_loop_bank) {
+            SLOT2 = mus_bank = mus_loop_bank;
+            q = mus_loop;
             h = *q++;
         }
         if (h == 0x7E) {
@@ -113,9 +121,13 @@ uint8_t u_hs, u_vs, sat_n, q_n;
 uint8_t a_n, a_ofs;                     // animated tiles: entries from a_ptr, their frame's offset
 const uint8_t *a_ptr;
 uint8_t col_on, row_on, pal_on, pal_bank;
-uint16_t col_addr, row_addr;
+uint16_t row_addr;
 const uint8_t *pal_addr;
-uint8_t col_buf[14 * 8];
+#define COLS_MAX 2
+uint8_t col_buf[COLS_MAX * 14 * 8];     // col_on map columns, 112 bytes each
+uint16_t col_addrs[COLS_MAX];
+uint8_t cv_n, cv_x[3];                  // the curtain: name table columns (tiles) to cover with the sky
+uint8_t cv_rows[28];                    // its first tile in each name table row (low byte)
 uint8_t anim_tab[160 * 5];              // VRAM command (0: free), bank, address
 
 static void outi128(void) __naked {
@@ -255,8 +267,17 @@ static void win_upload(void) __naked {
         ld      a, (_col_on)
         or      a, a
         jr      Z, 40$
+        .db     0x08                    ; ex af, af (alternate): columns left
         ld      hl, #_col_buf
-        ld      de, (_col_addr)
+        ld      de, #_col_addrs
+33$:
+        push    de
+        ex      de, hl
+        ld      a, (hl)
+        inc     hl
+        ld      h, (hl)
+        ld      l, a
+        ex      de, hl
         ld      b, #140
 31$:
         ld      a, e
@@ -274,7 +295,56 @@ static void win_upload(void) __naked {
         inc     d
 32$:
         djnz    31$
+        pop     de
+        inc     de
+        inc     de
+        .db     0x08
+        dec     a
+        jr      Z, 40$
+        .db     0x08
+        jr      33$
 40$:
+        ; the curtain
+        ld      a, (_cv_n)
+        or      a, a
+        jr      Z, 45$
+        ld      hl, #_cv_x
+        ld      c, a
+41$:
+        push    bc
+        ld      a, (hl)
+        inc     hl
+        push    hl
+        ld      e, a
+        and     a, #7
+        ld      c, a                    ; the pattern's column
+        sla     e
+        ld      d, #0x78
+        ld      b, #28
+        ld      hl, #_cv_rows
+42$:
+        ld      a, e
+        out     (0xBF), a
+        ld      a, d
+        out     (0xBF), a
+        ld      a, (hl)
+        inc     hl
+        add     a, c
+        out     (0xBE), a
+        ld      a, e
+        add     a, #64
+        ld      e, a
+        ld      a, #1
+        out     (0xBE), a
+        jr      NC, 43$
+        inc     d
+43$:
+        djnz    42$
+        pop     hl
+        pop     bc
+        dec     c
+        jr      NZ, 41$
+45$:
         ; map row
         ld      a, (_row_on)
         or      a, a
@@ -375,12 +445,141 @@ static void expand_row(const uint8_t *ids, uint8_t *out) __naked {
     __endasm;
 }
 
+// The same for the mirrored view: right half first, every cell flipped
+static void expand_col_rev(const uint8_t *ids, uint8_t *out) __naked {
+    (void)ids; (void)out;
+    __asm
+        ld      a, (_ex_n)
+        ld      b, a
+1$:
+        ld      c, (hl)
+        inc     hl
+        push    hl
+        ld      a, (_ex_page)
+        ld      h, a
+        ld      l, c
+        inc     h
+        inc     h
+        ld      a, (hl)
+        ld      (de), a
+        inc     de
+        inc     h
+        ld      a, (hl)
+        xor     a, #2
+        ld      (de), a
+        inc     de
+        dec     h
+        dec     h
+        dec     h
+        ld      a, (hl)
+        ld      (de), a
+        inc     de
+        inc     h
+        ld      a, (hl)
+        xor     a, #2
+        ld      (de), a
+        inc     de
+        ld      a, h
+        add     a, #5
+        ld      h, a
+        ld      a, (hl)
+        ld      (de), a
+        inc     de
+        inc     h
+        ld      a, (hl)
+        xor     a, #2
+        ld      (de), a
+        inc     de
+        dec     h
+        dec     h
+        dec     h
+        ld      a, (hl)
+        ld      (de), a
+        inc     de
+        inc     h
+        ld      a, (hl)
+        xor     a, #2
+        ld      (de), a
+        inc     de
+        pop     hl
+        djnz    1$
+        ret
+    __endasm;
+}
+static void expand_row_rev(const uint8_t *ids, uint8_t *out) __naked {
+    (void)ids; (void)out;
+    __asm
+        ld      a, (_ex_n)
+        ld      b, a
+1$:
+        ld      c, (hl)
+        inc     hl
+        push    hl
+        ld      a, (_ex_page)
+        ld      h, a
+        ld      l, c
+        inc     h
+        inc     h
+        ld      a, (hl)
+        ld      (de), a
+        inc     e
+        inc     h
+        ld      a, (hl)
+        xor     a, #2
+        ld      (de), a
+        inc     e
+        dec     h
+        dec     h
+        dec     h
+        ld      a, (hl)
+        ld      (de), a
+        inc     e
+        inc     h
+        ld      a, (hl)
+        xor     a, #2
+        ld      (de), a
+        inc     e
+        ld      a, e
+        add     a, #60
+        ld      e, a
+        ld      a, h
+        add     a, #5
+        ld      h, a
+        ld      a, (hl)
+        ld      (de), a
+        inc     e
+        inc     h
+        ld      a, (hl)
+        xor     a, #2
+        ld      (de), a
+        inc     e
+        dec     h
+        dec     h
+        dec     h
+        ld      a, (hl)
+        ld      (de), a
+        inc     e
+        inc     h
+        ld      a, (hl)
+        xor     a, #2
+        ld      (de), a
+        inc     e
+        ld      a, e
+        sub     a, #64
+        ld      e, a
+        pop     hl
+        djnz    1$
+        ret
+    __endasm;
+}
+
 // ---- objects: all that is on screen, into SAT_Y / SAT_XT after the sat_n sprites already there
 uint16_t vis_p;                         // the first object not yet left behind
+static uint16_t vis_a, vis_b;           // of the objects the player uses, of the decorations
 uint16_t viewb, yb;                     // world x of sprite x 0, world y of sprite y 0
 static void draw_objects(void) __naked {
     __asm
-        ld      a, (_L + 9 + 1)         ; b_obj (play.c checks the offset)
+        ld      a, (_L)                 ; b_obj
         ld      (0xFFFF), a
         ld      a, (_sat_n)
         exx
@@ -542,7 +741,8 @@ uint16_t cam_col, col_next, col_goal;   // map columns written / to write
 static uint8_t band;                    // first map row in the name table's 14
 uint8_t anim_hi;                 // entries of anim_tab in use
 static uint8_t anim_i, anim_f, anim_tick;
-static uint16_t pal_i, pal_next;
+static const uint8_t *pal_q;            // the next colour step
+static uint16_t pal_next;
 static uint8_t img_shown_l, img_shown_h;
 static uint8_t obj_tick, obj_f, coin_tick, coin_f;
 static uint8_t act[256];                // touchable objects used
@@ -558,61 +758,114 @@ static const uint8_t mod14[66] = {
     0,1,2,3,4,5,6,7,8,9,10,11,12,13, 0,1,2,3,4,5,6,7,8,9
 };
 
+typedef struct { const uint8_t *p; uint8_t bank, set; } ColRef;
+
 static void map_columns_load(uint16_t c) {
     uint8_t r = (uint8_t)(player.y_base >> 4);
-    SLOT2 = (uint8_t)(L.b_map + (uint8_t)(c >> 8));
-    memcpy(collision_columns, (const uint8_t *)0x8000 + ((uint16_t)(uint8_t)c << 6) + r, 16);
-    c++;
-    SLOT2 = (uint8_t)(L.b_map + (uint8_t)(c >> 8));
-    memcpy(collision_columns + 16, (const uint8_t *)0x8000 + ((uint16_t)(uint8_t)c << 6) + r, 16);
+    ColRef k[2];
+    SLOT2 = L.b_idx;
+    memcpy(k, L.mcol + (c << 2), sizeof(k));
+    SLOT2 = k[0].bank;
+    memcpy(collision_columns, k[0].p + r, 16);
+    SLOT2 = k[1].bank;
+    memcpy(collision_columns + 16, k[1].p + r, 16);
 }
 
+uint8_t view_rev;                       // the mirrored view is shown
+uint8_t pair_rev;                       // the sprites loaded are for the mirrored view (turns before view_rev)
+
 static void use_set(uint8_t s) {
-    SLOT2 = (uint8_t)(L.b_sets + (s >> 3));
+    SLOT2 = (uint8_t)(gg_sets_bank + (s >> 3));
     ex_page = (uint8_t)(0x80u + ((s & 7u) << 3));
 }
 
+// map column c, one of this frame's (col_on: how many)
 static void column_prepare(uint16_t c) {
-    uint8_t ids[14];
+    static uint8_t ids[14];
     uint8_t k = mod14[band], n = (uint8_t)(14u - k);
-    SLOT2 = (uint8_t)(L.b_vmap + (uint8_t)(c >> 8));
-    const uint8_t *m = (const uint8_t *)0x8000 + ((uint16_t)(uint8_t)c << 6) + (uint8_t)(band - L.top);
+    SLOT2 = L.b_idx;
+    const ColRef *q = (const ColRef *)(L.vcol + (c << 2));
+    const uint8_t *m = q->p + band;
+    uint8_t set = q->set;
+    SLOT2 = q->bank;
     memcpy(ids + k, m, n);
     if (k) memcpy(ids, m + n, k);
-    SLOT2 = L.b_misc;
-    use_set(L.cset[c]);
+    use_set(set);
     ex_n = 14;
-    expand_col(ids, col_buf);
-    col_addr = 0x7800u + ((uint8_t)(c & 15u) << 2);
-    col_on = 1;
+    static uint8_t *const outs[COLS_MAX] = { col_buf, col_buf + 112 };
+    uint8_t *out = outs[col_on];
+    uint8_t s = (uint8_t)c;
+    if (view_rev) { s = (uint8_t)-s; expand_col_rev(ids, out); }
+    else expand_col(ids, out);
+    col_addrs[col_on] = 0x7800u + ((uint8_t)(s & 15u) << 2);
+    col_on++;
+}
+
+// ids and sets of map row rp_r in 16 columns from rp_q (in L.vcol) on, by name table column
+uint8_t row_ids[16], row_sets[16];
+const uint8_t *rp_q;
+uint8_t rp_r, rp_s, rp_d;               // the row; first name table column, step to the next (1, -1)
+static void row_fetch(void) __naked {
+    __asm
+        ld      hl, (_rp_q)
+        ld      b, #16
+1$:
+        ld      a, (_L + 3)             ; b_idx
+        ld      (0xFFFF), a
+        ld      a, (_rp_r)
+        add     a, (hl)
+        ld      e, a
+        inc     hl
+        ld      a, #0
+        adc     a, (hl)
+        ld      d, a                    ; de = the metatile
+        inc     hl
+        ld      c, (hl)                 ; its bank
+        inc     hl
+        ld      a, (hl)                 ; the column's set
+        inc     hl
+        push    hl
+        push    af
+        ld      a, c
+        ld      (0xFFFF), a
+        ld      a, (de)
+        ld      c, a
+        ld      a, (_rp_s)
+        ld      e, a
+        ld      d, #0
+        ld      hl, #_row_ids
+        add     hl, de
+        ld      (hl), c
+        ld      hl, #_row_sets
+        add     hl, de
+        pop     af
+        ld      (hl), a
+        ld      a, (_rp_d)
+        add     a, e
+        and     a, #15
+        ld      (_rp_s), a
+        pop     hl
+        djnz    1$
+        ret
+    __endasm;
 }
 
 // map row r in the 16 columns of the name table (the newest column written: col_next - 1)
 static void row_prepare(uint8_t r) {
-    uint8_t ids[16], sets[16];
     uint16_t c = (col_next > 16u) ? (uint16_t)(col_next - 16u) : 0;
-    uint8_t rr = (uint8_t)(r - L.top);
-    uint8_t s = (uint8_t)c & 15u;
-    uint8_t lo = (uint8_t)c;
-    const uint8_t *m = (const uint8_t *)0x8000 + ((uint16_t)lo << 6) + rr;
-    uint8_t bank = (uint8_t)(L.b_vmap + (uint8_t)(c >> 8));
-    SLOT2 = bank;
-    for (uint8_t n = 16; n; n--) {
-        ids[s] = *m;
-        m += 64;
-        s = (uint8_t)(s + 1u) & 15u;
-        if (!++lo) { SLOT2 = ++bank; m = (const uint8_t *)0x8000 + rr; }
-    }
-    SLOT2 = L.b_misc;
-    s = (uint8_t)c & 15u;
-    const uint8_t *cs = L.cset + c;
-    for (uint8_t n = 16; n; n--) { sets[s] = *cs++; s = (uint8_t)(s + 1u) & 15u; }
+    rp_q = L.vcol + (c << 2);
+    rp_r = r;
+    rp_s = (uint8_t)(view_rev ? -(uint8_t)c : (uint8_t)c) & 15u;
+    rp_d = view_rev ? 0xFFu : 1u;
+    row_fetch();
     for (uint8_t i = 0; i < 16u;) {
-        uint8_t j = i, v = sets[i];
-        do j++; while (j < 16u && sets[j] == v);
+        uint8_t j = i, v = row_sets[i];
+        do j++; while (j < 16u && row_sets[j] == v);
         use_set(v);
         ex_n = (uint8_t)(j - i);
-        expand_row(ids + i, ROW_BUF + (uint8_t)(i << 2));
+        uint8_t *out = ROW_BUF + (uint8_t)(i << 2);
+        if (view_rev) expand_row_rev(row_ids + i, out);
+        else expand_row(row_ids + i, out);
         i = j;
     }
     row_addr = 0x7800u + ((uint16_t)mod14[r] << 7);
@@ -622,6 +875,7 @@ static void row_prepare(uint8_t r) {
 // This frame's tiles from the records into QUEUE (a record's first 6 bytes are its queue entry), up to
 // rec_n records and rec_room blocks (one more at most)
 uint8_t rec_n, rec_room;
+uint8_t pair_tab[128 * 4];              // sprite pairs shown (mirror levels): address, bank, 1
 static void records_copy(void) __naked {
     __asm
         ld      a, (_rec_bank)
@@ -666,6 +920,8 @@ static void records_copy(void) __naked {
         ret
 5$:
         ; an animated tile: into anim_tab (kind 1), or out of it (2: no tile to send)
+        cp      a, #3
+        jp      NC, 8$
         ld      c, a
         push    hl
         ld      a, (hl)
@@ -710,21 +966,82 @@ static void records_copy(void) __naked {
         add     hl, de
         ex      de, hl
         pop     hl
-        jr      2$
+        jp      2$
+8$:
+        ; a sprite pair that has a flipped version: into pair_tab (3), or out of it (4)
+        ld      c, a
+        ld      a, (hl)
+        push    hl
+        ld      l, a
+        ld      h, #0
+        add     hl, hl
+        add     hl, hl
+        push    de
+        ld      de, #_pair_tab
+        add     hl, de
+        pop     de
+        bit     2, c
+        jr      NZ, 9$
+        dec     de                      ; blocks
+        dec     de
+        dec     de                      ; address
+        ld      a, (de)
+        ld      (hl), a
+        inc     hl
+        inc     de
+        ld      a, (de)
+        ld      (hl), a
+        inc     hl
+        dec     de
+        dec     de
+        ld      a, (de)
+        ld      (hl), a
+        inc     hl
+        ld      (hl), #1
+        inc     de
+        ld      a, (_pair_rev)
+        or      a, a
+        jr      Z, 10$
+        ld      a, (de)                 ; the flipped version, 64 further
+        add     a, #64
+        ld      (de), a
+        jr      NC, 10$
+        inc     de
+        ld      a, (de)
+        inc     a
+        ld      (de), a
+        dec     de
+10$:
+        inc     de
+        inc     de
+        inc     de
+        pop     hl
+        jp      2$
+9$:
+        inc     hl
+        inc     hl
+        inc     hl
+        ld      (hl), #0
+        ld      hl, #0xFFFA             ; no tile to send
+        add     hl, de
+        ex      de, hl
+        pop     hl
+        jp      2$
     __endasm;
 }
 
-static uint8_t records_take(void) {
+// (up to room + 1 blocks)
+static uint8_t records_take(uint8_t room) {
     q_n = 0;
     uint16_t left = rec_goal - rec_i;
     if (!left) return 0;
     uint8_t n = (left > 200u) ? 200u : (uint8_t)left;
     rec_n = n;
-    rec_room = QUEUE_MAX - 2u;
+    rec_room = room;
     records_copy();
     rec_i += (uint8_t)(n - rec_n);
     for (uint8_t b = (uint8_t)((uint8_t)rec_q - 0x80u); b; b -= 6u) q_n++;
-    return (uint8_t)(QUEUE_MAX - 2u - rec_room);
+    return (uint8_t)(room - rec_room);
 }
 
 static void queue_player(uint8_t id) {
@@ -734,7 +1051,7 @@ static void queue_player(uint8_t id) {
     uint8_t *q = QUEUE + (uint8_t)((uint8_t)(q_n << 2) + (uint8_t)(q_n << 1));
     uint16_t a = 0x8000u + ((uint16_t)(id & 127u) << 7);
     q[0] = 0; q[1] = 0x40;
-    q[2] = (uint8_t)(gg_player_bank + (id >> 7) + (g ? 2u : 0));
+    q[2] = (uint8_t)(gg_player_bank + (id >> 7) + (g ? 2u : 0) + (view_rev ? 4u : 0));
     q[3] = (uint8_t)a; q[4] = (uint8_t)(a >> 8);
     q[5] = 4;
     q_n++;
@@ -831,7 +1148,7 @@ static void view_set(void) {
     view = (cam_px > PLAYER_SCREEN_X) ? (uint16_t)(cam_px - PLAYER_SCREEN_X) : 0;
     viewb = view - 48u;
     yb = cam_py - 23u;
-    u_hs = (uint8_t)(48u - (uint8_t)view);
+    u_hs = view_rev ? (uint8_t)(192u + (uint8_t)view) : (uint8_t)(48u - (uint8_t)view);
     uint8_t v = (uint8_t)((uint8_t)(mod14[(uint8_t)(cam_py >> 4)] << 4) | ((uint8_t)cam_py & 15u));
     u_vs = (v >= 24u) ? (uint8_t)(v - 24u) : (uint8_t)(v + 200u);
 }
@@ -840,6 +1157,298 @@ static uint8_t band_for(uint16_t y) {
     uint8_t t = (uint8_t)(y >> 4);
     uint8_t b = (t > L.top + 2u) ? (uint8_t)(t - 2u) : L.top;
     return (b > 51u) ? 51u : b;
+}
+
+// ---- mirror portals (the GBC's src/fade.c): the view closes like a curtain, sky from both edges to the middle in
+// CU_FRAMES frames; the sprites' flipped tiles are loaded; with every colour the sky's the mirrored map is written;
+// then the colours come back in 8 frames
+enum { FX_IDLE, FX_CLOSE, FX_CLOSED, FX_LOAD, FX_FADE };
+uint8_t fx, fx_k, fx_pair;
+static uint8_t cu_s, cu_open_l, cu_open_r, cu_cov_l, cu_cov_r;
+#define CU_FRAMES 14u
+static const uint8_t cu_left[CU_FRAMES + 1u] = {0, 1, 2, 3, 4, 4, 5, 6, 7, 8, 8, 9, 10, 11, 11};
+static const uint8_t cu_right[CU_FRAMES + 1u] = {0, 1, 2, 3, 3, 4, 5, 5, 6, 7, 8, 8, 9, 10, 10};
+static uint16_t fx_pal[32];
+static const uint8_t *cur_pal;          // the level's colours now
+static uint8_t cur_pal_bank;
+
+#define VIEW_TILE() ((uint8_t)((uint8_t)(48u - u_hs) >> 3))     // name table column at the screen's left edge
+
+
+static void curtain_rows(void) {        // the pattern repeats every 3 map rows
+    uint8_t k = mod14[band], b = (uint8_t)((uint8_t)(band + 1u) % 3u);
+    b = (uint8_t)(b << 4) + (uint8_t)(SKY_AT & 255u);
+    for (uint8_t i = 14; i; i--) {
+        cv_rows[(uint8_t)(k << 1)] = b;
+        cv_rows[(uint8_t)(k << 1) + 1u] = (uint8_t)(b + 8u);
+        if (++k == 14u) k = 0;
+        b += 16u;
+        if (b == (uint8_t)((SKY_AT & 255u) + 48u)) b = (uint8_t)(SKY_AT & 255u);
+    }
+
+}
+
+static void curtain_start(void) {
+    curtain_rows();
+    cu_s = VIEW_TILE() + 64u;
+    cu_open_l = cu_cov_l = cu_s;
+    cu_open_r = cu_cov_r = (uint8_t)(cu_s + 21u);
+    fx_k = 0;
+    fx = FX_CLOSE;
+}
+
+static void curtain_frame(void) {
+    uint8_t s = cu_s, d = (uint8_t)(VIEW_TILE() - s) & 31u, n = 0;
+    if (d & 16u) d |= 0xE0u;
+    s += d;
+    cu_s = s;
+    if ((int8_t)(cu_open_l - s) < 0) cu_open_l = s;
+    if ((int8_t)(cu_open_r - (uint8_t)(s + 21u)) > 0) cu_open_r = (uint8_t)(s + 21u);
+    if ((int8_t)(cu_open_r - cu_open_l) < 0) cu_open_r = cu_open_l;
+    while (n < 3u && (int8_t)(cu_cov_r - (uint8_t)(s + 22u)) < 0) cv_x[n++] = (uint8_t)(cu_cov_r++ & 31u);
+    while (n < 3u && (int8_t)(cu_cov_l - (uint8_t)(s - 1u)) > 0) cv_x[n++] = (uint8_t)(--cu_cov_l & 31u);
+    if (fx_k < CU_FRAMES) fx_k++;
+    uint8_t l = (uint8_t)(s + cu_left[fx_k]), r = (uint8_t)(s + 21u - cu_right[fx_k]);
+    while (n < 3u && cu_open_l != cu_open_r) {
+        if ((int8_t)(cu_open_l - l) < 0) cv_x[n++] = (uint8_t)(cu_open_l++ & 31u);
+        else if ((int8_t)(cu_open_r - r) > 0) cv_x[n++] = (uint8_t)(--cu_open_r & 31u);
+        else break;
+    }
+    cv_n = n;
+}
+
+// map row r while the view closes: sky outside the opening
+static void curtain_row(uint8_t r) {
+    curtain_rows();
+    uint8_t b = cv_rows[(uint8_t)(mod14[r] << 1)], x = cu_open_r & 31u;
+    for (uint8_t n = (uint8_t)(32u - (uint8_t)(cu_open_r - cu_open_l)); n; n--) {
+        uint8_t *q = ROW_BUF + (uint8_t)(x << 1);
+        uint8_t v = (uint8_t)(b + (x & 7u));
+        *q++ = v; *q = 1;
+        q = (uint8_t *)((uint16_t)q | 64u);
+        *q-- = 1; *q = (uint8_t)(v + 8u);
+        x = (uint8_t)(x + 1u) & 31u;
+    }
+    row_addr = 0x7800u + ((uint16_t)mod14[r] << 7);
+    row_on = 1;
+}
+
+// the sprites whose middle is outside the opening
+static void sprites_clip(uint8_t off, uint8_t w) __naked {     // hides those with x - off >= w
+    (void)off; (void)w;
+    __asm
+        ld      c, a                    ; c = off
+        ld      h, #0
+        push    hl
+        pop     iy                      ; iyl = w
+        ld      a, (_sat_n)
+        or      a, a
+        ret     Z
+        ld      b, a
+        ld      hl, #0xDB00
+        ld      de, #0xDA00
+1$:
+        ld      a, (hl)
+        sub     a, c
+        .db     0xFD, 0xBD              ; cp a, iyl
+        jr      C, 2$
+        ld      a, #200
+        ld      (de), a
+2$:
+        inc     l
+        inc     l
+        inc     e
+        djnz    1$
+        ret
+    __endasm;
+}
+static void curtain_sprites(void) {
+    sprites_clip((uint8_t)((uint8_t)((uint8_t)(cu_open_l - cu_s) << 3) - ((uint8_t)(48u - u_hs) & 7u) + 44u),
+                 (uint8_t)((uint8_t)(cu_open_r - cu_open_l) << 3));
+}
+
+// the mirrored view's sprites: x -> 248 - x
+static void sprites_turn(void) __naked {
+    __asm
+        ld      a, (_sat_n)
+        or      a, a
+        ret     Z
+        ld      b, a
+        ld      hl, #0xDB00
+1$:
+        ld      a, #248
+        sub     a, (hl)
+        ld      (hl), a
+        inc     l
+        inc     l
+        djnz    1$
+        ret
+    __endasm;
+}
+
+// fx_pal: the colours k quarters of the way from the sky's to their own
+#define FX_LUT ((uint8_t *)0xDBA0)      // 3 x 16: red, green, blue
+static void fx_mix(const uint8_t *p, uint8_t *q) __naked {
+    (void)p; (void)q;
+    __asm
+        push    de
+        pop     iy
+        ld      d, #0xDB
+        exx
+        ld      b, #32
+1$:
+        exx
+        ld      a, (hl)
+        inc     hl
+        ld      c, a
+        and     a, #0x0F
+        or      a, #0xA0
+        ld      e, a
+        ld      a, (de)
+        ld      b, a
+        ld      a, c
+        rrca
+        rrca
+        rrca
+        rrca
+        and     a, #0x0F
+        or      a, #0xB0
+        ld      e, a
+        ld      a, (de)
+        or      a, b
+        ld      0 (iy), a
+        inc     iy
+        ld      a, (hl)
+        inc     hl
+        and     a, #0x0F
+        or      a, #0xC0
+        ld      e, a
+        ld      a, (de)
+        ld      0 (iy), a
+        inc     iy
+        exx
+        djnz    1$
+        ret
+    __endasm;
+}
+static void fx_colours(uint8_t k) {
+    SLOT2 = cur_pal_bank;
+    const uint8_t *p = cur_pal + (uint8_t)(L.sky << 1);
+    uint8_t a = p[0], b = p[1], i = (uint8_t)(4u - k);
+    if (!k) {
+        uint8_t *q = (uint8_t *)fx_pal;
+        q[0] = a; q[1] = b;
+        memcpy(q + 2, q, sizeof(fx_pal) - 2u);
+        return;
+    }
+    uint8_t vr = 0, vg = 0, vb = 0;
+    for (; i; i--) { vr += a & 15u; vg += a >> 4; vb += b; }
+    uint8_t *q = FX_LUT;
+    for (i = 16; i; i--) {
+        q[0] = vr >> 2; q[16] = (uint8_t)(vg << 2) & 0xF0u; q[32] = vb >> 2;
+        q++;
+        vr += k; vg += k; vb += k;
+    }
+    fx_mix(cur_pal, (uint8_t *)fx_pal);
+}
+#define FX_PAL_SEND() (pal_addr = (const uint8_t *)fx_pal, pal_on = 1)
+
+// the closed view turns round: everything is loaded again
+static void view_turn(void) {
+    view_rev = pair_rev;
+    view_set();
+    fx = FX_LOAD;
+    fx_k = 0;
+    img_shown_l = img_shown_h = 0xFF;
+    col_next = view >> 4;
+    fx_colours(0);
+}
+
+// sprite pairs of the new view, up to pr_n -> queued (pr_n: what is left of it)
+uint8_t pr_n;
+uint8_t *pr_q;
+static void pairs_copy(void) __naked {
+    __asm
+        ld      a, (_fx_pair)
+        ld      c, a                    ; c = the pair
+        ld      l, a
+        ld      h, #0
+        add     hl, hl
+        add     hl, hl
+        ld      de, #_pair_tab + 3
+        add     hl, de
+        ld      de, (_pr_q)
+1$:
+        bit     7, c
+        jr      NZ, 9$
+        ld      a, (hl)
+        or      a, a
+        jr      Z, 3$
+        ld      a, (_pr_n)
+        or      a, a
+        jr      Z, 9$
+        dec     a
+        ld      (_pr_n), a
+        ; VRAM: 0x4000 + 64 x the pair
+        ld      a, c
+        rrca
+        rrca
+        ld      b, a
+        and     a, #0xC0
+        ld      (de), a
+        inc     e
+        ld      a, b
+        and     a, #0x3F
+        or      a, #0x40
+        ld      (de), a
+        inc     e
+        dec     hl
+        ld      a, (hl)                 ; bank
+        ld      (de), a
+        inc     e
+        dec     hl
+        dec     hl
+        ld      a, (_pair_rev)
+        or      a, a
+        jr      Z, 2$
+        ld      a, #64
+2$:
+        add     a, (hl)
+        ld      (de), a
+        inc     e
+        inc     hl
+        ld      a, #0
+        adc     a, (hl)
+        ld      (de), a
+        inc     e
+        inc     hl
+        inc     hl
+        ld      a, #2
+        ld      (de), a
+        inc     e
+        ld      a, (_q_n)
+        inc     a
+        ld      (_q_n), a
+3$:
+        inc     hl
+        inc     hl
+        inc     hl
+        inc     hl
+        inc     c
+        jr      1$
+9$:
+        ld      a, c
+        ld      (_fx_pair), a
+        ret
+    __endasm;
+}
+static uint8_t pairs_reload(uint8_t room) {     // blocks -> blocks queued
+    uint8_t n = room >> 1;
+    if (n > (uint8_t)(QUEUE_MAX - q_n)) n = (uint8_t)(QUEUE_MAX - q_n);
+    pr_n = n;
+    pr_q = QUEUE + (uint8_t)((uint8_t)(q_n << 2) + (uint8_t)(q_n << 1));
+    pairs_copy();
+    return (uint8_t)((uint8_t)(n - pr_n) << 1);
 }
 
 static void psg_off(void) { PSG = 0x9F; PSG = 0xBF; PSG = 0xDF; PSG = 0xFF; }
@@ -853,6 +1462,8 @@ static void level_start(uint8_t n) {
     lv = &gg_levels[n];
     memcpy(&L, lv, sizeof(L));
     level_no = n;
+    fx = FX_IDLE; view_rev = pair_rev = 0; cv_n = 0;
+    memset(pair_tab, 0, sizeof(pair_tab));
     SLOT2 = L.b_misc;
     memcpy(scratch_buf, L.coltab, 256);
     beat_p = L.beats; beat_f = 0; beat_c = 0;
@@ -874,34 +1485,45 @@ static void level_start(uint8_t n) {
     player_draw_dy_snap();
     col_loaded = 0xFFFF;
     lo_i = 0;
-    vis_p = 0x8000;
+    vis_a = (uint16_t)L.obj;
+    vis_b = (uint16_t)L.deco;
     rod_pulse = rod_fake = deco_big = 0;
     obj_tick = obj_f = coin_tick = coin_f = 0;
     ST_OFS[0] = 0;
     img_shown_l = img_shown_h = 0xFF;
     band = band_for(cam_py);
-    rec_i = 0; rec_p = (const uint8_t *)0x8000; rec_bank = L.b_rec;
+    rec_i = 0; rec_p = L.rec; rec_bank = L.b_rec;
     SLOT2 = L.b_misc;
     rec_goal = L.recn[0];
     cam_col = 0;
-    pal_i = 0;
-    pal_next = L.palx[1];
-    pal_bank = L.b_pal; pal_addr = (const uint8_t *)0x8000; pal_on = 1;
+    SLOT2 = L.b_idx;
+    pal_q = L.pal;
+    cur_pal = *(const uint8_t *const *)(pal_q + 2); cur_pal_bank = pal_q[4];
+    pal_q += 5;
+    pal_next = *(const uint16_t *)pal_q;
+    pal_addr = cur_pal; pal_bank = cur_pal_bank; pal_on = 1;
     sat_n = 0; a_n = 0; row_on = 0; col_on = 0;
     view_set();
-    while (rec_i != rec_goal) { records_take(); win_upload(); pal_on = 0; }
+    while (rec_i != rec_goal) { records_take(QUEUE_MAX - 2u); win_upload(); pal_on = 0; }
     q_n = 0;
-    for (col_next = 0; col_next < 11u; col_next++) { column_prepare(col_next); win_upload(); }
+    for (col_next = 0; col_next < 11u; col_next++) { col_on = 0; column_prepare(col_next); win_upload(); }
     col_goal = 11;
     col_on = 0;
-    mus_bank = gg_songs[n].bank;
-    mus_p = (const uint8_t *)0x8000;
     mus_frame = 0;
-    mus_on = 1;
+    if (L.song != 255u) {
+        const GgSong *s = &gg_songs[L.song];
+        mus_bank = s->bank; mus_p = s->p;
+        mus_loop_bank = s->loop_bank; mus_loop = s->loop;
+        mus_on = 1;
+    }
     vbl_n = 0;
     (void)VDP_CMD;
     enable_interrupts();
 }
+
+const uint8_t start_level = 0;          // (gg/tools/route.py writes it into the ROM)
+
+static uint8_t level_next(void) { return ((uint8_t)(level_no + 1u) < gg_level_count) ? (uint8_t)(level_no + 1u) : 0; }
 
 void main(void) {
     disable_interrupts();
@@ -910,10 +1532,7 @@ void main(void) {
 #if defined(DEBUG_GODMODE)
     debug_mode = 1;
 #endif
-#ifndef START_LEVEL
-#define START_LEVEL 0
-#endif
-    level_start(START_LEVEL);
+    level_start(*(const volatile uint8_t *)&start_level);
     set_interrupts(VBL_IFLAG);
     uint8_t vis_n = vbl_n, prev = 0;
 
@@ -924,8 +1543,9 @@ void main(void) {
 #ifdef DEBUG_PROFILE
         joy = bot_joy;
 #endif
-        if ((joy & J_START) && !(prev & J_START)) {     // the other level
-            level_start((uint8_t)(level_no ^ 1u));
+        uint8_t down = joy & (uint8_t)~prev;
+        if (down & (J_START | J_RIGHT | J_LEFT)) {      // the next level, or the one before
+            level_start((down & J_LEFT) ? (uint8_t)((level_no ? level_no : gg_level_count) - 1u) : level_next());
             vis_n = vbl_n; prev = joy;
             continue;
         }
@@ -935,7 +1555,7 @@ void main(void) {
             cam_px += (uint8_t)(s >> 8);
             scroll_acc = (uint8_t)s;
         } else {
-            level_start((uint8_t)(level_no ^ 1u));
+            level_start(level_next());
             vis_n = vbl_n;
             continue;
         }
@@ -985,21 +1605,65 @@ void main(void) {
         view_set();
 
         PROF(5);    // what the window sends: tiles, a column or a row of the map, colours, animated tiles
-        uint8_t blocks = records_take();
-        row_on = col_on = 0;
+        // they take turns: a row at once; the tiles of the next columns; a column when its tiles are there
+        row_on = col_on = cv_n = 0;
+        if (fx == FX_IDLE && player.reversed != view_rev) curtain_start();
+        if (fx == FX_CLOSE) {
+            if (cu_open_l == cu_open_r || mirror_instant) {
+                fx = FX_CLOSED;
+                cu_open_r = cu_open_l;
+                pair_rev = player.reversed;
+                fx_pair = 0;
+            }
+        } else if (fx == FX_CLOSED && fx_pair == 128u) view_turn();
+        if (fx == FX_CLOSE || fx == FX_CLOSED) curtain_frame();
         {
-            uint8_t t = (uint8_t)(cam_py >> 4), b = (uint8_t)((cam_py + 143u) >> 4);
-            if (t < (uint8_t)(band + 1u) && band > L.top) { band--; row_prepare(band); }
-            else if (b > (uint8_t)(band + 12u) && band < 51u) { band++; row_prepare((uint8_t)(band + 13u)); }
-            else if (col_next < col_goal && rec_i == rec_goal) { column_prepare(col_next); col_next++; }
+            uint8_t t = (uint8_t)(cam_py >> 4), b = (uint8_t)((cam_py + 143u) >> 4), r = 0;
+            if (t < (uint8_t)(band + 1u) && band > L.top) r = --band;
+            else if (b > (uint8_t)(band + 12u) && band < 51u) { band++; r = (uint8_t)(band + 13u); }
+            if (r) {
+                if (fx != FX_CLOSED) row_prepare(r);
+                if (fx == FX_CLOSE || fx == FX_CLOSED) curtain_row(r);
+            }
+        }
+        uint8_t blocks = 0;
+        q_n = 0;
+        if (rec_i != rec_goal && !row_on) blocks = records_take(RECORDS_A_FRAME);
+        if (row_on) ;
+        else if (fx == FX_LOAD) {
+            if (fx_k++)     // (the first frame works the colours out)
+            while (col_next < col_goal && col_on < 2u) { column_prepare(col_next); col_next++; }
+        } else if (fx != FX_CLOSE && fx != FX_CLOSED && col_next < col_goal && rec_i == rec_goal && !blocks &&
+                   (fx != FX_FADE || (fx_k & 1u))) { column_prepare(col_next); col_next++; }
+        if (fx == FX_CLOSED) {                  // the sprites' tiles in what the window has left (a column: ~6 tiles)
+            uint8_t n = (uint8_t)(blocks + (uint8_t)(cv_n * 6u) + (row_on ? 6u : 0));
+            if (n < 28u) blocks += pairs_reload((uint8_t)(28u - n));
         }
         pal_on = 0;
         if (cam_px >= pal_next) {
-            SLOT2 = L.b_misc;
-            do pal_next = L.palx[++pal_i + 1u]; while (cam_px >= pal_next);
-            pal_bank = (uint8_t)(L.b_pal + (uint8_t)(pal_i >> 8));
-            pal_addr = (const uint8_t *)0x8000 + ((uint16_t)(uint8_t)pal_i << 6);
-            pal_on = 1;
+            SLOT2 = L.b_idx;
+            const uint8_t *q = pal_q;
+            do {
+                cur_pal = *(const uint8_t *const *)(q + 2); cur_pal_bank = q[4];
+                q += 5;
+                pal_next = *(const uint16_t *)q;
+            } while (cam_px >= pal_next);
+            pal_q = q;
+            pal_addr = cur_pal; pal_bank = cur_pal_bank; pal_on = 1;
+        }
+        if (fx == FX_LOAD) {
+            if (pal_on) fx_colours(0);
+            FX_PAL_SEND();
+            if (col_next == col_goal && rec_i == rec_goal) { fx = FX_FADE; fx_k = 0; }
+        } else if (fx == FX_FADE) {
+            // a quarter every 2 frames: worked out in one, sent in the next
+            pal_on = 0;
+            if (!(fx_k & 1u) && (row_on || blocks > 6u)) ;      // a busy frame: the colours wait for the next
+            else if (++fx_k == 8u || mirror_instant) {
+                fx = FX_IDLE;
+                pal_addr = cur_pal; pal_bank = cur_pal_bank; pal_on = 1;
+            } else if (fx_k & 1u) fx_colours((uint8_t)((uint8_t)(fx_k + 1u) >> 1));
+            else FX_PAL_SEND();
         }
 
         PROF(8);    // sprites
@@ -1014,12 +1678,19 @@ void main(void) {
             player_draw();
             if (q_n != q0) blocks += 4;
         }
-        draw_objects();
+        if (fx == FX_CLOSED || fx == FX_LOAD) sat_n = 0;    // nothing shows
+        else {
+            vis_p = vis_a; draw_objects(); vis_a = vis_p;
+            if (sat_n < SPR_MAX) { vis_p = vis_b; draw_objects(); vis_b = vis_p; }
+            if (view_rev) sprites_turn();
+            if (fx == FX_CLOSE) curtain_sprites();
+        }
 
         // a step of the animated tiles: a sixth of them a frame, like the GBC (a step every 6 frames)
         a_n = 0;
         if (anim_i < anim_hi) {
-            uint8_t n = (uint8_t)(TILES_A_FRAME - blocks), w = (uint8_t)((uint8_t)(anim_hi + 5u) / 6u);
+            uint8_t m = (uint8_t)(blocks + ((row_on | col_on) ? 6u : 0));
+            uint8_t n = (m < TILES_A_FRAME) ? (uint8_t)(TILES_A_FRAME - m) : 0, w = (uint8_t)((uint8_t)(anim_hi + 5u) / 6u);
             if (n > w) n = w;
             if (n > (uint8_t)(anim_hi - anim_i)) n = (uint8_t)(anim_hi - anim_i);
             a_ptr = anim_tab + (uint16_t)anim_i * 5u;
@@ -1046,7 +1717,7 @@ void main(void) {
             }
             if (vbl_n != vis_n) {
                 // past line 192 already: is there time left before line 24?
-                uint8_t need = (uint8_t)(18u + (uint8_t)((uint8_t)(blocks + a_n) * 3u) + (row_on ? 14u : 0) + (col_on ? 20u : 0));
+                uint8_t need = (uint8_t)(18u + (uint8_t)((uint8_t)(blocks + a_n) * 3u) + (row_on ? 14u : 0) + (uint8_t)((uint8_t)(col_on + cv_n) * 20u));
                 v = VCOUNTER;
                 uint8_t left = (v >= 192u) ? ((v < 0xD5u) ? (uint8_t)(30u + (uint8_t)(255u - v)) : (uint8_t)(24u + (uint8_t)(255u - v))) : 0;
                 if ((uint8_t)(vbl_n - vis_n) != 1u || left < need) {

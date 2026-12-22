@@ -86,9 +86,9 @@ emu.addMemoryCallback(function(a,v)
  if v<1 or v>9 then return end
  if last and on then it[last]=it[last]+(c-lc) end
  if v==1 and last==7 and on then
-  iters=iters+1 local b=0 local itl={} for k=1,9 do itl[k]=it[k] end
+  iters=iters+1 if iters%%8==0 then print("CAM "..w16(%(cam_px)d).." "..w16(%(yb)d)) end local b=0 local itl={} for k=1,9 do itl[k]=it[k] end
   for k=1,9 do local t=it[k] sec[k]=sec[k]+t if t>secmax[k] then secmax[k]=t end if k~=6 then b=b+t end it[k]=0 end
-  if b>52000 and #big<14 then big[#big+1]="x"..w16(P).." mode"..rd(P+9).." obj"..itl[2].." phy"..itl[3].." cam"..itl[4].." pre"..itl[5].." up"..itl[7].." spr"..itl[8].." mus"..itl[9] end
+  if b>62000 and #big<200 then big[#big+1]="x"..w16(P).." ="..b.." fx"..rd(%(fx)d).." mode"..rd(P+9).." obj"..itl[2].." phy"..itl[3].." cam"..itl[4].." pre"..itl[5].." up"..itl[7].." spr"..itl[8].." mus"..itl[9] end
   local q=math.floor(b/5974)+1 if q>12 then q=12 end busyall[q]=(busyall[q] or 0)+1
   local line=s["vdp.scanline"]
   if line<192 and line>=24 and line<168 then laten=laten+1 end
@@ -96,7 +96,7 @@ emu.addMemoryCallback(function(a,v)
   -- the map columns: how many are ready past the right edge
   local m=w16(%(col_next)d)*16-(w16(%(cam_px)d)+128) if w16(%(cam_px)d)>40 and w16(%(col_next)d)<%(w)d and m<colmin then colmin=m end
  end
- if v==7 then
+ if v==7 and last~=9 then     -- (after 9 it is the music interrupt putting the mark back)
   seen=true
   local k=rd(%(sat_n)d) sprsum=sprsum+k if k>maxspr then maxspr=k end if k>=64 then full=full+1 end
   local L={} for q=0,k-1 do local y=rd(0xDA00+q)+1 for z=y,y+15 do L[z]=(L[z] or 0)+1 end end
@@ -138,14 +138,26 @@ def run(rom, level, shots=()):
         if m:
             sym[m.group(1)] = int(m.group(2), 16) & 0xFFFF
     v = {k: sym[k] for k in ("player", "scratch_buf", "collision_columns", "bot_joy", "player_update", "gpmark", "sat_n",
-                             "col_next", "cam_px", "anim_steps")}
+                             "col_next", "cam_px", "anim_steps", "fx", "yb")}
     w = len((ROOT / "levels/level_data" / (level + ".bin")).read_bytes()) // 64
     v.update(route=",".join("{%d,%d,%d}" % r for r in route(level)), shots=",".join(map(str, shots)), ja=JA, w=w)
     with tempfile.TemporaryDirectory() as t:
+        # the ROM with this level as its first
+        rom = bytearray(Path(str(p) + ".gg").read_bytes())
+        rom[sym["start_level"]] = (ROOT / "gg/gen/levels.txt").read_text().split().index(level)
+        g = Path(t) / "r.gg"
+        g.write_bytes(rom)
         s = Path(t) / "r.lua"
         s.write_text(LUA % v)
-        r = subprocess.run([MESEN, '--testrunner', str(p) + ".gg", str(s)], capture_output=True, text=True, timeout=400)
-    return [l for l in dict.fromkeys(r.stdout.splitlines()) if re.match(r"END|BIG|DROP|SEC|BUSY|LATE|SPR|P |.*rror", l)]
+        r = subprocess.run([MESEN, '--testrunner', str(g), str(s)], capture_output=True, text=True, timeout=400)
+    out, seen = [], set()
+    for l in dict.fromkeys(r.stdout.splitlines()):      # (Mesen prints lines twice)
+        if re.match(r"END|BIG|DROP|SEC|BUSY|LATE|SPR|CAM|P |.*rror", l):
+            k = l if l[:2] in ("BI", "P ", "CA") else " ".join(l.split()[:2]) if l.startswith("SEC") else l.split()[0]
+            if k not in seen:
+                out.append(l)
+            seen.add(k)
+    return out
 
 
 JA = int(re.search(r"#define\s+J_A\s+\S*?(0b[01]+|0x\w+|\d+)", Path("C:/gbdk/include/sms/sms.h").read_text()).group(1), 0)
@@ -160,12 +172,14 @@ def main():
             w = len((ROOT / "levels/level_data" / (j[1] + ".bin")).read_bytes()) // 64 * 16
             sh = [150 + k * (w - 400) // 24 for k in range(24)]
         return run(j[0], j[1], sh)
-    with ThreadPoolExecutor(4) as ex:
+    with ThreadPoolExecutor(6) as ex:
         for j, out in zip(jobs, ex.map(go, jobs)):
             print("==", *j)
             pics = []
             for l in out:
-                if l.startswith("P "):
+                if l.startswith("CAM"):
+                    pass
+                elif l.startswith("P "):
                     pics.append(l.split(" ", 2)[2])
                 elif l.startswith("SEC"):
                     _, k, a, m = l.split()

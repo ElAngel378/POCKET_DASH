@@ -51,7 +51,14 @@ def main():
         key.write_text(h)
     lk = d / "files.lk"
     lk.write_text("\n".join(objs))
-    print(run(["-mz80:gg", "-Wl-m", "-Wl-j", "-Wm-yo64", "-Wl-f" + str(lk), "-o", str(ROOT / "gg/build" / (name + ".gg"))]))
+    rom = ROOT / "gg/build" / (name + ".gg")
+    print(run(["-mz80:gg", "-Wl-m", "-Wl-j", "-Wm-yo4", "-Wl-f" + str(lk), "-o", str(rom)]))
+    # banks 2 on: the converted data as they are
+    d = rom.read_bytes()[:32768].ljust(32768, b"\xff") + (ROOT / "gg/gen/data.bin").read_bytes()
+    size = 65536
+    while size < len(d):
+        size *= 2
+    rom.write_bytes(d.ljust(size, b"\xff"))
 
 
 main()

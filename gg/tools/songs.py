@@ -1,35 +1,49 @@
 #!/usr/bin/env python3
-"""The speed test levels' songs as SN76489 streams (gg_from_gb.py): gg/gen/mu_*"""
-import re, sys
+"""The game's songs as SN76489 streams (gg_from_gb.py), several at a time: gg/gen/mu_songs.bin, one
+after the other from a bank's start on (0x7F: on in the next bank), and mu_songs.json: {song: [bank, offset, the loop's
+bank or -1, its offset]}. Cached in .cache/gg_streams."""
+import json, sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import gg_songs as S
 OUT = S.REPO / "gg" / "gen"
 
+
+def one(job):
+    name, fur, once = job
+    frames, loop = S.stream(Path(fur), once=once, force=False)
+    return name, frames, loop
+
+
 def main():
-    names = sys.argv[1:] or ["clubstep", "electromanadventures"]
     furs = {S.song_ident(f.stem): f for f in (S.REPO / "music" / "Furnace").glob("*.fur")}
-    ends = dict(S.game_songs())
     OUT.mkdir(parents=True, exist_ok=True)
-    for f in OUT.glob("mu_*"): f.unlink()
-    bank, rows = 56, []
-    for i, n in enumerate(names):
-        frames, loop = S.stream(furs[n], once=ends[n] != 0, force=False)
-        data = [bytearray()]
-        start = bank
-        lp = None
+    for f in OUT.glob("mu_*"):
+        f.unlink()
+    jobs = [(n, str(furs[n]), end != 0) for n, end in S.game_songs()]
+    with ProcessPoolExecutor(5) as ex:
+        res = list(ex.map(one, jobs))
+    data, at = [bytearray()], {}
+    for name, frames, loop in res:
+        start, lp = None, (-1, 0)
         for f, ch in enumerate(frames):
             if len(data[-1]) + len(ch) + 2 > 16384:
-                data[-1].append(0x7F); data.append(bytearray())
-            if f == loop: lp = (len(data) - 1, len(data[-1]))
+                if start:
+                    data[-1].append(0x7F)
+                data.append(bytearray())
+            here = (len(data) - 1, len(data[-1]))
+            start = start or here
+            if f == loop:
+                lp = here
             data[-1] += ch
         data[-1].append(0x7E)
-        for k, d in enumerate(data):
-            fn = "mu_%d_%d" % (i, k)
-            (OUT / (fn + ".bin")).write_bytes(bytes(d))
-            (OUT / (fn + ".c")).write_text('#pragma bank %d\n#include <gbdk/platform.h>\n#include <gbdk/incbin.h>\nINCBIN(%s, "gg/gen/%s.bin")\n' % (bank, fn, fn))
-            bank += 1
-        rows.append("    { %d, %d, 0x%04X }," % (start, start + lp[0] if lp else 0, 0x8000 + lp[1] if lp else 0))
-        print(n, len(frames), "frames, loop", loop, sum(map(len, data)), "bytes, longest", max(map(len, frames)))
-    (OUT / "mu_index.c").write_text('#include "gglevel.h"\nconst GgSong gg_songs[] = {\n' + "\n".join(rows) + "\n};\n")
-main()
+        at[name] = [*start, *lp]
+    raw = b"".join(bytes(d).ljust(16384, b"\0") for d in data)
+    (OUT / "mu_songs.bin").write_bytes(raw)
+    (OUT / "mu_songs.json").write_text(json.dumps(at))
+    print(len(at), "songs,", len(raw) // 1024, "KB")
+
+
+if __name__ == "__main__":
+    main()

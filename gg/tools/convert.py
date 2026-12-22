@@ -9,12 +9,15 @@ The camera moves at one speed and only forward, so per level this bakes, in the 
   colours   colour RAM by camera x: every trigger and fade
   logic     the objects the player can touch
   beats     the song's hits by frame
-Usage: python gg/tools/convert.py [level ...]
+All levels share one pool of data (class Pool): what is the same is stored once. Output: gg/gen/data.bin, the ROM
+from bank 2 on (build.py puts it behind the code), and gg/gen/lv_index.c, where everything is.
+Usage: python gg/tools/convert.py [level ...]      (default: every level of the game; run songs.py first)
 """
 import json
 import re
 import struct
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,6 +34,7 @@ LIVE = 13                # columns a background tile keeps its place, from its l
 PLAYER_TILES = 4
 FIXED_PAIRS = 34         # kept free for what every level shows: %, ATTEMPT, death effect
 NT_TILES = 448
+SKY_AT = NT_TILES - 48
 ROWS = 64
 STATES_DECO, STATES_ANIM, COIN_FRAMES = 6, 4, 6
 
@@ -213,7 +217,7 @@ class Background:
         self.lay = lay = GC.Layout(name, GC.used_colours(ART, name, cols, novel))
         art = ROOT / "levels" / "chr_data" / "game_art"
         ground = [lay.bake(p, 4) for p in GC.gb_tiles((art / "menu_ground_tiles.bin").read_bytes())]
-        par = [lay.bake(p, 3) for p in parallax_px()]
+        par = self.par = [lay.bake(p, 3) for p in parallax_px()]
         saws = GC.gb_tiles((art / "saw_anim_tiles.bin").read_bytes())[:3 * BG.SAW_TILES]
         big = any(m in BG.BIG_SAW_PARTS and m not in novel for c in cols for m in c)
         base = {}
@@ -362,23 +366,38 @@ def convert(name, ident_no):
         count, width, xs, ys, tiles, props = SRC.deco[n]
         return 1, [[(xs[i], ys[i], k(s[tiles[i] // 2], props[i] | 8)) for i in range(count)] for s in SRC.deco_sets]
 
+    # levels with mirror portals: each pair again flipped, right behind it (sprites have no flip bit)
+    mirrors = any(o == O["OBJ_MIRROR_PORTAL"] for _, _, o in objs)
     pair_data, pair_no = [], {}
 
-    def pair_of(key):
-        rows = GS.pair_pixels(GBVRAM, key)
-        px = [lay.spr_index(key[2], v) for r in rows for v in r]
+    def pair_of(keys):
+        """the pair number of a sprite, or of several one on the other (the first on top): the GB needs them for
+        their colours, a GG sprite has them all"""
+        px = [0] * 128
+        for key in reversed(keys):
+            k = [v and lay.spr_index(key[2], v) for r in GS.pair_pixels(GBVRAM, key) for v in r]
+            px = [a or b for a, b in zip(k, px)]
         d = tile_bytes(px[:64]) + tile_bytes(px[64:])
         if d not in pair_no:
             pair_no[d] = len(pair_data)
-            pair_data.append(d)
+            m = [v for y in range(16) for v in px[y * 8:y * 8 + 8][::-1]]
+            pair_data.append(d + (tile_bytes(m[:64]) + tile_bytes(m[64:]) if mirrors else b""))
         return pair_no[d]
-    shown = []
+    def merged(s):
+        """[(dx, dy, key)] -> [(dx, dy, pair)], what is at the same place as one, nothing for empty ones"""
+        at = {}
+        for dx, dy, k in s:
+            at.setdefault((dx, dy), []).append(k)
+        out = [(dx, dy, pair_of(k)) for (dx, dy), k in at.items()]
+        return [v for v in out if any(pair_data[v[2]])]
+    shown, ids = [], []
     for x, y, o in sorted(objs, key=lambda t: t[0]):
         if o >= 128 or o == O["OBJ_LEVEL_END"]:
             continue
         v = views(o)
         if v:
-            shown.append((x, y, v[0], [[(dx, dy, pair_of(k)) for dx, dy, k in s] for s in v[1]]))
+            shown.append((x, y, v[0], [merged(s) for s in v[1]]))
+            ids.append(o)
     # camera columns a pair is needed in: visible from cam = x - 128 - 16 to x + 80; loaded 2 columns ahead
     pair_use = {}
     for x, y, kind, st in shown:
@@ -432,10 +451,17 @@ def convert(name, ident_no):
         if s is None:
             raise SystemExit("%s: no room for sprites at column %d" % (name, a))
         place_p.setdefault(p, []).append((a, b, s))
-    spr_top = max(s for v in place_p.values() for _, _, s in v) + 2
-    bgs = Space(spr_top, NT_TILES, list(range(256, NT_TILES)) + list(range(255, spr_top - 1, -1)))
+    spr_top = max([first_spr - 2] + [s for v in place_p.values() for _, _, s in v]) + 2
+    # levels with mirror portals: the sky's pattern stays at tiles SKY_AT on (the curtain, gg/src/play.c)
+    fixed = {}
+    if mirrors:
+        for i, px in enumerate(bg.par):
+            if (px,) in tile_no:
+                fixed.setdefault(tile_no[(px,)], SKY_AT + i)
+    end = SKY_AT if mirrors else NT_TILES
+    bgs = Space(spr_top, end, list(range(256, end)) + list(range(255, spr_top - 1, -1)))
     place_t = {}
-    for a, b, t in sorted((max(a, 0), b, t) for t, iv in tile_iv.items() for a, b in iv):
+    for a, b, t in sorted((max(a, 0), b, t) for t, iv in tile_iv.items() if t not in fixed for a, b in iv):
         s = bgs.take(a, b)
         if s is None:
             raise SystemExit("%s: no room for background tiles at column %d" % (name, a))
@@ -445,28 +471,26 @@ def convert(name, ident_no):
         return next(s for a, b, s in places if a <= c <= b)
 
     # ------------ tile data and uploads
-    blob, where = bytearray(), {}
-
-    def store(d):
-        if d not in where:
-            if (len(blob) % 16384) + len(d) > 16384:
-                blob.extend(b"\0" * (16384 - len(blob) % 16384))
-            where[d] = len(blob)
-            blob.extend(d)
-        return where[d]
-    ups = {}
+    ups, gone = {}, {}
     anim_free, anim_peak = {k: -1 for k in range(160)}, 0
+    if mirrors:
+        ups[0] = [(1, SKY_AT + i, tile_bytes(px)) for i, px in enumerate(bg.par)]
+        place_t.update({t: [(-99, 1 << 30, s)] for t, s in fixed.items()})
     for t, pl in place_t.items():
         fr = tiles[t]
+        if t in fixed:
+            continue
         for a, b, s in pl:
             col = max(a - VIEW_AHEAD, 0)
             if len(fr) == 1:
-                ups.setdefault(col, []).append((1, s, store(tile_bytes(fr[0]))))
+                ups.setdefault(col, []).append((1, s, tile_bytes(fr[0])))
             else:
-                ups.setdefault(col, []).append((3, s, store(b"".join(tile_bytes(f) for f in fr)), b))
+                ups.setdefault(col, []).append((3, s, b"".join(tile_bytes(f) for f in fr), b))
     for p, pl in place_p.items():
         for a, b, s in pl:
-            ups.setdefault(a, []).append((2, s, store(pair_data[p])))
+            ups.setdefault(a, []).append((2, s, pair_data[p]))
+            if mirrors:
+                gone.setdefault(b + 1, []).append(s >> 1)
     # animated tiles: a table entry each while they are shown
     offs = {}
     for col in sorted(ups):
@@ -478,24 +502,25 @@ def convert(name, ident_no):
                 anim_peak = max(anim_peak, k + 1)
                 offs.setdefault(max(end, col + 1), []).append(k)
                 ups[col][i] = (3, u[1], u[2], k)
-    # record, 8 bytes: VRAM command, bank (main adds the tiles' first), address, blocks of 32 bytes, kind (0 load,
-    # 1 load + animated from now on, 2 no longer animated), animation table entry
-    rec, rec_n = bytearray(), []
+    # record, 8 bytes: VRAM command, bank, address, blocks of 32 bytes, kind, number. Kinds: 0 load; 1 load, animated
+    # from now on (table entry number); 2 no longer animated; 3 load a sprite pair (levels with mirror portals: its
+    # flipped version is behind it; number: its place / 2), 4 the pair is no longer shown
+    rec, rec_n = [], []                     # (command, data, blocks, kind, number)
     lastc = max(list(ups) + list(offs))
     peak_up = 0
     for col in range(lastc + 1):
-        for k in offs.get(col, []):
-            rec += struct.pack("<HBHBBB", 0, 0, 0, 0, 2, k)
+        rec += [(0, None, 0, 2, k) for k in offs.get(col, [])]
+        rec += [(0, None, 0, 4, k) for k in sorted(gone.get(col, []))]
         L = ups.get(col, [])
         if col:
             peak_up = max(peak_up, sum(2 if u[0] == 2 else 1 for u in L))
         for u in L:
-            rec += struct.pack("<HBHBBB", u[1] * 32 | 0x4000, u[2] >> 14, 0x8000 | (u[2] & 0x3FFF),
-                               2 if u[0] == 2 else 1, int(u[0] == 3), u[3] if u[0] == 3 else 0)
-        rec_n.append(len(rec) // 8)
+            kind = {1: 0, 2: 3 if mirrors else 0, 3: 1}[u[0]]
+            rec.append((u[1] * 32 | 0x4000, u[2], 2 if u[0] == 2 else 1, kind, u[3] if kind == 1 else u[1] >> 1 if kind == 3 else 0))
+        rec_n.append(len(rec))
 
     # ------------ metatiles: sets of 256, planar
-    sets, col_set, vmap = [{}], [], bytearray()
+    sets, col_set, vmap = [{}], [], []
     for c, col in enumerate(cellt):
         ms = []
         for q4 in col:
@@ -511,13 +536,12 @@ def convert(name, ident_no):
             sets[-1].setdefault(m, len(sets[-1]))
         col_set.append(len(sets) - 1)
         b = bytes(sets[-1][m] for m in ms)
-        vmap += b + bytes(64 - len(b))
-    set_blob = bytearray()
+        vmap.append(b)
+    set_data = []
     for s in sets:
         L = sorted(s, key=s.get)
         L += [(0, 0, 0, 0)] * (256 - len(L))
-        for q in range(4):
-            set_blob += bytes(m[q] & 255 for m in L) + bytes(m[q] >> 8 for m in L)
+        set_data.append(b"".join(bytes(m[q] & 255 for m in L) + bytes(m[q] >> 8 for m in L) for q in range(4)))
 
     # ------------ object draw lists: one bank
     defs, def_at, items_at = bytearray(), {}, {}
@@ -528,8 +552,8 @@ def convert(name, ident_no):
             items_at[b] = len(defs)
             defs.extend(b)
         return items_at[b]
-    inst = []
-    for x, y, kind, st in shown:
+    inst = [[], []]             # what the player uses first (8 sprites a line: the last ones are lost), then decorations
+    for (x, y, kind, st), o in zip(shown, ids):
         cx = max((x - 144) // 16, 0)
         ptrs = []
         for s in st:
@@ -540,17 +564,21 @@ def convert(name, ident_no):
                 def_at[key] = (0, None, ptrs[0])
             else:
                 def_at[key] = (kind, ptrs, None)
-        inst.append((x, y, key))
-    head = 8 * (len(inst) + 1)
-    base = 0x8000 + head
+        inst[SRC.deco_of.get(o) is not None].append((x, y, key))
+    head = 8 * (len(inst[0]) + len(inst[1]) + 2)
+    base = head                 # (from the start of these data; reloc: the words main() adds its address to)
+    reloc = []
     tabs = {}
     for key, (kind, ptrs, one) in def_at.items():
         tabs[key] = len(defs)
+        reloc += [head + len(defs) + 2 * i for i in range(len(ptrs or [one]))]
         defs.extend(b"".join(struct.pack("<H", base + p) for p in (ptrs or [one])))
     ob = bytearray()
-    for x, y, key in inst:
-        ob += struct.pack("<HHHBB", x, y, base + tabs[key], def_at[key][0], 0)
-    ob += struct.pack("<HHHBB", 0x7000, 0, 0, 0, 0)
+    for part in inst:
+        for x, y, key in part:
+            reloc.append(len(ob) + 4)
+            ob += struct.pack("<HHHBB", x, y, base + tabs[key], def_at[key][0], 0)
+        ob += struct.pack("<HHHBB", 0x7000, 0, 0, 0, 0)
     ob += defs
     assert len(ob) <= 16384, len(ob)
 
@@ -560,21 +588,19 @@ def convert(name, ident_no):
     n_logic = len(logic) // 6
     logic += b"\xff" * 6
     track, extra = colour_track(name, objs, lay, end_x)
-    pal = b"".join(struct.pack("<32H", *p0, *p1) for x, p0, p1 in track)
-    pal_x = struct.pack("<%dH" % (len(track) + 1), *[t[0] for t in track], 0xFFFF)
-    beats = beat_list(name, song_hz(name))
+    pal = [(x, struct.pack("<32H", *p0, *p1)) for x, p0, p1 in track]
+    song = level_song(name)
+    beats = beat_list(song, song_hz(song)) if song else b"\xff\xff\0"
     coltab = bytearray(collision_table(novel))
-    files = {"tiles": bytes(blob), "sets": bytes(set_blob), "vmap": bytes(vmap), "map": raw, "obj": bytes(ob), "rec": bytes(rec),
-             "pal": pal}
-    misc = {"recn": struct.pack("<%dH" % len(rec_n), *rec_n), "cset": bytes(col_set), "logic": logic,
-            "beats": beats, "coltab": bytes(coltab), "palx": pal_x}
     print("%s: %d columns, top row %d; background: %d tiles (%d animated, at most %d at once), %d tile sets; "
           "sprites: %d pairs, tiles up to %d; %d objects, %d touchable; most tiles a column: %d; "
-          "colour steps %d; pal1 extra %s; %d KB"
+          "colour steps %d%s"
           % (name, w, top, len(tiles), sum(len(t) > 1 for t in tiles), anim_peak, len(sets), len(pair_data), spr_top,
-             len(inst), n_logic, peak_up, len(track), extra, sum(map(len, files.values())) // 1024))
-    return dict(name=name, w=w, top=top, files=files, misc=misc, n_logic=n_logic, cols=len(rec_n),
-                map_top=top, extra=len(extra))
+             len(shown), n_logic, peak_up, len(track), "; mirrored sections" if mirrors else ""))
+    mtop = min(top, 48)
+    return dict(deco_ofs=8 * (len(inst[0]) + 1), shown=[(x, y, o, st) for (x, y, _, st), o in zip(shown, ids)], name=name, w=w, top=top, song=song, sky=lay.pal0.index("S"), n_logic=n_logic, rec=rec, rec_n=rec_n,
+                sets=set_data, col_set=col_set, vmap=vmap, map=[bytes(c[mtop:]) for c in cols], mtop=mtop,
+                obj=bytes(ob), reloc=reloc, pal=pal, logic=logic, beats=beats, coltab=bytes(coltab))
 
 
 def collision_table(novel):
@@ -593,6 +619,15 @@ def collision_table(novel):
     for m, d in novel.items():
         vals[m] = d["col"]
     return vals
+
+
+def level_song(name):
+    """the level's song (include/furnace_songs.h, the order of src/assets.c game_levels), None: it has none"""
+    text = (ROOT / "src" / "assets.c").read_text()
+    order = re.findall(r"&level_(\w+)", text.split("game_levels[] = {")[1].split("};")[0])
+    songs = re.search(r"FUR_LEVEL_SONGS \{ (.*?) \}", (ROOT / "include" / "furnace_songs.h").read_text()).group(1).split(", ")
+    s = songs[order.index(name)][4:].lower()
+    return None if s == "none" else s
 
 
 def beat_list(name, hz):
@@ -658,65 +693,144 @@ def player_images():
         t = GC.gb_tiles(mc[(32 * 12 + k) * n_mc:(32 * 12 + k) * n_mc + 16])[0]
         im[216 + k], im[228 + k] = mini(t), mini(hflip(vflip(t)))
     out = bytearray()
-    for g in range(2):
+    for g in range(4):          # upright, upside down, both again for the mirrored view
         for i in range(256):
             m = im.get(i, [blank] * 4)
             tilted = 64 <= i < 128 or 192 <= i < 197 or 200 <= i < 205 or 213 <= i < 216 or 240 <= i < 243
-            if g and tilted:
+            if g & 1 and tilted:
                 m = flip_y(m)
+            if g & 2:
+                m = [hflip(x) for x in m]
             out += b"".join(tile_bytes(x) for x in m)
     return bytes(out)
 
 
+class Pool:
+    """ROM banks filled with pieces of up to 16 KB; the same bytes are stored once"""
+    def __init__(self, first):
+        self.first, self.want, self.at = first, {}, {}
+
+    def add(self, d):
+        self.want[d] = len(d)
+        return d
+
+    def place(self):
+        banks, start, last = [], 0, None
+        for d in sorted(self.want, key=len, reverse=True):
+            if len(d) != last:
+                start, last = 0, len(d)
+            while start < len(banks) and len(banks[start]) + len(d) > 16384:
+                start += 1
+            if start == len(banks):
+                banks.append(bytearray())
+            self.at[d] = (self.first + start, 0x8000 + len(banks[start]))
+            banks[start] += d
+        return [bytes(b).ljust(16384, b"\xff") for b in banks]
+
+
+def one_level(n):
+    import contextlib
+    import io
+    s = io.StringIO()
+    with contextlib.redirect_stdout(s):
+        r = convert(n, 0)
+    return r, s.getvalue()
+
+
 def main():
-    names = sys.argv[1:] or ["clubstep", "electromanadventures"]
+    text = (ROOT / "src" / "assets.c").read_text()
+    order = re.findall(r"&level_(\w+)", text.split("game_levels[] = {")[1].split("};")[0])
+    names = sys.argv[1:] or [n for n in order if not re.fullmatch(r"test\d*", n)]
     OUT.mkdir(parents=True, exist_ok=True)
-    for f in OUT.glob("lv_*"):
-        f.unlink()
-    bank = [2]
-    H = ["/* Generated by gg/tools/convert.py - do not edit */", "#include \"gglevel.h\"", ""]
-    rows = []
-    for i, n in enumerate(names):
-        r = convert(n, i)
-        banks = {}
-        rec = bytearray(r["files"]["rec"])
-        for k in range(2, len(rec), 8):
-            rec[k] += bank[0]               # (the tiles are the level's first file)
-        r["files"]["rec"] = bytes(rec)
-        for tag, d in r["files"].items():
-            banks[tag] = bank[0]
-            for k in range(0, len(d), 16384):
-                fn = "lv_%d_%s_%d" % (i, tag, k // 16384)
-                (OUT / (fn + ".bin")).write_bytes(d[k:k + 16384])
-                (OUT / (fn + ".c")).write_text(
-                    "#pragma bank %d\n#include <gbdk/platform.h>\n#include <gbdk/incbin.h>\nINCBIN(%s, \"gg/gen/%s.bin\")\n"
-                    % (bank[0], fn, fn))
-                bank[0] += 1
-        off, m = {}, bytearray()
-        for tag, d in r["misc"].items():
-            off[tag] = 0x8000 + len(m)
-            m += d
-        assert len(m) <= 16384
-        fn = "lv_%d_misc_0" % i
-        (OUT / (fn + ".bin")).write_bytes(bytes(m))
-        (OUT / (fn + ".c")).write_text("#pragma bank %d\n#include <gbdk/platform.h>\n#include <gbdk/incbin.h>\nINCBIN(%s, \"gg/gen/%s.bin\")\n" % (bank[0], fn, fn))
-        banks["misc"] = bank[0]
-        bank[0] += 1
-        rows.append("    { %d, %d, %d, %d, %s, %s }," % (
-            r["w"], r["top"], r["cols"], r["n_logic"],
-            ", ".join(str(banks[t]) for t in ("tiles", "sets", "vmap", "map", "obj", "rec", "pal", "misc")),
-            ", ".join("0x%04X" % off[t] for t in ("recn", "cset", "logic", "beats", "coltab", "palx"))))
+    rom = []                                # banks from 2 on
+    with ProcessPoolExecutor(5) as ex:
+        levels = []
+        for r, s in ex.map(one_level, names):
+            print(s, end="")
+            levels.append(r)
+    # the player's images, the metatile sets (8 a bank), the songs
     d = player_images()
-    H += ["const uint8_t gg_player_bank = %d;" % bank[0]]
-    for k in range(4):
-        fn = "lv_player_%d" % k
-        (OUT / (fn + ".bin")).write_bytes(d[k * 16384:(k + 1) * 16384])
-        (OUT / (fn + ".c")).write_text("#pragma bank %d\n#include <gbdk/platform.h>\n#include <gbdk/incbin.h>\nINCBIN(%s, \"gg/gen/%s.bin\")\n" % (bank[0], fn, fn))
-        bank[0] += 1
-    assert bank[0] <= 56, bank[0]
-    H += ["const GgLevel gg_levels[] = {"] + rows + ["};", ""]
+    b_player = 2 + len(rom)
+    rom += [d[k:k + 16384] for k in range(0, len(d), 16384)]
+    b_sets, sets = 2 + len(rom), {}
+    for r in levels:
+        r["set_no"] = [sets.setdefault(s, len(sets)) for s in r["sets"]]
+    assert len(sets) <= 256, len(sets)
+    d = b"".join(sets)
+    rom += [d[k:k + 16384].ljust(16384, b"\xff") for k in range(0, len(d), 16384)]
+    b_songs = 2 + len(rom)
+    d = (OUT / "mu_songs.bin").read_bytes()
+    songs = json.loads((OUT / "mu_songs.json").read_text())
+    rom += [d[k:k + 16384].ljust(16384, b"\xff") for k in range(0, len(d), 16384)]
+    # pieces without addresses in them first, then the tables with their places
+    pool = Pool(0)
+    for r in levels:
+        for _, data, *_ in r["rec"]:
+            if data:
+                pool.add(data)
+        for d in r["vmap"] + r["map"] + [p for _, p in r["pal"]]:
+            pool.add(d)
+        r["misc"], r["off"] = bytearray(), {}
+        for tag, d in (("recn", struct.pack("<%dH" % len(r["rec_n"]), *r["rec_n"])), ("logic", r["logic"]),
+                       ("beats", r["beats"]), ("coltab", r["coltab"])):
+            r["off"][tag] = len(r["misc"])
+            r["misc"] += d
+        assert len(r["misc"]) <= 16384, r["name"]
+        r["misc"] = pool.add(bytes(r["misc"]))
+        r["obj_pad"] = pool.add(b"OBJ" + r["name"].encode().ljust(32) + bytes(max(len(r["obj"]) - 35, 0)))
+        r["idx_len"] = 8 * r["w"] + 5 * (len(r["pal"]) + 1)
+        r["idx_pad"] = pool.add(b"IDX" + r["name"].encode().ljust(32) + bytes(r["idx_len"] - 35))
+    pool.first = 2 + len(rom)
+    pb = [bytearray(b) for b in pool.place()]
+
+    def put(pad, d):
+        b, a = pool.at[pad]
+        assert len(d) <= len(pad)
+        pb[b - pool.first][a - 0x8000:a - 0x8000 + len(pad)] = d.ljust(len(pad), b"\xff")
+        return b, a
+    recs = bytearray()
+    b_rec = pool.first + len(pb)
+    rows = []
+    for r in levels:
+        idx = bytearray()
+        for k, v in enumerate(r["vmap"]):       # by column: address (of map row 0), bank, set
+            b, a = pool.at[v]
+            idx += struct.pack("<HBB", a - r["top"], b, r["set_no"][r["col_set"][k]])
+        for v in r["map"]:                      # by column: address (of map row 0), bank
+            b, a = pool.at[v]
+            idx += struct.pack("<HBB", a - r["mtop"], b, 0)
+        for x, p in r["pal"]:                   # colour steps: camera x, address, bank
+            b, a = pool.at[p]
+            idx += struct.pack("<HHB", x, a, b)
+        idx += struct.pack("<HHB", 0xFFFF, 0, 0)
+        bi, ai = put(r["idx_pad"], bytes(idx))
+        bo, ao = pool.at[r["obj_pad"]]
+        ob = bytearray(r["obj"])
+        for k in r["reloc"]:
+            struct.pack_into("<H", ob, k, struct.unpack_from("<H", ob, k)[0] + ao)
+        put(r["obj_pad"], bytes(ob))
+        rb, ra = b_rec + len(recs) // 16384, 0x8000 + len(recs) % 16384
+        for cmd, data, n, kind, k in r["rec"]:
+            b, a = pool.at[data] if data else (0, 0)
+            recs += struct.pack("<HBHBBB", cmd, b, a, n, kind, k)
+        bm, am = pool.at[r["misc"]]
+        rows.append("    { %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %s }," % (
+            bo, rb, bm, bi, r["top"], r["n_logic"], list(songs).index(r["song"]) if r["song"] else 255, r["sky"], r["w"],
+            len(r["rec_n"]), ", ".join("0x%04X" % v for v in (
+                ao, ao + r["deco_ofs"], ra, *(am + r["off"][t] for t in ("recn", "logic", "beats", "coltab")),
+                ai, ai + 4 * r["w"], ai + 8 * r["w"]))))
+    rom += [bytes(b) for b in pb]
+    rom += [bytes(recs[k:k + 16384]).ljust(16384, b"\xff") for k in range(0, len(recs), 16384)]
+    assert len(rom) + 2 <= 256, "more than 4 MB"
+    (OUT / "data.bin").write_bytes(b"".join(rom))
+    H = ["/* Generated by gg/tools/convert.py - do not edit */", "#include \"gglevel.h\"", "",
+         "const uint8_t gg_player_bank = %d, gg_sets_bank = %d, gg_level_count = %d;" % (b_player, b_sets, len(levels)),
+         "const GgLevel gg_levels[] = {"] + rows + ["};", "const GgSong gg_songs[] = {"]
+    H += ["    { %d, 0x%04X, %d, 0x%04X }," % (b_songs + b, 0x8000 + a, b_songs + lb if lb >= 0 else 0, 0x8000 + la)
+          for b, a, lb, la in songs.values()] + ["};", ""]
     (OUT / "lv_index.c").write_text("\n".join(H))
-    print("banks up to", bank[0] - 1)
+    (OUT / "levels.txt").write_text("\n".join(names), newline="\n")
+    print("%d levels, %d sets; %d banks: %d KB" % (len(levels), len(sets), len(rom) + 2, 16 * len(rom) + 32))
 
 
 if __name__ == "__main__":
