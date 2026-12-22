@@ -683,9 +683,7 @@ static void dz_bkg(uint8_t t) {
     step_bkg[12] = famidash_bg_palettes[12]; step_bkg[13] = famidash_bg_palettes[13];
     step_bkg[14] = famidash_bg_palettes[14]; step_bkg[15] = famidash_bg_palettes[15];
     dz_mix(step_bkg + 16, famidash_bg_palettes + 16, 4);
-    dz_mix(step_bkg + 20, famidash_bg_palettes, 2);      // palette 5 (upload_palette)
-    step_bkg[22] = step_bkg[23] = DZ_SKY;
-    dz_mix(step_bkg + 24, shadow_bkg_palettes + 24, 8);
+    dz_mix(step_bkg + 20, shadow_bkg_palettes + 20, 12);  // palettes 5..7 (upload_palette)
 }
 static void dz_spr(uint8_t t) {
     DZ_T = t;

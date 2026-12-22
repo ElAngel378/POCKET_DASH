@@ -152,9 +152,8 @@ static void copy_row16x2(void) __naked {
     __endasm;
 }
 
-// Writes the 40 bytes of famidash_bg_palettes to CGB background palette RAM 0.., then palette 5
-// (fake spikes, Famidash's PAL_3): colours 0 and 1 of palette 0 (sky, darker sky), black, black.
-// Not stored: 8 more bytes in the palette, fade and checkpoint arrays overflowed the stack.
+// Writes the 40 bytes of famidash_bg_palettes to CGB background palette RAM 0.., then palettes
+// 5..7 from shadow_bkg_palettes (famidash_bg.c shadow_extra_palettes).
 static void upload_palette(void) __naked {
     __asm
         ld      hl, #_famidash_bg_palettes
@@ -169,18 +168,8 @@ static void upload_palette(void) __naked {
         .endm
         dec     b
         jr      NZ, 1$
-        ld      hl, #_famidash_bg_palettes
-        .rept 4
-        ld      a, (hl+)
-        ldh     (c), a
-        .endm
-        xor     a, a
-        .rept 4
-        ldh     (c), a
-        .endm
-        ; palettes 6 (background shades) and 7 (faded look, player colour 2): famidash_bg.c
-        ld      hl, #(_shadow_bkg_palettes + 48)
-        .rept 16
+        ld      hl, #(_shadow_bkg_palettes + 40)
+        .rept 24
         ld      a, (hl+)
         ldh     (c), a
         .endm

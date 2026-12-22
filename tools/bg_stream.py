@@ -110,6 +110,8 @@ def cgb_art(m, sheet):
         return [recolour(px, (0, 2, 2, 1)) for px in sheet[:2]] + drawn(_SPIKE_BG_UP)
     if m == 20:
         return drawn(_SPIKE_BG_UP[::-1]) + [recolour(px, (0, 2, 2, 1)) for px in sheet[2:]]
+    if m in BG.FAKE_SPIKE_MTS:      # all black, in palette 0 (no palette of their own)
+        return [recolour(px, (0, 1, 2, 2)) for px in sheet]
     if m == 7:      # the fake block, in the ground's palette 4 (outline, ground, two darker ones)
         return [recolour(px, (3, 2, 1, 0)) for px in sheet]
     return sheet
@@ -275,10 +277,12 @@ class Stream:
             v = novel[m]["pal"]
             if m in pal_at:
                 v = pal_at[m][max(i for i, (first, _) in enumerate(pal_at[m]) if first <= c or not i)][1]
-            return v | (BANK1_PAL if shown(m, c) in self.b1 else 0)
+            if shown(m, c) in self.b1:
+                v |= MIXED_BANK1 if v & MIXED else BANK1_PAL
+            return v
         # the ids' palettes at the start (the level's palette table, build_bg_tiles.py)
-        self.pal_start = {m: novel[m]["pal"] | (BANK1_PAL if shown(m, 0) in self.b1 else 0)
-                          for m in novel} if cgb else {}
+        # (an id with several palettes: its first one, the records set the others)
+        self.pal_start = {m: pal_of(m, 0) for m in novel} if cgb else {}
         pal_now = {m: self.pal_start[m] for m in changing}
         for c, col in enumerate(real if changing else []):
             for m in sorted(set(col) & changing):
@@ -286,6 +290,12 @@ class Stream:
                 if pal_now[m] != v:
                     pal_now[m] = v
                     self.pal_rec[c].append((m, v))
+        # the level's list of palettes per quarter, and the palette bytes in the game
+        self.mixed = sorted({v for v in [*self.pal_start.values(), *(v for rec in self.pal_rec for _, v in rec)] if v & MIXED})
+        assert len(self.mixed) <= MIXED_MAX, "%s: %d different palettes per quarter" % (name, len(self.mixed))
+        byte = {v: 0x81 | i << 1 for i, v in enumerate(self.mixed)}
+        self.pal_start = {m: byte.get(v, v) for m, v in self.pal_start.items()}
+        self.pal_rec = [[(m, byte.get(v, v)) for m, v in rec] for rec in self.pal_rec]
         self.repoint = [[] for _ in grid]
         slot_of, at = {}, {}
         for c, col in enumerate(grid if self.at else []):
@@ -302,8 +312,7 @@ class Stream:
         """The pool, the slots and the records (build_pool), with some looks in VRAM bank 1 if needed"""
         # CGB: when a part of the level needs more tiles than the bank 0 slots, some looks go to
         # VRAM bank 1 (BANK1_SLOTS), whole: the bank is the cell's attribute, from its palette byte
-        # (+ BANK1_PAL; mt_renderer.c bm_info). Only plain cells of the level's own: no palette per
-        # quarter, no saws, spinning tiles, fading or ground looks
+        # (+ BANK1_PAL; mt_renderer.c bm_info; with a palette per quarter MIXED_BANK1). Only cells of the level's own: no saws, spinning tiles, fading or ground looks
         # A part whose bank 0 slots free just in time brings more tiles in a column than the game
         # uploads in a frame (PER_COLUMN, item 6 of 2026-11-18): then more looks go to bank 1 (fewer
         # bank 0 tiles there, so they load earlier): bank 0 counted 4, 8, ... slots smaller
@@ -593,11 +602,18 @@ class Stream:
         hides = {m: novel[m]["hide"] for m in novel if novel[m].get("hide") is not None}
         fades = set(hides) | set(hides.values())
 
+        # palettes per quarter: those of the most ids, as many as the level's list has room for twice
+        ids_of = {}
+        for m in novel:
+            for p in mixed_codes(novel, m):
+                ids_of[p] = ids_of.get(p, 0) + 1
+        mixed_ok = set(sorted(ids_of, key=lambda p: (-ids_of[p], p))[:MIXED_MAX - len(ids_of)])
+
         def ok(v):
             m = v[0] if isinstance(v, tuple) else v
             if m not in novel or m in fades or m in CGB_GROUND_LOOK or m in BG.SAW_METATILES or m == BG.SAW_CENTER_MT:
                 return False
-            if novel[m]["pal"] >= 8 or any(p >= 8 for _, p in novel[m].get("pal_at") or []):
+            if not mixed_codes(novel, m) <= mixed_ok:
                 return False
             pxs = [px for px in self.mq[v] if px is not None]
             return bool(pxs) and not any(len(px) == SPIN_FRAMES or px in moving for px in pxs)
@@ -860,11 +876,11 @@ class Stream:
 # object tiles: the box behind an object reads as a mix of the sky and its darker shade (the
 # parallax' look) instead of a flat block of sky. A record's tile has STRIPE_BIT set for a tile
 # every use of which shows it in palettes with the darker sky as the same colour (STRIPE_COLOUR,
-# famidash_bg.c: colour 1 of 0 objects, 2 BG spikes, 5 fake spikes; colour 2 of 7, the faded looks
+# famidash_bg.c: colour 1 of 0 objects, 2 BG spikes; colour 2 of 7, the faded looks
 # and the player colour 2 decorations; and of 6, GDA's shades: famidash_bg.c turns its quarter sky
 # into the darker sky with STRIPES on; STRIPE_C2 set), never X flipped (the stripes would land on
 # even columns there). Spinning tiles: a striped copy of their frames (write).
-STRIPE_COLOUR = {0: 1, 2: 1, 5: 1, 6: 2, 7: 2}
+STRIPE_COLOUR = {0: 1, 2: 1, 6: 2, 7: 2}
 STRIPE_BIT = 0x40      # in the tile's high byte
 STRIPE_C2 = 0x20       # ... the stripes in colour 2
 STRIPE_FULL = 0x10     # ... on all its sky (the plain pattern: bg_stream.c reads no mask)
@@ -877,8 +893,14 @@ def _fd_palettes():
     return list(map(int, re.findall(r'\d+', src[src.index("{", a):src.index("};", a)])))
 
 
-# (tools/compose.py QUARTER_PAIRS: a palette byte 0x81 | quarter bits << 1 | pair << 5)
-QUARTER_PAIRS = ((0, 2), (0, 7), (2, 7), (0, 6))
+MIXED = 0x10000         # a palette number of 4 palettes, one per quarter (tools/compose.py split_code), 4 bits each
+MIXED_BANK1 = 0x8888    # ... in VRAM bank 1: the bank bit in each
+MIXED_MAX = 64          # different ones in a level: in the game the palette byte 0x81 | index << 1 (quarter_pals.c)
+
+
+def mixed_codes(novel, m):
+    """The palettes per quarter id m takes in the level"""
+    return {p for p in [novel[m]["pal"]] + [p for _, p in novel[m].get("pal_at") or []] if p & MIXED}
 
 
 def stripe_tiles(st, novel, fd_pal):
@@ -897,8 +919,8 @@ def stripe_tiles(st, novel, fd_pal):
         return novel[m]["pal"]
 
     def colour_of(p, q):
-        if (p & 0x81) == 0x81:
-            return STRIPE_COLOUR.get(QUARTER_PAIRS[(p >> 5) & 3][(p >> (1 + q)) & 1])
+        if p & MIXED:
+            return STRIPE_COLOUR.get((p >> (4 * q)) & 7)
         return None if p & 0x60 else STRIPE_COLOUR.get(p & 7)
     colour = {}            # pool tile -> the stripe colours of its uses (None: no stripes)
     for c, col in enumerate(st.grid):
@@ -1230,7 +1252,7 @@ def level_stream(name, cols, cgb, slots, novel, bank1_slots, bold):
             b["copies"].append((at, first, n))
             at += n
     return SimpleNamespace(strip=st.strip if cgb and st.blocks else [], pool=st.pool, index=st.index, stripes=st.stripes, smask=st.smask, blocks=st.blocks,
-                           segments=st.spin_segments() if cgb and st.blocks else [], pal_start=st.pal_start,
+                           segments=st.spin_segments() if cgb and st.blocks else [], pal_start=st.pal_start, mixed=st.mixed,
                            bold_n=bold_n, recs=recs, starts=starts, start_cols=start_cols, snaps=snapshot_bytes(st))
 
 
@@ -1239,8 +1261,8 @@ def write(pools):
     the DMG tiles that change with BOLD SPIKES: tile -> bold tile, the DMG tiles' SGB versions) in game_levels order.
     Writes src/graphics/bg_stream_<level>.c (records, packed into free banks from the top),
     bg_stream_tiles_<n>.c (every level's tiles, one space over consecutive banks: a level can have
-    any number of them) and bg_stream_tables.h. Returns {level: {id: palette byte}} of the ids that
-    start in VRAM bank 1 (their palette table entries, build_bg_tiles.py)."""
+    any number of them) and bg_stream_tables.h. Returns {level: ({id: palette byte} of its own ids at
+    the start, its list of palettes per quarter)} (build_bg_tiles.py)."""
     import re
     import build_cache
     game_art = ROOT / "levels" / "chr_data" / "game_art"
@@ -1262,7 +1284,7 @@ def write(pools):
     bolds = {}             # level -> (its BOLD SPIKES tiles' first tile in the space, their number)
     sgbs = {}              # level -> its SGB tiles' first tile in the space
     masks = {}             # level -> its STRIPES masks' first tile in the space (CGB)
-    bank1 = {}             # level -> {id: its palette byte at the start} of the ids in VRAM bank 1 there
+    pals = {}              # level -> what this returns
     snaps = {}             # (level, platform) -> (snapshot_bytes, record starts, their columns)
     piece_at = {}          # (level, platform) -> each record piece's first byte in the records
     for name, _, _, _, _, _, bold, sgb in pools:
@@ -1273,7 +1295,7 @@ def write(pools):
         for cgb in (1, 0):
             st = next(streams)
             if cgb:
-                bank1[name] = {m: v for m, v in st.pal_start.items() if v & BANK1_PAL}
+                pals[name] = (st.pal_start, st.mixed)
             # DMG: all the tiles, then all of them mirrored (runs of tiles copy in one go)
             tiles = b"".join(tile_bytes(px[0] if len(px) == SPIN_FRAMES else px) for px in st.pool)
             if not cgb:
@@ -1520,7 +1542,7 @@ def write(pools):
     H += ["static const uint8_t bs_banks[BS_LEVEL_COUNT] = {"]
     H += ["    %d,   // %s" % (bank_of[n], n) for n, *_ in pools] + ["};", "", "#endif", ""]
     (gfx / "bg_stream_tables.h").write_text("\n".join(H), encoding="utf-8")
-    return bank1
+    return pals
 
 
 def main():

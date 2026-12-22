@@ -691,7 +691,7 @@ static const uint8_t *bm_r0p;       // row_r0 of the first row
 static uint8_t bm_n;                // rows
 static uint8_t bm_pal, bm_r0cur;
 static uint8_t bm_off[4];           // parallax tile = row base + bm_off[tile of the metatile]
-uint8_t bm_mixed;                   // the level has cells with a palette per quarter (quarter_pals.c)
+uint8_t bm_mixed;                   // BgLevelInfo.mixed: cells with a palette per quarter (quarter_pals.c)
 uint8_t bm_info[256];        // per metatile: attributes | 0x80 if it is drawn as a saw (C fix-up); 0x10 (a bit
                                     // CGB ignores): never X flipped (ground looks)
 static uint8_t bm_saw;              // the asm saw a saw metatile
