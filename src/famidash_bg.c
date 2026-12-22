@@ -33,8 +33,8 @@ static const uint16_t vibrant_palette_default[20] = {
 palette_color_t famidash_bg_palettes[20];
 palette_color_t famidash_bg_target[20];
 // Only the colours that change are faded: fade_col[k] (k < fade_n) is a colour index, and
-// fade_ch[3k .. 3k+2] its r, g, b channels, each { value 0..31, 8.8 fraction, step lo, step hi }
-typedef struct { uint8_t val, frac, step_lo, step_hi; } FadeCh;
+// fade_ch[3k .. 3k+2] its r, g, b channels, each { step lo, step hi, 8.8 fraction, value 0..31 }
+typedef struct { uint8_t step_lo, step_hi, frac, val; } FadeCh;
 static FadeCh fade_ch[60];
 static uint8_t fade_col[20];
 static uint8_t fade_n;
@@ -121,14 +121,14 @@ static void setup_ch(void) __naked {
         ld      a, (hl+)
         ld      h, (hl)
         ld      l, a
-        ld      a, d
-        ld      (hl+), a                ; val
-        ld      a, #0x80                ; frac: rounds to the nearest step
-        ld      (hl+), a
         ld      a, c
         ld      (hl+), a                ; step lo
         ld      a, b
         ld      (hl+), a                ; step hi
+        ld      a, #0x80                ; frac: rounds to the nearest step
+        ld      (hl+), a
+        ld      a, d
+        ld      (hl+), a                ; val
         ld      a, l
         ld      (_ch_p), a
         ld      a, h
@@ -295,67 +295,49 @@ static void fade_apply(void) __naked {
         inc     de
         push    de
         push    af
-        ld      c, (hl)             ; value
-        inc     hl
-        ld      a, (hl+)            ; fraction
-        add     a, (hl)             ; + step lo
-        inc     hl
-        ld      e, a
-        ld      a, c
-        adc     a, (hl)             ; value + step hi + carry
-        dec     hl
-        dec     hl
-        ld      (hl), e
-        dec     hl
+        ld      a, (hl+)
+        ld      c, a
+        ld      a, (hl+)
+        ld      b, a
+        ld      a, (hl)                 ; fraction + step lo
+        add     a, c
         ld      (hl+), a
-        inc     hl
-        inc     hl
-        inc     hl
+        ld      a, (hl)                 ; value + step hi + carry
+        adc     a, b
+        ld      (hl+), a
         ld      d, a                ; red
-        ld      c, (hl)             ; value
-        inc     hl
-        ld      a, (hl+)            ; fraction
-        add     a, (hl)             ; + step lo
-        inc     hl
-        ld      e, a
-        ld      a, c
-        adc     a, (hl)             ; value + step hi + carry
-        dec     hl
-        dec     hl
-        ld      (hl), e
-        dec     hl
+        ld      a, (hl+)
+        ld      c, a
+        ld      a, (hl+)
+        ld      b, a
+        ld      a, (hl)                 ; fraction + step lo
+        add     a, c
         ld      (hl+), a
-        inc     hl
-        inc     hl
-        inc     hl
-        ld      b, a                ; green
-        ld      c, (hl)             ; value
-        inc     hl
-        ld      a, (hl+)            ; fraction
-        add     a, (hl)             ; + step lo
-        inc     hl
-        ld      e, a
-        ld      a, c
-        adc     a, (hl)             ; value + step hi + carry
-        dec     hl
-        dec     hl
-        ld      (hl), e
-        dec     hl
+        ld      a, (hl)                 ; value + step hi + carry
+        adc     a, b
         ld      (hl+), a
-        inc     hl
-        inc     hl
-        inc     hl
+        ld      e, a                ; green
+        ld      a, (hl+)
+        ld      c, a
+        ld      a, (hl+)
+        ld      b, a
+        ld      a, (hl)                 ; fraction + step lo
+        add     a, c
+        ld      (hl+), a
+        ld      a, (hl)                 ; value + step hi + carry
+        adc     a, b
+        ld      (hl+), a
         add     a, a                ; blue << 2
         add     a, a
         ld      c, a
-        ld      a, b
+        ld      a, e
         rrca
         rrca
         rrca
         and     a, #3               ; green >> 3
         or      a, c
         ld      c, a                ; high byte
-        ld      a, b
+        ld      a, e
         swap    a
         add     a, a
         and     a, #0xE0            ; (green & 7) << 5
@@ -363,13 +345,10 @@ static void fade_apply(void) __naked {
         ld      e, a                ; low byte
         pop     af
         push    hl
-        ld      l, a
-        ld      h, #0
-        add     hl, hl
-        ld      a, l
+        add     a, a
         add     a, #<_famidash_bg_palettes
         ld      l, a
-        ld      a, h
+        ld      a, #0
         adc     a, #>_famidash_bg_palettes
         ld      h, a
         ld      (hl), e
@@ -439,14 +418,19 @@ void famidash_bg_fade_step(void) BANKED {
     if (fade_restart) {
         // set up over this frame and the next one, first step on the one after (spreads the work:
         // the set-up took ~1/5 of a CGB frame, and a trigger mostly fires at a portal, on its
-        // busiest frame). A frame already this late waits for the next one (at most 2 frames).
-        // fade_restart 1..3: the first half to do, 4: the second
+        // busiest frame). A frame already this late waits for the next one (each half at most 2 frames).
+        // fade_restart 1..3: the first half to do, 4..6: the second
+        uint8_t late = (LY_REG >= 84u && LY_REG < 144u);
         if (fade_restart >= 4u) {
+            if (late && fade_restart < 6u) {
+                fade_restart++;
+                return;
+            }
             fade_restart = 0;
             start_fade_rest();
             return;
         }
-        if (LY_REG >= 96u && LY_REG < 144u && fade_restart < 3u) {
+        if (late && fade_restart < 3u) {
             fade_restart++;
             return;
         }

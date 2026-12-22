@@ -74,45 +74,45 @@ extern const uint8_t bs_test_dmg_recs[];
 BANKREF_EXTERN(bs_test2)
 extern const uint8_t bs_test2_cgb_recs[];
 extern const uint8_t bs_test2_dmg_recs[];
-#define BS_TILE_BANK 147
+#define BS_TILE_BANK 141
 #define BS_SPIN_FRAMES 3
 // per level: its spinning tiles (CGB): the list of their blocks (first tile in the space), any
-static const uint16_t bs_spin_first[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17606, 22588, 30074, 36864, 0, 0, 0, 0, 0, 0, 0, 49948, 0 };
+static const uint16_t bs_spin_first[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 56919, 53249, 43009, 54624, 0, 0, 0, 0, 0, 0, 0, 53245, 0 };
 static const uint8_t bs_spin_count[BS_LEVEL_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0 };
 // per level: its STRIPES masks (CGB): first tile in the space (8 bytes a pool tile)
-static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { 150, 1268, 2198, 3255, 4591, 5812, 6832, 8196, 10786, 14336, 17630, 22658, 30135, 36921, 42130, 42844, 43913, 44778, 45481, 46561, 47936, 49949, 51109 };
+static const uint16_t bs_mask_first[BS_LEVEL_COUNT] = { 57425, 57500, 51136, 57049, 57140, 52160, 56248, 56745, 43734, 56558, 54104, 53710, 54272, 49152, 42971, 57225, 50146, 57308, 57344, 53184, 43978, 55170, 53225 };
 // per level: the CGB data, then the DMG data (DMG: the tiles, then the same tiles mirrored)
 static const uint16_t bs_tile_first[BS_LEVEL_COUNT * 2] = {
-    0, 225,
-    1135, 1335,
-    2071, 2262,
-    3074, 3346,
-    4422, 4676,
-    5702, 5867,
-    6695, 6901,
-    7851, 8369,
-    10299, 11030,
-    13818, 14523,
-    16787, 17800,
-    20062, 23068,
-    27680, 30463,
-    34291, 37394,
-    42072, 42159,
-    42679, 42927,
-    43855, 43942,
-    44730, 44802,
-    45320, 45562,
-    46480, 46602,
-    47830, 47989,
-    49681, 50071,
-    51087, 51120,
+    0, 150,
+    1060, 1193,
+    1929, 2056,
+    2868, 3049,
+    4125, 4294,
+    5320, 5430,
+    6258, 6395,
+    7345, 7690,
+    9620, 10107,
+    12895, 13269,
+    15533, 15852,
+    18114, 18902,
+    23514, 24215,
+    28043, 29058,
+    33736, 33794,
+    34314, 34479,
+    35407, 35465,
+    36253, 36301,
+    36819, 36980,
+    37898, 37979,
+    39207, 39313,
+    41005, 41248,
+    42264, 42286,
 };
 // per level: its DMG tiles with thicker spike borders (BOLD SPIKES; the pool's first ones): first tile
 // in the space, number (then the same mirrored)
-static const uint16_t bs_bold_first[BS_LEVEL_COUNT] = { 665, 1687, 2646, 3864, 5172, 6261, 7355, 9267, 12224, 15607, 18898, 25314, 32317, 39614, 42395, 43371, 44308, 45040, 45976, 47166, 48813, 50557, 51188 };
+static const uint16_t bs_bold_first[BS_LEVEL_COUNT] = { 590, 1545, 2440, 3567, 4790, 5824, 6849, 8588, 11301, 14353, 16950, 21148, 26069, 31278, 34030, 34923, 35831, 36539, 37394, 38543, 40137, 41734, 42354 };
 static const uint8_t bs_bold_count[BS_LEVEL_COUNT] = { 15, 16, 22, 20, 17, 20, 21, 67, 200, 48, 33, 60, 60, 119, 24, 20, 28, 21, 45, 50, 22, 22, 6 };
 // per level: its tiles on the SGB, as the DMG's: first tile in the space
-static const uint16_t bs_sgb_first[BS_LEVEL_COUNT] = { 695, 1719, 2690, 3904, 5206, 6301, 7397, 9401, 12624, 15703, 18964, 25434, 32437, 39852, 42443, 43411, 44364, 45082, 46066, 47266, 48857, 50601, 51200 };
+static const uint16_t bs_sgb_first[BS_LEVEL_COUNT] = { 620, 1577, 2484, 3607, 4824, 5864, 6891, 8722, 11701, 14449, 17016, 21268, 26189, 31516, 34078, 34963, 35887, 36581, 37484, 38643, 40181, 41778, 42366 };
 // per level: the CGB, then the DMG saved stream states (tools/bg_stream.py snapshot_bytes)
 typedef struct { uint16_t k, col; const uint8_t *rp, *sp; uint8_t rbank, sbank; } BsSkip;
 extern const BsSkip bs_stereomadness_cgb_skips[];
@@ -215,29 +215,29 @@ static const uint8_t * const bs_recs[BS_LEVEL_COUNT * 2] = {
 // per level: its fading cells (tools/compose.py): first metatile, how many; each one's hidden look is that many further
 static const uint8_t bs_fade[BS_LEVEL_COUNT * 2] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 2, 138, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 3 };
 static const uint8_t bs_banks[BS_LEVEL_COUNT] = {
-    218,   // stereomadness
-    218,   // backontrack
-    218,   // polargeist
-    218,   // dryout
-    217,   // baseafterbase
-    217,   // cantletgo
-    217,   // jumper
-    216,   // timemachine
-    215,   // cycles
-    212,   // xstep
-    210,   // clutterfunk
-    208,   // theoryofeverything
-    203,   // electromanadventures
-    146,   // clubstep
-    141,   // bestautomaticlvl
-    141,   // leveleasy
-    141,   // subzero
-    141,   // ultiatedestruction
-    141,   // everymadness
-    140,   // demonpark
-    140,   // thelightningroad
-    140,   // test
-    140,   // test2
+    211,   // stereomadness
+    211,   // backontrack
+    211,   // polargeist
+    211,   // dryout
+    210,   // baseafterbase
+    210,   // cantletgo
+    210,   // jumper
+    209,   // timemachine
+    208,   // cycles
+    207,   // xstep
+    206,   // clutterfunk
+    205,   // theoryofeverything
+    204,   // electromanadventures
+    203,   // clubstep
+    202,   // bestautomaticlvl
+    202,   // leveleasy
+    202,   // subzero
+    202,   // ultiatedestruction
+    202,   // everymadness
+    201,   // demonpark
+    201,   // thelightningroad
+    201,   // test
+    201,   // test2
 };
 
 #endif

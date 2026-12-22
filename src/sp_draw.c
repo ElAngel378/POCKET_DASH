@@ -345,37 +345,147 @@ static uint8_t obj_anim_tiles(uint8_t obj) {
 // the player goes through the ring instead of over it.
 #define COLS_ALL 0xFF
 
-#define PUT_SPR(x, m) { *oam++ = y; *oam++ = (x); *oam++ = (m)->dtile + tile_base; *oam++ = (m)->props ^ flip; }
+// The next ring's place for put_grid / put_list. In C a 3x3 ring took 5 % of a CGB frame, ~220 cycles
+// a sprite; these take ~50
+static uint8_t po_y, po_x, po_step, po_cols, po_flip;
+// 3 rows of sprites from meta (all with FAMIDASH_SPRITE_TILE_BASE) to oam: x from po_x on by po_step,
+// po_cols: the columns to draw, and a bit above the last one. Returns how many sprites
+static uint8_t put_grid(const metasprite_t *meta, uint8_t *oam) __naked {
+    meta; oam;   // de, bc
+    __asm
+        push    bc
+        ld      h, b
+        ld      l, c
+        call    10$
+        call    10$
+        call    10$
+        pop     bc
+        ld      a, l
+        sub     a, c
+        rrca
+        rrca
+        ret
+    10$:
+        ld      a, (_po_x)
+        ld      b, a
+        ld      a, (_po_cols)
+        ld      c, a
+    11$:
+        srl     c
+        jr      NC, 12$
+        ld      a, (_po_y)
+        ld      (hl+), a
+        ld      a, b
+        ld      (hl+), a
+        inc     de
+        inc     de
+        ld      a, (de)                 ; dtile
+        inc     de
+        add     a, #FAMIDASH_SPRITE_TILE_BASE
+        ld      (hl+), a
+        ld      a, (_po_flip)
+        ld      (hl), a
+        ld      a, (de)                 ; props
+        inc     de
+        xor     a, (hl)
+        ld      (hl+), a
+        jr      13$
+    12$:
+        inc     de
+        inc     de
+        inc     de
+        inc     de
+    13$:
+        ld      a, (_po_step)
+        add     a, b
+        ld      b, a
+        ld      a, c
+        dec     a
+        jr      NZ, 11$
+        ld      a, (_po_y)
+        add     a, #16
+        ld      (_po_y), a
+        ret
+    __endasm;
+}
+// Sprites { column bit, y, x, x mirrored, tile, props }, up to a 0, from po_x, po_y; po_cols, po_flip as above
+static uint8_t put_list(const uint8_t *list, uint8_t *oam) __naked {
+    list; oam;   // de, bc
+    __asm
+        push    bc
+        ld      h, b
+        ld      l, c
+    1$:
+        ld      a, (de)
+        or      a, a
+        jr      Z, 9$
+        ld      c, a
+        ld      a, (_po_cols)
+        and     a, c
+        jr      Z, 8$
+        inc     de
+        ld      a, (de)
+        inc     de
+        ld      b, a
+        ld      a, (_po_y)
+        add     a, b
+        ld      (hl+), a
+        ld      a, (de)
+        inc     de
+        ld      b, a
+        ld      a, (de)
+        inc     de
+        ld      c, a
+        ld      a, (_po_flip)
+        or      a, a
+        jr      Z, 2$
+        ld      b, c
+    2$:
+        ld      a, (_po_x)
+        add     a, b
+        ld      (hl+), a
+        ld      a, (de)
+        inc     de
+        ld      (hl+), a
+        ld      a, (de)
+        inc     de
+        ld      b, a
+        ld      a, (_po_flip)
+        xor     a, b
+        ld      (hl+), a
+        jr      1$
+    8$:
+        ld      a, e
+        add     a, #6
+        ld      e, a
+        jr      NC, 1$
+        inc     d
+        jr      1$
+    9$:
+        pop     bc
+        ld      a, l
+        sub     a, c
+        rrca
+        rrca
+        ret
+    __endasm;
+}
 
-static uint8_t draw_oam_2x3(const metasprite_t* meta, uint8_t tile_base, uint8_t oam_idx, uint8_t sx, uint8_t sy, uint8_t reversed, uint8_t cols) {
-    uint8_t *oam = (uint8_t *)&shadow_OAM[oam_idx];
-    uint8_t *oam0 = oam;
-    uint8_t flip = reversed ? S_FLIPX : 0;
-    uint8_t x0 = reversed ? (uint8_t)(sx + 8) : sx;
-    uint8_t x1 = reversed ? sx : (uint8_t)(sx + 8);
-    uint8_t y = sy;
-    for (uint8_t row = 0; row < 3; row++, meta += 2, y += 16) {
-        if (cols & 1) PUT_SPR(x0, meta);
-        if (cols & 2) PUT_SPR(x1, meta + 1);
-    }
-    return (uint8_t)((uint8_t)(oam - oam0) >> 2);
+static uint8_t draw_oam_2x3(const metasprite_t* meta, uint8_t oam_idx, uint8_t sx, uint8_t sy, uint8_t reversed, uint8_t cols) {
+    po_y = sy;
+    po_cols = (uint8_t)((cols & 3u) | 4u);
+    if (reversed) { po_x = (uint8_t)(sx + 8u); po_step = (uint8_t)-8; po_flip = S_FLIPX; }
+    else { po_x = sx; po_step = 8; po_flip = 0; }
+    return put_grid(meta, (uint8_t *)&shadow_OAM[oam_idx]);
 }
 
 // 3x3 metasprite (cube/ship portals)
-static uint8_t draw_oam_3x3(const metasprite_t* meta, uint8_t tile_base, uint8_t oam_idx, uint8_t sx, uint8_t sy, uint8_t reversed, uint8_t cols) {
-    uint8_t *oam = (uint8_t *)&shadow_OAM[oam_idx];
-    uint8_t *oam0 = oam;
-    uint8_t flip = reversed ? S_FLIPX : 0;
-    uint8_t x0 = reversed ? (uint8_t)(sx + 16) : sx;
-    uint8_t x1 = (uint8_t)(sx + 8);
-    uint8_t x2 = reversed ? sx : (uint8_t)(sx + 16);
-    uint8_t y = sy;
-    for (uint8_t row = 0; row < 3; row++, meta += 3, y += 16) {
-        if (cols & 1) PUT_SPR(x0, meta);
-        if (cols & 2) PUT_SPR(x1, meta + 1);
-        if (cols & 4) PUT_SPR(x2, meta + 2);
-    }
-    return (uint8_t)((uint8_t)(oam - oam0) >> 2);
+static uint8_t draw_oam_3x3(const metasprite_t* meta, uint8_t oam_idx, uint8_t sx, uint8_t sy, uint8_t reversed, uint8_t cols) {
+    po_y = sy;
+    po_cols = (uint8_t)((cols & 7u) | 8u);
+    if (reversed) { po_x = (uint8_t)(sx + 16u); po_step = (uint8_t)-8; po_flip = S_FLIPX; }
+    else { po_x = sx; po_step = 8; po_flip = 0; }
+    return put_grid(meta, (uint8_t *)&shadow_OAM[oam_idx]);
 }
 
 // Horizontal gravity portal (48px wide ring)
@@ -1006,28 +1116,20 @@ void process_sprite_logic(
 }
 
 // Mini / growth portal (Famidash Mini_Portal / Growth_Portal: 7 8x16 sprites)
+#define PO(c, y, x, xr, t, p) c, y, (uint8_t)(x), (uint8_t)(xr), t, p
+#define PO_RING(x0, xr0, pal) \
+    PO(2, 0, x0, xr0, MINI_PORTAL_TILE_A, pal), PO(4, 0, x0 + 8, xr0 - 8, MINI_PORTAL_TILE_B, pal), \
+    PO(1, 16, x0 - 8, xr0 + 8, MINI_PORTAL_TILE_B + 2, pal), PO(2, 16, x0, xr0, MINI_PORTAL_TILE_B + 4, pal), \
+    PO(4, 16, x0 + 8, xr0 - 8, MINI_PORTAL_TILE_B + 6, pal), PO(2, 32, x0, xr0, MINI_PORTAL_TILE_A, (pal) | S_FLIPY), \
+    PO(4, 32, x0 + 8, xr0 - 8, MINI_PORTAL_TILE_B, (pal) | S_FLIPY), 0
+static const uint8_t mini_list[] = { PO_RING(0, 0, S_PAL(4)) };
+static const uint8_t grow_list[] = { PO_RING(8, 8, S_PAL(1)) };    // its art starts 8 px further right
 static uint8_t draw_oam_mini_portal(uint8_t obj, uint8_t oam_idx, uint8_t sx, uint8_t sy, uint8_t reversed, uint8_t cols) {
-    static const int8_t mx[7] = { 0, 8, -8, 0, 8, 0, 8 };
-    static const uint8_t my[7] = { 0, 0, 16, 16, 16, 32, 32 };
-    static const uint8_t mt[7] = { MINI_PORTAL_TILE_A, MINI_PORTAL_TILE_B, MINI_PORTAL_TILE_B + 2,
-                                   MINI_PORTAL_TILE_B + 4, MINI_PORTAL_TILE_B + 6,
-                                   MINI_PORTAL_TILE_A, MINI_PORTAL_TILE_B };
-    uint8_t *oam = (uint8_t *)&shadow_OAM[oam_idx];
-    uint8_t grow = (obj == OBJ_GROW_PORTAL);
-    uint8_t pal = grow ? S_PAL(1) : S_PAL(4);
-    uint8_t n = 0;
-    for (uint8_t k = 0; k < 7; k++) {
-        int8_t x = mx[k];
-        if (!(cols & (uint8_t)(1u << ((uint8_t)(x + 8) >> 3)))) continue;   // columns -8, 0, 8
-        n++;
-        if (grow) x += 8;                     // growth portal art starts 8px further right
-        if (reversed) x = (int8_t)((grow ? 16 : 0) - x);  // mirror inside the portal box
-        *oam++ = sy + my[k];
-        *oam++ = (uint8_t)(sx + x);
-        *oam++ = mt[k];
-        *oam++ = pal | (k >= 5 ? S_FLIPY : 0) | (reversed ? S_FLIPX : 0);
-    }
-    return n;
+    po_x = sx;
+    po_y = sy;
+    po_cols = cols;     // (columns -8, 0, 8)
+    po_flip = reversed ? S_FLIPX : 0;
+    return put_list(obj == OBJ_GROW_PORTAL ? grow_list : mini_list, (uint8_t *)&shadow_OAM[oam_idx]);
 }
 
 // Coin (tools/make_coin_tiles.py): 6 spin frames, 5 video frames each, 2 sprites (frame 3,
@@ -1214,8 +1316,8 @@ static uint8_t dmg_draw_portal_slow(uint8_t obj, uint8_t oam_idx, uint8_t sx, ui
     if (horiz)
         return 1 + draw_oam_horizontal_portal(obj, FAMIDASH_SPRITE_TILE_BASE, oam_idx, sx, sy, reversed);
     if (obj >= OBJ_GRAVITY_DOWN)
-        return 1 + draw_oam_2x3(famidash_sprite_table[obj], FAMIDASH_SPRITE_TILE_BASE, oam_idx, sx, sy, reversed, COLS_ALL);
-    return 1 + draw_oam_3x3(famidash_sprite_table[obj], FAMIDASH_SPRITE_TILE_BASE, oam_idx, sx, sy, reversed, COLS_ALL);
+        return 1 + draw_oam_2x3(famidash_sprite_table[obj], oam_idx, sx, sy, reversed, COLS_ALL);
+    return 1 + draw_oam_3x3(famidash_sprite_table[obj], oam_idx, sx, sy, reversed, COLS_ALL);
 }
 
 // Uses shadow_OAM as scratch: call while the level is loading (it is redrawn every frame).
@@ -2153,9 +2255,9 @@ uint8_t draw_sprites(
             if (obj == OBJ_MINI_PORTAL || obj == OBJ_GROW_PORTAL)
                 front_n = draw_oam_mini_portal(obj, fs, screen_x, screen_y, reversed, cols);
             else if (obj <= OBJ_UFO_PORTAL)
-                front_n = draw_oam_3x3(famidash_sprite_table[obj], FAMIDASH_SPRITE_TILE_BASE, fs, screen_x, screen_y, reversed, cols);
+                front_n = draw_oam_3x3(famidash_sprite_table[obj], fs, screen_x, screen_y, reversed, cols);
             else
-                front_n = draw_oam_2x3(famidash_sprite_table[obj], FAMIDASH_SPRITE_TILE_BASE, fs, screen_x, screen_y, reversed, cols);
+                front_n = draw_oam_2x3(famidash_sprite_table[obj], fs, screen_x, screen_y, reversed, cols);
             cols = (uint8_t)~cols;
         }
 
@@ -2188,9 +2290,9 @@ uint8_t draw_sprites(
         if (obj >= 16 && obj <= 19) {
             oam_start += draw_oam_horizontal_portal(obj, FAMIDASH_SPRITE_TILE_BASE, oam_start, screen_x, screen_y, reversed);
         } else if (obj <= OBJ_UFO_PORTAL) {
-            oam_start += draw_oam_3x3(sprite, FAMIDASH_SPRITE_TILE_BASE, oam_start, screen_x, screen_y, reversed, cols);
+            oam_start += draw_oam_3x3(sprite, oam_start, screen_x, screen_y, reversed, cols);
         } else if (obj == OBJ_GRAVITY_DOWN || obj == OBJ_GRAVITY_UP) {
-            oam_start += draw_oam_2x3(sprite, FAMIDASH_SPRITE_TILE_BASE, oam_start, screen_x, screen_y, reversed, cols);
+            oam_start += draw_oam_2x3(sprite, oam_start, screen_x, screen_y, reversed, cols);
         } else {
             oam_start += draw_oam_2x1(sprite, FAMIDASH_SPRITE_TILE_BASE, oam_start, screen_x, screen_y, reversed);
         }

@@ -22,7 +22,6 @@
 INCBIN(bg_extra_tiles, "levels/chr_data/game_art/bg_extra_tiles.bin")   // per tile: normal + mirrored
 INCBIN_EXTERN(bg_extra_tiles)
 extern const uint8_t saw_anim_tiles[];   // saw_anim_data.c: SAW_ANIM_FRAMES x SAW_ANIM_TILES x 16 bytes
-BANKREF_EXTERN(saw_anim)
 static uint8_t mt_saws;
 static uint8_t mt_big_saws;   // the level has big saws: SAW_CENTER_MT is their centre
 
@@ -42,7 +41,6 @@ static uint8_t gnd_tab_key = 0xFF;    // strip column | reversed << 3 the ground
 // DMG_SAW_TILES_PER_FRAME tiles per VBlank from bg_extra_tiles into the slots this level loaded
 // them to (copying them from the main thread with set_bkg_data cost up to 40% of a frame).
 #define SAW_STEP_FRAMES        2    // idle frames between finishing one animation frame and starting the next
-#define SAW_CHUNK_TILES        13   // CGB tiles per VBlank (SAW_ANIM_TILES / 4)
 #define DMG_SAW_TILES_PER_FRAME BG_SAW_DMG_MAX
 // frames per animation frame when every upload is on time: its VBlank uploads, then the idle ones
 #define SAW_PERIOD_CGB ((SAW_ANIM_TILES + SAW_CHUNK_TILES - 1) / SAW_CHUNK_TILES + SAW_STEP_FRAMES)
@@ -71,43 +69,36 @@ void saw_set_reversed(uint8_t reversed) BANKED {
     saw_anim_reset();
 }
 
-// Call once per frame before waiting for VBlank (like request_bg_parallax)
-void saw_anim_request(void) BANKED {
+// The next copies of the saws' frame, or none (0). CGB: a list for spin_hbl / the VBlank handler
+// (bg_spin_list); DMG: the handler's request
+static uint8_t saw_next(void) {
     uint8_t cgb = bg_gdma_isr_on;
-    if (!saw_on && !bs_spin_n) return;
-    saw_timer++;   // (a step never lasts 255 frames) every frame, also while a chunk is pending (below)
-    if (cgb ? bg_saw_pending : bg_saw_dmg_n) return;
     if (saw_issued) {
         saw_issued = 0;
         saw_pos += cgb ? SAW_CHUNK_TILES : DMG_SAW_TILES_PER_FRAME;
     }
     // CGB: after the shared saw tiles the ones of spinning objects and of saws in cells with other
     // objects, the same frame: they all turn together
-    if (saw_pos >= SAW_ANIM_TILES && bs_spin_n && bg_stream_spin(saw_frame)) return;
+    if (saw_pos >= SAW_ANIM_TILES && bs_spin_n && bg_stream_spin(saw_frame)) return 1;
     // saw_timer: frames since the frame being shown started uploading. A frame lasts SAW_PERIOD
     // frames from its start (its uploads, then idle): uploads put off by the VBlank handler eat
     // into the idle frames instead of adding to them (they used to: the saws slowed right down in
     // busy parts). No frame is skipped: with 3 frames, skipping one looks like spinning backwards.
     if (saw_pos >= SAW_ANIM_TILES) {
-        if (saw_timer < (cgb ? SAW_PERIOD_CGB : SAW_PERIOD_DMG)) return;
+        if (saw_timer < (cgb ? SAW_PERIOD_CGB : SAW_PERIOD_DMG)) return 0;
         saw_timer = 0;
         if (++saw_frame >= SAW_ANIM_FRAMES) saw_frame = 0;   // (%: a 16-bit division, ~5 lines)
         saw_pos = 0;
         bs_spin_pos = 0;
-        if (!saw_on) {                  // (spinning objects only: from the next frame on)
+        if (!saw_on) {                  // (spinning objects only)
             saw_pos = SAW_ANIM_TILES;
-            return;
+            return bg_stream_spin(saw_frame);
         }
     }
     if (cgb) {
-        bg_saw_vbk = 1;
-        bg_saw_bank = BANK(saw_anim);
         // (STRIPES: the striped copy of the frames, after the plain ones)
-        bg_saw_src = saw_anim_tiles + ((uint16_t)((setting_bg_stripes ? SAW_ANIM_FRAMES * SAW_ANIM_TILES : 0)
-                                                  + saw_frame * SAW_ANIM_TILES + saw_pos) << 4);
-        bg_saw_dst = (uint16_t)0x1000 + ((uint16_t)(SAW_VRAM_BASE + saw_pos) << 4);
-        bg_saw_blocks = SAW_CHUNK_TILES;
-        bg_saw_pending = 1;
+        bg_stream_saws((uint16_t)(uint8_t)(saw_frame * SAW_ANIM_TILES + saw_pos)
+                       + (setting_bg_stripes ? SAW_ANIM_FRAMES * SAW_ANIM_TILES : 0), SAW_VRAM_BASE + saw_pos);
     } else {
         // bg_extra_tiles is in this file's bank: per tile normal + mirrored (32 bytes)
         uint8_t n = (uint8_t)(SAW_ANIM_TILES - saw_pos);
@@ -119,6 +110,35 @@ void saw_anim_request(void) BANKED {
         bg_saw_dmg_n = n;
     }
     saw_issued = 1;
+    return 1;
+}
+
+// CGB: the copies are made while the game waits for VBlank (saw_idle): they cost neither the frame
+// nor VBlank anything. Only after SAW_DRY_MAX frames without time for them, a list a VBlank
+#define SAW_DRY_MAX 4u
+#define SAW_IDLE_LY 128u      // no list starts from this line on (one takes ~8 lines, a music tick ~17)
+static uint8_t saw_dry;
+
+// Call once per frame before waiting for VBlank (like request_bg_parallax)
+void saw_anim_request(void) BANKED {
+    if (!saw_on && !bs_spin_n) return;
+    saw_timer++;   // (a step never lasts 255 frames) every frame, also while a chunk is pending (below)
+    if (bg_gdma_isr_on) {
+        if (bg_saw_pending || ++saw_dry < SAW_DRY_MAX) return;
+        if (saw_next()) bg_saw_pending = 1;
+        return;
+    }
+    if (!bg_saw_dmg_n) saw_next();
+}
+
+// CGB: the frame is ready, vb is its bg_vbl_frames: copies until VBlank is near
+void saw_idle(uint8_t vb) BANKED {
+    if ((!saw_on && !bs_spin_n) || bg_saw_pending) return;
+    while (bg_vbl_frames == vb && LY_REG < SAW_IDLE_LY) {
+        saw_dry = 0;
+        if (!saw_next()) return;
+        spin_hbl();
+    }
 }
 
 // Display off: `count` tiles from sc_src (every other 16 bytes: bg_extra_tiles holds normal +
@@ -445,23 +465,157 @@ void reapply_bg_shared_slots(uint8_t level, uint8_t reversed) BANKED {
     load_level_collision();   // the load list went through scratch_buf
 }
 
-// Saw metatile: writes its 4 tiles/attributes (bank 1, mirrored when reversed).
-// Positions whose Famidash tile is empty keep the normal transparent tile.
-static uint8_t *saw_dst;
-static uint8_t *saw_dst_attr;
-static void put_saw(uint8_t si, uint8_t reversed, uint8_t r0, uint8_t r1, uint8_t tl_x, uint8_t tr_x) {
-    const uint8_t *st = saw_mt_tiles[si - 1];
-    uint8_t order0 = reversed ? 1 : 0;
-    for (uint8_t i = 0; i < 4; i++) {
-        uint8_t t = st[(uint8_t)(i ^ order0)];
-        if (t == 0xFF) {
-            *saw_dst++ = ((i < 2) ? r0 : r1) + ((i & 1) ? tr_x : tl_x);
-            *saw_dst_attr++ = 0x0B;
-        } else {
-            *saw_dst++ = t;
-            *saw_dst_attr++ = reversed ? 0x28 : 0x08; // bank 1, palette 0 (+ X flip)
-        }
-    }
+// A saw metatile's 4 tiles from t on and their attributes sc_da on: bank 1, mirrored when reversed
+// (sc_at: 0x08 or 0x28, the X flip). Quarters 0xFF (Famidash's tile is empty) show the parallax:
+// tiles sc_px + 0, 1, 8, 9. sc_step: from the 2nd quarter to the 3rd. In C a row or column of
+// saws took ~1/5 of a CGB frame.
+static uint8_t sc_px, sc_at, sc_step;
+static uint16_t sc_da;
+static void saw_cell(const uint8_t *st, uint8_t *t) __naked {
+    st; t;   // de, bc
+    __asm
+        push    bc
+        ld      h, d
+        ld      l, e
+        ld      a, (_sc_at)
+        bit     5, a
+        jr      NZ, 1$
+        ld      a, (hl+)
+        ld      b, a
+        ld      a, (hl+)
+        ld      c, a
+        ld      a, (hl+)
+        ld      d, a
+        ld      e, (hl)
+        jr      2$
+    1$:
+        ld      a, (hl+)
+        ld      c, a
+        ld      a, (hl+)
+        ld      b, a
+        ld      a, (hl+)
+        ld      e, a
+        ld      d, (hl)
+    2$:
+        pop     hl
+        push    hl
+        ld      a, b
+        inc     a
+        jr      NZ, 10$
+        ld      a, (_sc_px)
+        add     a, #1
+    10$:
+        dec     a
+        ld      (hl+), a
+        ld      a, c
+        inc     a
+        jr      NZ, 11$
+        ld      a, (_sc_px)
+        add     a, #2
+    11$:
+        dec     a
+        ld      (hl), a
+        ld      a, (_sc_step)
+        add     a, l
+        ld      l, a
+        jr      NC, 12$
+        inc     h
+    12$:
+        ld      a, d
+        inc     a
+        jr      NZ, 13$
+        ld      a, (_sc_px)
+        add     a, #9
+    13$:
+        dec     a
+        ld      (hl+), a
+        ld      a, e
+        inc     a
+        jr      NZ, 14$
+        ld      a, (_sc_px)
+        add     a, #10
+    14$:
+        dec     a
+        ld      (hl), a
+        pop     hl
+        ld      a, (_sc_da)
+        add     a, l
+        ld      l, a
+        ld      a, (_sc_da + 1)
+        adc     a, h
+        ld      h, a
+        ld      a, b
+        inc     a
+        ld      a, (_sc_at)
+        jr      NZ, 20$
+        ld      a, #0x0B
+    20$:
+        ld      (hl+), a
+        ld      a, c
+        inc     a
+        ld      a, (_sc_at)
+        jr      NZ, 21$
+        ld      a, #0x0B
+    21$:
+        ld      (hl), a
+        ld      a, (_sc_step)
+        add     a, l
+        ld      l, a
+        jr      NC, 22$
+        inc     h
+    22$:
+        ld      a, d
+        inc     a
+        ld      a, (_sc_at)
+        jr      NZ, 23$
+        ld      a, #0x0B
+    23$:
+        ld      (hl+), a
+        ld      a, e
+        inc     a
+        ld      a, (_sc_at)
+        jr      NZ, 24$
+        ld      a, #0x0B
+    24$:
+        ld      (hl), a
+        ret
+    __endasm;
+}
+
+// A ground look metatile's 4 tiles and 4 attributes (gnd_mt) in row_tiles / row_attrs (sc_da on)
+static void look_cell(const uint8_t *m, uint8_t *t) __naked {
+    m; t;   // de, bc
+    __asm
+        ld      h, b
+        ld      l, c
+        call    1$
+        ld      a, (_sc_da)
+        add     a, c
+        ld      l, a
+        ld      a, (_sc_da + 1)
+        adc     a, b
+        ld      h, a
+    1$:
+        ld      a, (de)
+        inc     de
+        ld      (hl+), a
+        ld      a, (de)
+        inc     de
+        ld      (hl), a
+        ld      a, l
+        add     a, #15
+        ld      l, a
+        jr      NC, 2$
+        inc     h
+    2$:
+        ld      a, (de)
+        inc     de
+        ld      (hl+), a
+        ld      a, (de)
+        inc     de
+        ld      (hl), a
+        ret
+    __endasm;
 }
 
 #define BKG_MT_H 16
@@ -817,14 +971,15 @@ static void build_mt_rows(uint16_t map_col, const uint8_t *ids, uint8_t *out, ui
     if (bm_mixed) quarter_pals_column(out + BKG_MT_H * 4, ids, reversed, r_start, r_end, has_ground ? gr : 0xFFu);
     // Saw metatiles: bank 1 tiles (mirrored when reversed)
     if (!bm_saw) return;
+    sc_at = reversed ? 0x28 : 0x08;
+    sc_step = 1;
+    sc_da = BKG_MT_H * 4;
     for (uint8_t r = r_start; r < r_end; r++) {
         uint8_t metatile_id = ids[r];
         uint8_t si = saw_mt_index[metatile_id];
         if (si && mt_saws && (metatile_id != SAW_CENTER_MT || mt_big_saws) && !(has_ground && r == gr)) {
-            uint8_t r0 = row_r0[r];
-            saw_dst = out + (r << 2);
-            saw_dst_attr = out + BKG_MT_H * 4 + (r << 2);
-            put_saw(si, reversed, r0, (uint8_t)(r0 + 8u), tl_x, tr_x);
+            sc_px = (uint8_t)(row_r0[r] + tl_x);
+            saw_cell(saw_mt_tiles[si - 1u], out + (r << 2));
         }
     }
 }
@@ -1230,10 +1385,6 @@ static void row_tiles_cgb(void) __naked {
     __endasm;
 }
 
-// a quarter's place in row_tiles / row_attrs (from its slot's), its parallax tile (from the top left's)
-static const uint8_t rq_off[4] = { 0, 1, 16, 17 };
-static const uint8_t rq_px[4] = { 0, 1, 8, 9 };
-
 // Any fading cell in rt_ids[0..n-1]? Most rows have none: fade_row (a banked call, two loops)
 // on every row job cost DMG frames in a whole level with a few fading cells
 static uint8_t row_has_fade(uint8_t n) {
@@ -1283,10 +1434,13 @@ static void build_row_slots(uint8_t first, uint8_t n, uint8_t row, uint16_t load
     row_tiles_cgb();
     if (bm_mixed) quarter_pals_row(n, reversed);
     // saw parts and the ground look metatiles: over the plain tiles just built, written in place
-    // (through copies and put_saw, a row of saw pieces took ~1/5 of a CGB frame)
+    // (through copies, a row of saw pieces took ~1/5 of a CGB frame)
     uint8_t ram_tab = (&mt_tab[0][0] == &mt_ram[0][0][0]);
     uint8_t saws = mt_saws, big = mt_big_saws;
     uint8_t *t0 = row_tiles[0], *a0 = row_attrs[0];
+    sc_at = reversed ? 0x28 : 0x08;
+    sc_step = 15;
+    sc_da = (uint16_t)(a0 - t0);
     for (uint8_t i = 0; i < n; i++, t0 += 2, a0 += 2) {
         uint8_t mt_id = rt_ids[i];
         // (bm_info: 0x80 a saw, 0x10 a ground look; also some others, sorted out below)
@@ -1298,21 +1452,10 @@ static void build_row_slots(uint8_t first, uint8_t n, uint8_t row, uint16_t load
         if (reversed) slot = (uint8_t)(-(int8_t)slot & 15u);
         uint8_t tl_x = (uint8_t)((slot & 3u) << 1);
         if (look) {
-            const uint8_t *m = gnd_mt[slot & 3u][look - 1u];
-            t0[0] = m[0]; t0[1] = m[1]; t0[16] = m[2]; t0[17] = m[3];
-            a0[0] = m[4]; a0[1] = m[5]; a0[16] = m[6]; a0[17] = m[7];
+            look_cell(gnd_mt[slot & 3u][look - 1u], t0);
         } else {
-            // (put_saw's order: quarter i from saw_mt_tiles[i ^ reversed]; 0xFF: the parallax)
-            const uint8_t *st = saw_mt_tiles[si - 1u];
-            uint8_t at = reversed ? 0x28 : 0x08;   // bank 1, palette 0 (+ X flip)
-            uint8_t o = reversed ? 1u : 0u;
-            uint8_t px = (uint8_t)(r0 + tl_x);
-            for (uint8_t q = 0; q < 4u; q++) {
-                uint8_t v = st[q ^ o], at_q = at, k = rq_off[q];
-                if (v == 0xFF) { v = (uint8_t)(px + rq_px[q]); at_q = 0x0B; }
-                t0[k] = v;
-                a0[k] = at_q;
-            }
+            sc_px = (uint8_t)(r0 + tl_x);
+            saw_cell(saw_mt_tiles[si - 1u], t0);
         }
     }
 }
