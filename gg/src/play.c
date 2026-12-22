@@ -134,8 +134,6 @@ static void sfx_frame(void) {
 __sfr __at 0x7E VCNT;
 __sfr __at 0xBF VCTRL;
 volatile uint8_t split_x, z_line, z_ev, z_low, zs_sky, zs_low;       // (shim.c)
-const uint8_t *volatile mus_q;          // this frame's bytes for the sound chip (the music room's bars)
-volatile uint8_t mus_n;
 static void vbl(void) {
 #ifdef DEBUG_PROFILE
     uint8_t m = gpmark;
@@ -144,7 +142,7 @@ static void vbl(void) {
     vbl_n++;
     if (z_line) { VCTRL = 0; VCTRL = 0x88; z_ev = 1; }
     uint8_t rc = RAM_CONTROL;           // (the save may be in slot 2)
-    RAM_CONTROL = 0;
+    if (rc) RAM_CONTROL = 0;
     if (mus_on) {
         uint8_t s2 = SLOT2;
         mus_frame++;
@@ -169,7 +167,6 @@ static void vbl(void) {
         } else {
             if (h & 0x80) { mus_pan = *q++; if (!sfx_on) GG_SOUND_PAN = mus_pan; }
             h &= 0x7F;
-            mus_q = q; mus_n = h;
             if (held) { mus_held(q, h); q += h; }
             else for (; h; h--) PSG = *q++;
             mus_p = q;
@@ -177,7 +174,7 @@ static void vbl(void) {
         SLOT2 = s2;
     }
     if (held) sfx_frame();
-    RAM_CONTROL = rc;
+    if (rc) RAM_CONTROL = rc;
 #ifdef DEBUG_PROFILE
     PROF(m);
 #endif
@@ -1311,20 +1308,35 @@ uint8_t records_take(uint8_t room) {
 // turns it the other way
 static uint8_t cube_id(uint8_t step) { return (view_rev && step) ? (uint8_t)(48u - step) : step; }
 
+// (in small steps, bytes only: as one expression with 16-bit shifts it took 2000 cycles)
+static uint8_t qp_b, qp_h, qp_l, qp_n;
 static void queue_player(uint8_t id) {
     uint8_t g = player.gravity_flipped;
     if (id == img_shown_l && g == img_shown_h) return;
     img_shown_l = id; img_shown_h = g;
-    uint8_t *q = QUEUE + (uint8_t)((uint8_t)(q_n << 2) + (uint8_t)(q_n << 1));
-    uint16_t a = 0x8000u + ((uint16_t)(id & 127u) << 7);
-    q[0] = 0; q[1] = 0x40;
-    q[2] = (uint8_t)(gg_player_bank + (id >> 7) + (g ? 2u : 0) + (view_rev ? 4u : 0));
-    q[5] = 4;
+    qp_n = 4;
     if (player.mode == MODE_CUBE) {
-        q[2] = (uint8_t)(gg_icon_bank + look_icon);
-        if (player.mini) { a = 0x8000u + 12288u + ((uint16_t)id << 6); q[5] = 2; }
+        qp_b = gg_icon_bank;
+        qp_b += look_icon;
+        if (player.mini) {                  // 0xB000 + id x 64
+            qp_n = 2;
+            qp_h = (uint8_t)(0xB0u + (id >> 2));
+            qp_l = (uint8_t)(id << 6);
+            goto put;
+        }
+    } else {
+        qp_b = gg_player_bank;
+        if (id & 0x80u) qp_b++;
+        if (g) qp_b += 2u;
+        if (view_rev) qp_b += 4u;
     }
-    q[3] = (uint8_t)a; q[4] = (uint8_t)(a >> 8);
+    qp_h = (uint8_t)((id >> 1) | 0x80u);     // 0x8000 + (id & 127) x 128
+    if (id & 0x80u) qp_h &= 0xBFu;
+    qp_l = (id & 1u) ? 0x80u : 0;
+put:;
+    uint8_t *q = QUEUE;
+    if (q_n) { uint8_t k = q_n; k += k; k += q_n; k += k; q += k; }
+    *q++ = 0; *q++ = 0x40; *q++ = qp_b; *q++ = qp_l; *q++ = qp_h; *q = qp_n;
     q_n++;
 }
 

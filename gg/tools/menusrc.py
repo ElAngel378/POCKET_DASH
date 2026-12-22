@@ -16,6 +16,77 @@ FILES = {
     "state_menu.c": 10, "graphics/menu_bg.c": 10, "help_text.c": 11,
     "stats.c": 9, "stats_page.c": 9, "save_manager.c": 9, "look.c": 9,
 }
+# (the arrays: gg/src/shim.c. The table's inside is rows 4 to 14, a level every 3)
+LIST_STEP = r"""extern uint8_t anim_tab[], level_ram[], row_new[], rw_ok[];
+static uint8_t *rm_d, *rm_s;
+static uint8_t rm_n;
+static void rm_copy(void) __naked {      // rm_n x 8 bytes
+    __asm
+        ld      hl, (_rm_s)
+        ld      de, (_rm_d)
+        ld      a, (_rm_n)
+    1$: .rept 8
+        ldi
+        .endm
+        dec     a
+        jp      nz, 1$
+        ld      (_rm_s), hl
+        ld      (_rm_d), de
+        ret
+    __endasm;
+}
+static void rm_copy_up(void) __naked {   // the same from the end down
+    __asm
+        ld      hl, (_rm_s)
+        ld      de, (_rm_d)
+        ld      a, (_rm_n)
+    1$: .rept 8
+        ldd
+        .endm
+        dec     a
+        jp      nz, 1$
+        ret
+    __endasm;
+}
+static void rows_move(uint8_t *p, uint8_t w, uint8_t down) {     // w bytes a row
+    uint16_t a = (uint16_t)w * 3u;
+    p += a + w;                                                  // row 4
+    rm_n = w;                                                    // (8 rows)
+    if (down) { rm_d = p; rm_s = p + a; rm_copy(); }
+    else { rm_s = p + ((uint16_t)w << 3) - 1; rm_d = rm_s + a; rm_copy_up(); }
+}
+// a row that is there already: only its colours and the cursor
+static void row_select(uint8_t r, uint8_t idx, uint8_t sel) {
+    uint8_t y = ROW_Y(r);
+    fill_bkg_rect(COL0, y, 1, 1, sel ? CURSOR_TILE : 0);
+    fill_bkg_rect(COL0, (uint8_t)(y + 1u), 1, 1, sel ? CURSOR_TILE + 1 : 0);
+    if (sel) sel_palette(idx);
+    VBK_REG = 1;
+    fill_bkg_rect(COL0, y, COLS, 2, sel ? PAL_SEL : IS_DARK(idx) ? PAL_DARK : PAL_ROW);
+    VBK_REG = 0;
+}
+static void list_step(uint8_t top, uint8_t old, uint8_t down) {
+    rows_move(anim_tab, 20, down);
+    rows_move(anim_tab + 360, 20, down);
+    rows_move(level_ram + 960, 20, down);
+    rows_move(level_ram, 40, down);
+    rows_move(row_new, 1, down);
+    rows_move(rw_ok, 1, down);
+    for (uint8_t y = down ? 4u : 7u, k = 8; k; k--, y++) if (row_new[y] != 1u) row_new[y] = rw_ok[y] ? 2u : 1u;
+    for (uint8_t r = 0; r < LIST_ROWS; r++) {                    // the faces that stay
+        uint8_t s = (uint8_t)(((uint8_t)(top + r) & 3u) << 2), py = (uint8_t)(ROW_Y(r) * 8u + 16u), px = (COL0 + 1u) * 8u + 6u;
+        if (r == (down ? LIST_ROWS - 1u : 0u)) continue;
+        move_sprite(s, px, py); move_sprite((uint8_t)(s + 1u), px + 8u, py);
+        move_sprite((uint8_t)(s + 2u), px, (uint8_t)(py + 8u)); move_sprite((uint8_t)(s + 3u), px + 8u, (uint8_t)(py + 8u));
+    }
+    row_select((uint8_t)(old - top), old, 0);
+    draw_row((uint8_t)(selected - top), selected, 1, 1);
+    uint8_t g = down ? LIST_ROWS - 2u : 0;
+    fill_bkg_rect(COL0, (uint8_t)(ROW_Y(g) + 2u), COLS, 1, IS_DARK((uint8_t)(top + g)) ? GAP_DL : GAP_LD);
+    draw_counter();
+}
+
+"""
 # the battery RAM is at 0x8000 here
 SUBS = {
     "save_manager.c": [("((volatile uint8_t *)0xA000)", "((volatile uint8_t *)0x8000)"),
@@ -23,6 +94,28 @@ SUBS = {
                        ("((uint32_t)cam_x * 100u)", "(((uint32_t)cam_x << 6) + ((uint32_t)cam_x << 5) + ((uint32_t)cam_x << 2))")],
     "stats_page.c": [("#define BG_BANK 28 ", "#define BG_BANK 3 ")],
     "state_music_test.c": [("        measure_levels(level, env, env_cnt, last_nrx2);", "        sh_levels(level);")],
+    # a level keeps its face's sprites and colours while the list scrolls: only the new row's are loaded
+    "state_level_select.c": [
+        ("static void draw_row(uint8_t r, uint8_t idx, uint8_t sel, uint8_t faces) {",
+         """static void sel_palette(uint8_t idx) {      // the selected row's: colours 2, 3: the letters' grey corner pixels and white
+    static const palette_color_t light[4] = { RGB8(214, 126, 24), RGB8(168, 94, 14), RGB8(173, 173, 173), RGB8(255, 255, 255) },
+                                 dark[4] = { RGB8(168, 94, 14), RGB8(105, 52, 4), RGB8(173, 173, 173), RGB8(255, 255, 255) };
+    memcpy(pal_buf, IS_DARK(idx) ? dark : light, 8);        // (a banked call: from RAM)
+    fade_set_bkg_palette(PAL_SEL, 1, pal_buf);
+}
+""" + "static uint8_t face_of[4];                 // the level whose face is in sprites k * 4\nstatic void draw_row(uint8_t r, uint8_t idx, uint8_t sel, uint8_t faces) {"),
+        ("    uint8_t spr = (uint8_t)(r << 2);\n", "    uint8_t fk = idx & 3u, spr = (uint8_t)(fk << 2);\n"),
+        ("            if (_cpu == CGB_TYPE) {\n                palette_color_t *pals = pal_buf;   // fade_set_sprite", "            if (fade_hold || face_of[fk] != idx) {\n                face_of[fk] = idx;\n                palette_color_t *pals = pal_buf;   // fade_set_sprite"),
+        ("fade_set_sprite_palette((uint8_t)(r << 1), 2, pals);", "fade_set_sprite_palette((uint8_t)(fk << 1), 2, pals);"),
+        ("            } else {\n                if (!sgb_present) set_sprite_data(spr, 4, difficulty_face_dmg_tiles[diff]);\n            }\n", "            }\n"),
+        ("(uint8_t)((r << 1) + (k >> 1)) : 0u);", "(uint8_t)((fk << 1) + (k >> 1)) : 0u);"),
+        # one step of the list: the rows that stay are moved as they are, tiles and name table words
+        ("GameState update_level_select_state(void) BANKED {", LIST_STEP + "GameState update_level_select_state(void) BANKED {"),
+        ("                draw_list(top, 1);\n            } else {", "                list_step(top, old, top > old_top);\n            } else {"),
+        ("                draw_row((uint8_t)(old - top), old, 0, 0);\n                draw_row((uint8_t)(selected - top), selected, 1, 0);\n",
+         "                row_select((uint8_t)(old - top), old, 0);\n                row_select((uint8_t)(selected - top), selected, 1);\n"),
+        ("        if (sel) {\n            palette_color_t *pals = pal_buf;", "        if (sel) sel_palette(idx);\n        if (0) {\n            palette_color_t *pals = pal_buf;"),
+    ],
     "stats.c": [("(0xA000u + STATS_OFS)", "(0x8000u + STATS_OFS)")],
     "state_intro.c": [("#define PAGE_SCY    144 ", "#define PAGE_SCY    0 "), ("uint8_t mapy = t & 31u;", "uint8_t mapy = (uint8_t)(t - STRIP_ROWS);"),
                       ('"`GAME BOY AND",\n    "`GAME BOY COLOR",', '"`GAME GEAR",\n    "",')],

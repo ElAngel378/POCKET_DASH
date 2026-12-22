@@ -73,23 +73,33 @@ static uint8_t oam[5][40];
 #define oam_t oam[2]
 #define oam_a oam[3]
 #define oam_g oam[4]
+static uint8_t sat_ok;           // the VDP has the menu's own sprites (sat_n) as they are
 static uint8_t oam_new, oam_look, sat_n;    // changed since the last sprite table; some tile not looked up yet
 static uint8_t sy[45], sxt[90];             // the VDP's: y, then x and tile
 uint16_t col[64];                    // the palettes: background, sprites (Game Gear colours)
 uint8_t place[64];                   // where they are in cram: 0..31
-static uint16_t cram[32];
+uint16_t cram[32];
 static uint8_t taken[32];
 static uint8_t half[16];                    // palette: 0 or 16
 static uint8_t pal_new;                     // palettes changed since the last frame: 1: those in chg, 2: all
 static uint8_t chg[16], cnt[32], cnt_ok;    // colours at each place
-static uint8_t row_new[ROWS];               // changed rows: 1, 2: their name table words wait for the blank
+uint8_t row_new[ROWS];                      // changed rows: 1, 2: their name table words wait for the blank
 uint8_t fade_lv; static uint8_t cram_dirty, win_row, win_dirty;
 
 // ---- the VDP's memory, a byte every 29 cycles or more (the picture is on). No interrupt in between: the split
 // view's writes a register, and that would move the address
-static uint8_t *vp;
+// (gg/src/shim0.c, in bank 0: this one is full)
+void v_fast(void);
+void v_slow(void);
+void v_row(void);
+void bb_show(void);
+void cram_dim(void);
+void run_and(void);
+void flip_h(void);
+void flip_v(void);
+uint8_t *vp;
 static uint16_t va;
-static uint8_t vn;
+uint8_t vn;
 static void v_read(void) __naked {      // vn bytes from va to vp
     __asm
         ld      hl, (_va)
@@ -148,7 +158,7 @@ static void v_write(void) __naked {     // vn bytes from vp to va
 // The tile in px2 (2 planes) in a palette's colours, to va. For each palette there is a piece of code in RAM
 // that sends the 4 planes of a row from its 2 in b and c (code_make): each plane is one of the 16 functions
 // of two bits, the operations below
-static uint8_t px2[16];
+uint8_t px2[16];
 #define CODE(p) ((uint8_t *)(((p) & 8u) ? 0xDB00u : 0xD900u) + (uint8_t)(((p) & 7u) << 5))     // 32 bytes each
 static uint8_t code_ok[16];
 static uint8_t *code;
@@ -651,49 +661,6 @@ void get_bkg_data(uint8_t first, uint8_t n, uint8_t *data) {
 }
 
 // ---- sprites
-static void flip_h(void) __naked {
-    __asm
-        ld      hl, #_px2
-        ld      d, #16
-    1$: ld      c, (hl)
-        ld      b, #4
-    2$: rr      c
-        rla
-        rr      c
-        rla
-        djnz    2$
-        ld      (hl), a
-        inc     hl
-        dec     d
-        jr      nz, 1$
-        ret
-    __endasm;
-}
-static void flip_v(void) __naked {
-    __asm
-        ld      hl, #_px2
-        ld      de, #(_px2 + 14)
-        ld      b, #4
-    1$: ld      c, (hl)
-        ld      a, (de)
-        ld      (hl), a
-        ld      a, c
-        ld      (de), a
-        inc     hl
-        inc     de
-        ld      c, (hl)
-        ld      a, (de)
-        ld      (hl), a
-        ld      a, c
-        ld      (de), a
-        inc     hl
-        dec     de
-        dec     de
-        dec     de
-        djnz    1$
-        ret
-    __endasm;
-}
 static void spr_draw(uint8_t s) {
     uint8_t a = spr_a[s];
     split_poll();
@@ -872,36 +839,76 @@ static void pal_pass(void) __naked {    // each place its colour; a second one t
         ret
     __endasm;
 }
-static uint8_t run_px[128], run_new;
+uint8_t run_px[128], run_new;
 // Only the palettes that changed, if no colour of another one has their places. 0: all have to be looked at
-static uint8_t palettes_few(void) {
+static uint8_t palettes_few(void) {     // (statics: a stack frame made it take a third of a frame)
+    static uint8_t p, k, i, s;
+    static const uint8_t *q;
+    static const uint16_t *v;
+    static uint16_t c;
     memset(seen, 0, sizeof(seen));
-    for (uint8_t p = 0; p < 16u; p++) {
-        if (!chg[p]) continue;
-        uint8_t i = (uint8_t)(p << 2);
-        const uint8_t *q = place + i;
-        const uint16_t *v = col + i;
-        for (uint8_t k = 4; k; k--, q++, v++, i++) {
-            uint8_t s = *q;
+    const uint8_t *h = chg;
+    for (p = 0; p < 16u; p++) {
+        if (!*h++) continue;
+        i = p; i <<= 2;
+        q = place; q += i;
+        v = col; v += i;
+        for (k = 4; k; k--, i++) {
+            s = *q++;
+            c = *v++;
             if (s == NONE) continue;
-            uint16_t c = dim_mask ? colour(i) : *v;
-            uint16_t *d = &cram[s];
+            if (dim_mask) c = colour(i);
+            uint16_t *d = cram; d += s;
+            uint8_t *n = seen; n += s;
             if (*d != c) {
-                if (seen[s]) return 0;
+                if (*n) return 0;
                 *d = c; cram_dirty = 1;
-                seen[s] = 0x80;             // (this place's colour is another now)
+                *n = 0x80;             // (this place's colour is another now)
             }
-            seen[s]++;
+            ++*n;
         }
     }
     const uint8_t *a = seen, *b = cnt;
-    for (uint8_t k = 32; k; k--, a++, b++) if ((*a & 0x80u) && (*a & 0x7Fu) != *b) return 0;
+    for (k = 32; k; k--) { uint8_t x = *a++; if ((x & 0x80u) && (x & 0x7Fu) != *b) return 0; b++; }
     return 1;
 }
+static void cnt_make(void) {
+    memset(cnt, 0, sizeof(cnt));
+    const uint8_t *q = place;
+    for (uint8_t i = 64; i; i--) { uint8_t s = *q++; if (s < 32u) cnt[s]++; }
+    cnt_ok = 1;
+}
 static void palettes_sync(void) {
-    uint8_t redo[16], few = pal_new == 1u && cnt_ok;
+    uint8_t redo[16], few = pal_new == 1u;
     pal_new = 0;
-    if (few) {                                      // (more than 3: the pass over all is faster)
+    if (few) {
+        if (!cnt_ok) cnt_make();
+        // sprite palettes whose sprites are all drawn anew anyway: their places are free, no other can be wrong
+        static const uint8_t bit[8] = { 1, 2, 4, 8, 16, 32, 64, 128 };
+        static uint8_t gone, k;
+        gone = 0;
+        for (k = 0; k < 8u; k++) if (chg[(uint8_t)(k + 8u)] && !fixd[(uint8_t)((k << 2) + 33u)]) gone |= bit[k];
+        if (gone) {
+            const uint8_t *a = oam_a, *g = oam_g;
+            for (k = 40; k; k--, a++, g++) if (*g != NONE) gone &= (uint8_t)~bit[*a & 7u];
+        }
+        if (gone) {
+            const uint8_t *a = spr_a;
+            uint8_t *g = spr_t;
+            for (k = SPR_SLOTS; k; k--, a++, g++) if (*g != NONE && (gone & bit[*a & 7u])) *g = NONE;
+            uint8_t *q = place + 32;
+            static uint8_t p;
+            for (p = 0; p < 8u; p++) {
+                if (!(gone & bit[p])) { q += 4; continue; }
+                for (k = 4; k; k--, q++) {
+                    uint8_t s = *q;
+                    if (s >= 32u) continue;
+                    *q = NONE;
+                    if (!--cnt[s]) { taken[s] = 0; cram[s] = 0xFFFF; }
+                }
+                code_ok[(uint8_t)(p + 8u)] = chg[(uint8_t)(p + 8u)] = 0;
+            }
+        }                                      // (more than 3: the pass over all is faster)
         uint8_t n = 0;
         for (uint8_t p = 0; p < 16u; p++) n += chg[p];
         few = n <= 3u;
@@ -944,11 +951,7 @@ static void palettes_sync(void) {
         pp_p += 32; pp_c += 32;
     }
     split_poll();
-    if (!cnt_ok) {
-        memset(cnt, 0, sizeof(cnt));
-        for (uint8_t i = 0; i < 64u; i++) if (place[i] < 32u) cnt[place[i]]++;
-        cnt_ok = 1;
-    }
+    if (!cnt_ok) cnt_make();
     if (!pal_any) return;
     uint8_t any = 0;
     memset(redo, 0, sizeof(redo));
@@ -1051,54 +1054,8 @@ static void blank_wait(void) {
         else if (v >= 168u && v < 192u) return;
     }
 }
-static const uint8_t *cd_d;
-static uint8_t cd_b[64];
-static void cram_dim(void) __naked {    // cram through the 16 bytes at cd_d into cd_b
-    __asm
-        ld      hl, #_cram
-        ld      de, #_cd_b
-        ld      b, #64
-    1$: push    bc
-        ld      a, (hl)
-        inc     hl
-        push    hl
-        ld      c, a
-        and     a, #0x0F
-        ld      hl, (_cd_d)
-        ld      b, #0
-        push    hl
-        add     a, l
-        ld      l, a
-        adc     a, h
-        sub     a, l
-        ld      h, a
-        ld      b, (hl)
-        pop     hl
-        ld      a, c
-        rrca
-        rrca
-        rrca
-        rrca
-        and     a, #0x0F
-        add     a, l
-        ld      l, a
-        adc     a, h
-        sub     a, l
-        ld      h, a
-        ld      a, (hl)
-        rlca
-        rlca
-        rlca
-        rlca
-        or      a, b
-        ld      (de), a
-        inc     de
-        pop     hl
-        pop     bc
-        djnz    1$
-        ret
-    __endasm;
-}
+const uint8_t *cd_d;
+uint8_t cd_b[64];
 static void cram_send(uint8_t early) {
     static const uint8_t dim[64] = {    // quarters
         0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,  0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,
@@ -1161,7 +1118,7 @@ static void zone_colours(void) {
     for (uint8_t i = 0; i < (bb_on ? 40u : 24u); i += 2u) {
         uint8_t c = fix[i], p = fix[i + 1u];
         fixd[c] = p + 1u;
-        place[c] = p; taken[p] = 1; cram[p] = (i < 8u || (i >= 14u && i < 24u)) ? 0xFFFEu : col[c];     // (the changing ones: no others may share them)
+        place[c] = p; taken[p] = 1; cram[p] = (i < 24u) ? 0xFFFEu : col[c];     // (the changing ones: no others may share them)
     }
 }
 
@@ -1178,6 +1135,20 @@ void apply_rainbow_palette(uint8_t k) BANKED {
     shadow_bkg_palettes[0] = v[0];
     v[0] = 0xFFF;
     if (setting_bg_shades) { v[2] = v[4]; v[3] = v[5]; }
+    if (!fade_hold && !dim_mask) {          // (each colour by itself: the loop took 30 lines, and the sky missed its turn)
+        cram[place[4]] = col[4] = v[1];
+        col[12] = v[1]; cram[0] = v[1];
+        col[13] = v[2]; cram[1] = v[2];
+        col[14] = v[3]; cram[2] = v[3];
+        uint16_t y = setting_bg_stripes ? v[1] : v[3];
+        col[15] = y; cram[3] = y;
+        col[16] = 0xFFF; cram[12] = 0xFFF;
+        col[17] = v[6]; cram[9] = v[6];
+        col[18] = v[7]; cram[10] = v[7];
+        col[19] = v[8]; cram[11] = v[8];
+        cram_dirty = 1;
+        return;
+    }
     col[5] = 0x4FB; col[6] = 0x2A3; col[7] = 0;       // (the logo's own)
     for (uint8_t i = 0; i < 9u; i++) {
         uint8_t c = to[i];
@@ -1203,46 +1174,16 @@ static void v_open(void) {              // (interrupts are on again after the by
         out     (0xBF), a
     __endasm;
 }
-static void v_fast(void) __naked {      // 64 bytes from vp on: 16 cycles each
-    __asm
-        ld      hl, (_vp)
-        ld      c, #0xBE
-        .rept 64
-        outi
-        .endm
-        ld      (_vp), hl
-        ei
-        ret
-    __endasm;
-}
-static void v_slow(void) __naked {      // vn bytes from vp on: 30 each
-    __asm
-        ld      hl, (_vp)
-        ld      c, #0xBE
-        ld      a, (_vn)
-        ld      b, a
-    1$: outi
-        nop
-        jp      nz, 1$
-        ld      (_vp), hl
-        ei
-        ret
-    __endasm;
-}
 
 // 2 tiles of the buttons at the next position, if there is time before the next line to wait for
 static uint8_t bb_ready;
 static void bb_plan(void);
 static uint8_t bb_send(void) {
     if (bb_ready || (!bb_n && z_ev == 1u && VCOUNTER_ < 168u)) return 0;
-    if (bb_n >= BB_TILES) { 
-        uint8_t v = VCOUNTER_;                      // (~75 lines: before the picture's end, or before its first line)
-        if (!z_line || (z_ev != 1u && v < 112u) || (z_ev == 1u && v >= 192u && v < 215u)) bb_plan();
-        return 0;
-    }
     uint8_t v = VCOUNTER_;
     if (z_ev == 1u && v < 168u && (uint8_t)(v + 12u) >= (uint8_t)(sh_zone + 23u)) return 0;
     if (z_ev == 2u && (uint8_t)(v + 12u) >= z_low) return 0;
+    if (bb_n >= BB_TILES) { bb_plan(); return 0; }
     static uint8_t b;
     static uint16_t a;
     if (!bb_n) {                                    // (looked up with the first ones)
@@ -1285,122 +1226,31 @@ static uint8_t bb_send(void) {
     return 1;
 }
 
-// The cells of the buffer just filled, for the sky's next position: worked out ahead, as pieces for the VDP
-// (address, bytes, the bytes), 0 bytes at the end
-static uint8_t bb_ready, bb_sky;        // (the sky's scroll with them)
-static uint8_t bb_list[190];
-static uint8_t *pl_w;
-static const uint8_t *pl_sky;
-static uint16_t pl_at;                  // the row's address
-static uint8_t pl_k, pl_m, pl_n, pl_s;  // bytes from there to the first cell, cells before the edge, after it, next picture
-static void plan_row(void) __naked {
-    __asm
-        ld      hl, (_pl_w)
-        ld      de, (_pl_at)
-        ld      a, (_pl_k)
-        add     a, e
-        ld      (hl), a
-        inc     hl
-        ld      (hl), d
-        inc     hl
-        ld      a, (_pl_m)
-        ld      b, a
-        add     a, a
-        ld      (hl), a
-        inc     hl
-        push    de
-        ld      de, (_pl_sky)
-        ld      a, (de)
-        pop     de
-        ld      (hl), a                 ; the sky
-        inc     hl
-        ld      (hl), #0
-        inc     hl
-        ld      a, (_pl_s)
-        ld      c, a
-        dec     b
-        jr      z, 2$
-    1$: ld      (hl), c
-        inc     c
-        inc     hl
-        ld      (hl), #0
-        inc     hl
-        djnz    1$
-    2$: ld      a, (_pl_n)
-        or      a, a
-        jr      z, 4$
-        ld      b, a
-        ld      (hl), e
-        inc     hl
-        ld      (hl), d
-        inc     hl
-        add     a, a
-        ld      (hl), a
-        inc     hl
-    3$: ld      (hl), c
-        inc     c
-        inc     hl
-        ld      (hl), #0
-        inc     hl
-        djnz    3$
-    4$: ld      a, c
-        ld      (_pl_s), a
-        ld      (_pl_w), hl
-        ld      hl, #64
-        add     hl, de
-        ld      (_pl_at), hl
-        ld      hl, (_pl_sky)
-        ld      de, #20
-        add     hl, de
-        ld      (_pl_sky), hl
-        ret
-    __endasm;
-}
+// The cells of the buffer just filled, for the sky's next position: where each box's rows go (bb_box). The cells
+// themselves are the buffer's tiles in order, so bb_show makes them while it sends them
+uint8_t bb_sky, bb_s;            // the sky's scroll with them, the first tile
+uint8_t bb_box[24];              // a box: address, bytes to the first cell, cells before the edge, after it, the sky's cell, rows
 static void bb_plan(void) {
     static const uint8_t box[3][4] = { { 64, 5, 6, 5 }, { 24, 4, 7, 3 }, { 112, 4, 7, 3 } };
-    pl_s = (uint8_t)(BB_SLOT + (bb_buf ? 0 : BB_TILES));
-    pl_w = bb_list;
+    bb_s = (uint8_t)(BB_SLOT + (bb_buf ? 0 : BB_TILES));
     bb_sky = (uint8_t)(zs_sky - ((uint8_t)(bb_shown - bb_p) & 63u));
-    for (uint8_t b = 0; b < 3u; b++) {
-        const uint8_t *q = box[b];
+    const uint8_t *q = box[0];
+    uint8_t *w = bb_box;
+    for (uint8_t b = 3; b; b--) {
         // map column of the leftmost cell - 1: there the sky comes back
-        uint8_t c = (uint8_t)((uint8_t)((uint8_t)(q[0] - bb_sky) >> 3) - 1u), n = q[1] + 1u;
-        uint8_t k = (uint8_t)((c + 6u) & 31u), m = (uint8_t)(32u - k);      // (columns before the name table's edge)
-        pl_sky = ccell + (uint16_t)q[2] * COLS + (c & 7u);
-        pl_at = V_MAP + 0x4000u + ((uint16_t)(uint8_t)(q[2] + 3u) << 6);
+        uint8_t c = *q++;
+        c -= bb_sky; c >>= 3; c--;
+        uint8_t n = *q++, y = *q++;
+        uint8_t k = (uint8_t)((c + 6u) & 31u), m = (uint8_t)(31u - k);      // (columns before the name table's edge)
+        uint16_t a = V_MAP + 0x4000u + ((uint16_t)(uint8_t)(y + 3u) << 6);
+        *w++ = (uint8_t)a; *w++ = (uint8_t)(a >> 8);
         if (m > n) m = n;
-        pl_k = (uint8_t)(k << 1); pl_m = m; pl_n = n - m;
-        for (uint8_t r = q[3]; r; r--) plan_row();
+        *w++ = (uint8_t)(k << 1); *w++ = m; *w++ = n - m;
+        a = (uint16_t)(ccell + (uint16_t)y * COLS + (c & 7u));
+        *w++ = (uint8_t)a; *w++ = (uint8_t)(a >> 8);
+        *w++ = *q++;
     }
-    pl_w[2] = 0;
     bb_ready = 1;
-}
-static void bb_show(void) __naked {
-    __asm
-        ld      hl, #_bb_list
-        ld      c, #0xBE
-    1$: ld      e, (hl)
-        inc     hl
-        ld      d, (hl)
-        inc     hl
-        ld      a, (hl)
-        inc     hl
-        or      a, a
-        ret     z
-        ld      b, a
-        ld      a, e
-        di
-        out     (0xBF), a
-        ld      a, d
-        out     (0xBF), a
-        nop
-        nop
-    2$: outi
-        nop
-        jp      nz, 2$
-        ei
-        jp      1$
-    __endasm;
 }
 static void bb_flip(void) {
     bb_show();
@@ -1416,64 +1266,15 @@ static void bb_first(void) {
     z_ev = 0;
     bb_p = sh_sky; bb_n = 0; bb_buf = 0; bb_shown = 0; zs_sky = 0;
     bb_ready = 0;
-    while (bb_send()) ;
+    while (!bb_ready) bb_send();
+    while (VCOUNTER_ < 192u || VCOUNTER_ > 220u) ;
     bb_flip();
     z_ev = e;
     z_line = l;
 }
 
-static const uint8_t *ct_m;
-static uint8_t *ct_q, ct_n;
-static void run_and(void) __naked {
-    __asm
-        ld      hl, (_ct_m)
-        ld      de, (_ct_q)
-        ld      a, (_ct_n)
-        ld      b, a
-    1$: push    bc
-        ld      a, (hl)
-        inc     hl
-        ld      b, (hl)
-        push    hl
-        ex      de, hl
-        cpl
-        ld      c, a
-        inc     a
-        jr      z, 2$
-        push    hl
-        .rept 4
-        ld      a, (hl)
-        and     a, c
-        ld      (hl), a
-        inc     hl
-        .endm
-        pop     hl
-    2$: ld      a, b
-        cpl
-        ld      c, a
-        inc     a
-        jr      z, 3$
-        push    hl
-        ld      de, #64
-        add     hl, de
-        .rept 4
-        ld      a, (hl)
-        and     a, c
-        ld      (hl), a
-        inc     hl
-        .endm
-        pop     hl
-    3$: ld      de, #4
-        add     hl, de
-        ex      de, hl
-        pop     hl
-        ld      bc, #19
-        add     hl, bc
-        pop     bc
-        djnz    1$
-        ret
-    __endasm;
-}
+const uint8_t *ct_m;
+uint8_t *ct_q, ct_n;
 static void run_cut(uint8_t x, uint8_t y) {     // the pixels behind the big buttons away
     uint8_t r = (y < 52u) ? (uint8_t)(52u - y) : 0, e = (y > 68u) ? (uint8_t)(84u - y) : 16u;
     const uint8_t *m = (const uint8_t *)(0x4000u + TITLE_MASK_AT) + (uint16_t)(x & 7u) * 640u
@@ -1530,25 +1331,31 @@ void sh_sprite_data(uint8_t bank, uint8_t first, uint8_t n, const uint8_t *data)
 }
 
 // The music room's bars: the volumes the song last wrote, 0..15
-extern const uint8_t *volatile mus_q;
-extern volatile uint8_t mus_n;
+extern const uint8_t *mus_p;
 extern uint8_t mus_bank, mus_on;
 void sh_levels(uint8_t *out) {
     static uint8_t lev[4];
+    static const uint8_t *last;             // the song's place at the last call: its bytes since then
+    disable_interrupts();
+    const uint8_t *p = mus_p;
+    uint8_t b = mus_bank;
+    enable_interrupts();
     if (!mus_on) memset(lev, 0, 4);
-    else {
+    else if (p > last && (uint16_t)(p - last) < 200u) {
         uint8_t s = SLOT1;
-        disable_interrupts();
-        const uint8_t *q = mus_q - 0x4000;      // (read through slot 1: this code is in slot 2)
-        uint8_t n = mus_n;
-        SLOT1 = mus_bank;
-        enable_interrupts();
-        for (; n; n--) {
-            uint8_t b = *q++;
-            if ((b & 0x90u) == 0x90u) lev[(b >> 5) & 3u] = (uint8_t)(~b & 15u);
+        SLOT1 = b;
+        const uint8_t *q = last - 0x4000, *e = p - 0x4000;      // (read through slot 1: this code is in slot 2)
+        while (q < e) {
+            uint8_t n = *q++;               // a frame: how many, with bit 7 a byte for the panning first
+            if (n & 0x80u) q++;
+            for (n &= 0x7Fu; n; n--) {
+                uint8_t v = *q++;
+                if ((v & 0x90u) == 0x90u) lev[(v >> 5) & 3u] = (uint8_t)(~v & 15u);
+            }
         }
         SLOT1 = s;
     }
+    last = p;
     memcpy(out, lev, 4);
 }
 
@@ -1625,11 +1432,14 @@ static void cells_slots(const uint8_t *c, uint8_t *w) __naked {
 static void row_words(const uint8_t *c, uint8_t *w) __naked {
     (void)c; (void)w;
     __asm
-        ld      b, #20
+        ld      bc, #0x14FF             ; c: the last cell's
     1$: ld      a, (hl)
         inc     hl
         ld      (de), a
         inc     de
+        cp      a, c
+        ld      c, a
+        jr      z, 2$
         push    hl
         ld      hl, #(_pair_tab + 256)  ; slot_a
         add     a, l
@@ -1646,9 +1456,18 @@ static void row_words(const uint8_t *c, uint8_t *w) __naked {
         ld      h, a
         ld      a, (hl)
         rrca
+        pop     hl
         ld      (de), a
         inc     de
-        pop     hl
+        djnz    1$
+        ret
+    2$: dec     de                      ; the same word
+        dec     de
+        ld      a, (de)
+        inc     de
+        inc     de
+        ld      (de), a
+        inc     de
         djnz    1$
         ret
     __endasm;
@@ -1745,30 +1564,20 @@ static void win_show(void) {
 // the credits have one, and they show their cells at once)
 #define rwords(y) (level_ram + (uint16_t)(y) * (COLS * 2u))
 static uint8_t rows_any;
+uint8_t rw_ok[ROWS];                    // its words are there (state_level_select.c moves them)
 static void rows_make(void) {
     rows_any = 0;
     for (uint8_t y = 0; y < ROWS; y++) {
-        if (!row_new[y]) continue;
+        if (row_new[y] != 1u) { if (row_new[y]) rows_any = 1; continue; }
         uint8_t *s = ccell + (uint16_t)y * COLS;
         split_poll();
         cells_slots(cell_t + (uint16_t)y * COLS, s);
         split_poll();
         row_words(s, rwords(y));
-        row_new[y] = 2; rows_any = 1;
+        row_new[y] = 2; rows_any = rw_ok[y] = 1;
     }
 }
 static void v_open(void);
-static void v_row(void) __naked {       // 40 bytes from vp on, lines 192..261
-    __asm
-        ld      hl, (_vp)
-        ld      c, #0xBE
-        .rept 40
-        outi
-        .endm
-        ei
-        ret
-    __endasm;
-}
 static void rows_send(void) {
     for (uint8_t y = 0; y < ROWS; y++) {
         if (row_new[y] != 2u) continue;
@@ -1788,22 +1597,27 @@ void wait_vbl_done(void) {
     if (sh_zone) {                              // the lines still to come, with the buttons' pictures meanwhile
         if (cram_dirty == 1u && fade_lv != 4u && !z_ev) cram_send(1);
         while (z_ev) { bb_send(); split_poll(); }
+        if (bb_on) while (!bb_ready && VCOUNTER_ >= 24u && VCOUNTER_ < 138u + 14u) bb_send();   // (and up to the picture's end)
     }
     uint8_t n = 0;
     if (sh_spr_on) {
         if (oam_look) {
             oam_look = 0;
             uint8_t m = 0;
-            for (uint8_t k = 0; k < 40u; k++) if (oam_g[k] == NONE && oam_y[k] && oam_y[k] < 160u) m++;
+            uint8_t *g = oam_g;
+            const uint8_t *y = oam_y;
+            for (uint8_t k = 40; k; k--, g++, y++) if (*g == NONE && *y && *y < 160u) m++;
             if (m > 12u && fade_lv) {       // another set of pictures (the help's pages): not shown half drawn
                 sy[0] = 0xD0; va = V_SAT; vp = sy; vn = 1;
                 v_write();
+                sat_ok = 0;
                 oam_new = 1;
             }
-            for (uint8_t k = 0; k < 40u; k++)
-                if (oam_g[k] == NONE && oam_y[k] && oam_y[k] < 160u) oam_g[k] = spr_find(oam_t[k], oam_a[k]);
+            g = oam_g;
+            for (uint8_t k = 0; m; k++, g++)
+                if (*g == NONE && oam_y[k] && oam_y[k] < 160u) { *g = spr_find(oam_t[k], oam_a[k]); m--; }
         }
-        if (oam_new) { oam_new = 0; sat_build(); }
+        if (oam_new) { oam_new = sat_ok = 0; sat_build(); }
         n = sat_n;
     }
     if (sh_run_y && sh_spr_on) {
@@ -1820,15 +1634,22 @@ void wait_vbl_done(void) {
     if (cram_dirty == 1u && fade_lv != 4u && !sh_zone) {
         cram_send(1);
     }
-    if (cram_dirty) cram_send(0);
+    if (cram_dirty && !sh_zone) cram_send(0);
     else blank_wait();
     if (sh_zone) { hscroll(0); z_ev = 1; }
     else if (!sh_split) hscroll((uint8_t)-SCX_REG);
-    va = V_SAT; vp = sy; vn = n;
-    v_write();
-    if (n > 1u) {
-        va = V_SAT + 128u; vp = sxt; vn = (uint8_t)((n - 1u) << 1);
+    {
+        // only what changed: with the menu's own sprites as they were, the running icon's
+        uint8_t k = 0;
+        if (!sh_spr_on) sat_ok = 0;
+        else if (sat_ok) k = sat_n; else sat_ok = 1;
+        va = V_SAT + k; vp = sy + k; vn = n - k;
         v_write();
+        if (n - 1u > k) {
+            k <<= 1;
+            va = V_SAT + 128u + k; vp = sxt + k; vn = (uint8_t)((uint8_t)((n - 1u) << 1) - k);
+            v_write();
+        }
     }
     sys_time++;
     if (rows_any && !sh_zone) rows_send();
@@ -1838,8 +1659,21 @@ void wait_vbl_done(void) {
             va = V_SPR + ((uint16_t)RUN_TILE << 5); vp = run_px; vn = 128;
             v_open(); v_slow();
         }
+        if (cram_dirty) {                       // (the fast way if possible)
+            uint8_t v;
+            while ((v = VCOUNTER_) >= 168u && v < 192u) ;
+            if (cram_dirty == 1u && fade_lv != 4u) cram_send(1);
+            vp = (fade_lv != 4u) ? cd_b : (uint8_t *)cram;
+            cram_dirty = 0;
+            va = 0xC000u; vn = 64;
+            if (v >= 192u && v < 240u) { v_open(); v_fast(); } else v_write();
+        }
         if (bb_on) {
-            if (bb_ready && ((uint8_t)(bb_p - sh_sky) & 63u) < 32u) bb_flip();
+            if (bb_ready && ((uint8_t)(bb_p - sh_sky) & 63u) < 32u) {
+                uint8_t v;
+                while ((v = VCOUNTER_) >= 168u && v < 192u) ;
+                if (v >= 192u && v < 232u) bb_flip();       // (too late: with the next frame)
+            }
         } else zs_sky = sh_sky;
         win_show();
         // the title's first line comes soon: the pictures until then. The credits': sh_ground waits for it
@@ -1869,6 +1703,7 @@ static void commit(void) {
     memset(fixd, 0, sizeof(fixd));
     sh_over = dim_mask = 0;
     if (sh_zone) zone_colours();
+    memset(rw_ok, 0, ROWS);
     for (uint8_t y = 0; y < ROWS; y++) {
         uint16_t o = (uint16_t)y * COLS;
         cells_slots(cell_t + o, ccell + o);
@@ -1977,7 +1812,7 @@ void shim_init(void) {
     memset(oam_g, NONE, 40); oam_new = oam_look = 1;
     SCX_REG = SCY_REG = VBK_REG = 0;
     WY_REG = 144;
-    sh_split = sh_win_on = sh_spr_on = z_line = 0;
+    sat_ok = sh_split = sh_win_on = sh_spr_on = z_line = 0;
     win_row = ROWS;
     fade_hold = 1;
     fade_lv = 0;
@@ -2058,7 +1893,7 @@ const uint8_t play_sound_data[1], quit_sound_data[1];
 
 // ---- the screens, one after the other, until a level is picked
 uint8_t selected, redraw;
-static uint8_t state;
+static uint8_t state, played;
 uint8_t sh_next;                    // (tests: the state after the next one)
 
 void menu_boot(void) {
@@ -2068,6 +1903,10 @@ void menu_boot(void) {
 }
 uint8_t menu_run(void) {
     shim_init();
+    if (played) {                   // back from a level: the menus' song again (state_play_level.c)
+        played = 0;
+        if (setting_music_enabled) { music_play_menu(); music_ready = 1; mus_menu_sync(); }
+    }
     for (;;) {
         sh_start = J_START;
         if (sh_next) { state = sh_next; sh_next = 0; }
@@ -2082,6 +1921,7 @@ uint8_t menu_run(void) {
         case STATE_MUSIC_TEST: state = update_music_test_state(); break;
         case STATE_PLAY_LEVEL:
             state = (selected < NUM_MAIN_LEVELS) ? STATE_NEW_MENU_SELECT : STATE_LEVEL_SELECT;
+            played = 1;
             return selected;
         default: sh_start = J_SELECT; state = update_new_menu_select_state(); break;
         }

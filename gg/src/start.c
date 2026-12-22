@@ -31,25 +31,41 @@ void coins_reset(void) {
 }
 
 uint8_t pl_rgb[2][3];                   // the player's: primary, secondary, 5 bits a channel
-static uint16_t accent(const uint8_t *c) {      // with a quarter of the sky (famidash_bg.c add_sky)
-    uint8_t s = PAL_RAM[0], r = (uint8_t)(c[0] + ((s & 15u) >> 1)), g = (uint8_t)(c[1] + (s >> 5)), b = (uint8_t)(c[2] + (PAL_RAM[1] >> 1));
-    if (r > 31u) r = 31;
-    if (g > 31u) g = 31;
-    if (b > 31u) b = 31;
-    uint16_t v = b >> 1;
-    return (v << 8) | (uint8_t)((uint8_t)(g >> 1 << 4) | (r >> 1));
+static uint8_t ac_l;
+static uint8_t accent(const uint8_t *c) {       // with a quarter of the sky (famidash_bg.c add_sky). The low byte: ac_l
+    uint8_t s = PAL_RAM[0], v = s;
+    v &= 15u; v >>= 1; v += *c++;
+    if (v > 31u) v = 31;
+    ac_l = v >> 1;
+    v = s; v >>= 5; v += *c++;
+    if (v > 31u) v = 31;
+    v <<= 3; v &= 0xF0u;
+    ac_l |= v;
+    v = PAL_RAM[1]; v >>= 1; v += *c;
+    if (v > 31u) v = 31;
+    return v >> 1;
+}
+static void pal_copy64(void) __naked {
+    __asm
+        ld      hl, (_cur_pal)
+        ld      de, #_level_ram
+        .rept 64
+        ldi
+        .endm
+        ret
+    __endasm;
 }
 // cur_pal -> PAL_RAM, with the player's colours and what the settings change
 void pal_take(void) {
     SLOT2 = cur_pal_bank;
-    memcpy(PAL_RAM, cur_pal, 64);
+    pal_copy64();
     uint16_t *q = (uint16_t *)PAL_RAM;
     uint8_t s = PAL_RAM[0];
     q[17] = pl_word[1]; q[18] = pl_word[0];
-    uint16_t a = accent(pl_rgb[0]);
-    q[5] = a;
-    if (L.acc1) q[L.acc1] = a;
-    if (L.acc2) q[L.acc2] = accent(pl_rgb[1]);
+    uint8_t h1 = accent(pl_rgb[0]);
+    PAL_RAM[10] = ac_l; PAL_RAM[11] = h1;
+    if (L.acc1) { uint8_t *w = PAL_RAM + (uint8_t)(L.acc1 << 1); *w++ = ac_l; *w = h1; }
+    if (L.acc2) { h1 = accent(pl_rgb[1]); uint8_t *w = PAL_RAM + (uint8_t)(L.acc2 << 1); *w++ = ac_l; *w = h1; }
     if (!setting_show_bg_enabled) q[6] = q[7] = q[0];
     else if (!setting_bg_shades) {      // BG MODE B: the sky x 133 / 256, x 174 / 256
         static const uint8_t edge[16] = { 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 7, 7, 8 }, body[16] = { 0, 1, 1, 2, 3, 3, 4, 5, 5, 6, 7, 7, 8, 9, 9, 10 };

@@ -1,12 +1,12 @@
-# Game Gear version: the levels (steps 2 to 4)
+# Game Gear version (steps 2 to 5)
 
 All 21 levels complete: the game's real physics and objects, music, scrolling, animated tiles, colour triggers, the
-mirrored view, percentage, ATTEMPT, death effect, coins, trail, fading objects, bricks and the level's end. No menus,
-saves, pause, practice mode, NEW BEST, LEVEL COMPLETE screen or its sound yet; no parallax.
+mirrored view, percentage, ATTEMPT, death effect, coins, trail, fading objects, bricks and the level's end. Menus,
+saves, pause, practice mode, NEW BEST, LEVEL COMPLETE and the sounds: below. No parallax yet.
 
     python gg/tools/songs.py            # songs -> gg/gen (needs ../fur2gb; minutes the first time, then cached)
     python gg/tools/convert.py          # levels -> gg/gen/data.bin (5 s)
-    python gg/tools/build.py native     # -> gg/build/native.gg  (1, 2: jump; START, right / left: next / previous level)
+    python gg/tools/build.py native     # -> gg/build/native.gg  (the whole game)
 
 Measuring (whole levels along their portals and pads, collision on, no death; prints drops and cycles):
 
@@ -20,9 +20,25 @@ levels, the same bytes stored once); each frame's uploads go out with the screen
 lines a Game Gear never shows. Tile loads, map rows and map columns take turns.
 
 Results (Mesen, 2026-12-22, everything of step 4 on): 2.8 MB with every level and song. 17 levels without a dropped
-frame; Theory of Everything 7, Electroman 4, Lightning Road 3, Clutterfunk 1. The player's path and every spot that
+frame; Theory of Everything 7, Lightning Road 5, Electroman 3, Clutterfunk 1. The player's path and every spot that
 kills are the GBC's in all 21 levels (same route on both, compared step by step). More than 8 sprites on a line: Clubstep 13 % of
 frames, Lightning Road 17 %, Electroman 8 %; what the player uses is drawn first, so mostly decorations lose pieces.
 (The first speed test's counts were wrong: the music interrupt hid some drops and doubled the sprite counts.)
 Known difference: in Best Automatic Lvl's strobe the GBC starts its fades ~8 frames late, this version on time.
 SDCC: gen.c internal errors in gg/src/end.c came from byte sums cast to int8_t in a big function; it is split up.
+
+## The menus (step 5)
+
+The GBC's menu files (src/state_*.c, stats, saves) run as they are; gg/tools/menusrc.py copies them into gg/gen/menu with
+the few replacements they need, each with its ROM bank. gg/src/shim.c (bank 7, slot 2; its assembler that did not fit is in
+gg/src/shim0.c, bank 0) is GBDK's drawing calls for the VDP: every pair (tile, palette) in use becomes a Game Gear tile.
+Pause, NEW BEST: gg/src/over.c; the level's end and LEVEL COMPLETE: gg/src/finish.c; the chosen icons: gg/tools/looks.py;
+the recorded sounds as notes for the chip: gg/tools/sfx.py (compared up to 14 kHz: squares have sharp overtones).
+
+- The chip draws lines 0..191, also those the screen doesn't show: fast writes (16 cycles a byte) only on lines 192..261.
+- The title: sky, ground and buttons have their own scroll (line interrupt in play.c). The buttons' tiles are sent for
+  each sky position in two frames; what is late shows as an uneven sky, not as a missed frame: measure the sky's steps.
+- The extra levels list moves the rows it has already and draws only the new one (LIST_STEP in menusrc.py).
+- A level leaves the menus' song stopped: menu_run starts it again.
+- Missed frames: title none (sky step late in about 2 of 100), list 4 a step down and 1 up, icon select 4 a move, help
+  pages 7 to 8 a page; screens load in 15 to 43 frames of black.
