@@ -419,7 +419,14 @@ uint8_t level_complete(void) BANKED {
         if (down & J_B) sel = 1;
         if (down & (J_A | J_START | J_B)) break;
     }
+    if (setting_sfx_enabled) {
+        while (sfx_on) frame();                 // (the jingle first)
+        sfx_play(sel ? (const uint8_t *)A_SFX_QUIT : (const uint8_t *)A_SFX_PLAY);
+    }
     sat_n = 0;
     level_fade(2);
+    while (sfx_on) ;
+    mus_on = 0;
+    sfx_stop();
     return !sel;
 }

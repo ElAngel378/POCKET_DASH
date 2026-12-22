@@ -107,8 +107,8 @@ void level_start(uint8_t n) {
         for (uint8_t i = 0; i < 64u; i++) VDP_DATA = 0;
     }
     if (n != level_no) attempt_count = 0;
-    lv = &gg_levels[n];
-    memcpy(&L, lv, sizeof(L));
+    SLOT2 = 13;
+    memcpy(&L, (const uint8_t *)&gg_levels[n] + 0x4000u, sizeof(L));
     level_no = n;
     fx = FX_IDLE; view_rev = pair_rev = 0; cv_n = 0;
     memset(pair_tab, 0, sizeof(pair_tab));

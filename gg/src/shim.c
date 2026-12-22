@@ -17,6 +17,7 @@
 #include "gglevel.h"
 #include "menu_consts.h"
 #include "gg_title.h"
+#include "../gen/looks.h"
 #include "settings.h"
 
 __sfr __at 0x7E VCOUNTER_;
@@ -1414,6 +1415,9 @@ uint8_t famidash_bkg_palettes_dirty;
 const uint8_t level_complete_sfx_data[1];
 void famidash_set_bg_accent(palette_color_t a, palette_color_t b) BANKED { (void)a; (void)b; }
 
+extern volatile uint8_t sfx_on;
+void sfx_play(const uint8_t *p);
+void sfx_stop(void);
 // ---- music (play.c's interrupt plays it): the menus only say when with music_ready
 extern const uint8_t *mus_p;
 extern uint8_t mus_bank, mus_on;
@@ -1427,7 +1431,7 @@ static void psg_quiet(void) { PSG_ = 0x9F; PSG_ = 0xBF; PSG_ = 0xDF; PSG_ = 0xFF
 void music_play_fur(uint8_t id) BANKED {
     const GgSong *s = &gg_songs[id];
     mus_on = 0;
-    psg_quiet();
+    if (!sfx_on) psg_quiet();
     mus_bank = s->bank; mus_p = s->p;
     mus_loop_bank = s->loop_bank; mus_loop = s->loop;
     mus_frame = 0;
@@ -1443,10 +1447,18 @@ void mus_menu_sync(void) {
 void sound_init(void) BANKED {}
 
 volatile uint8_t sample_playing, sample_keeps_music;
-void play_sample(uint8_t bank, const uint8_t *sample, uint16_t length) { (void)bank; (void)sample; (void)length; }
-void play_sample_with_music(uint8_t bank, const uint8_t *sample, uint16_t length) { (void)bank; (void)sample; (void)length; }
-uint8_t is_sample_playing(void) { return 0; }
-void stop_sample(void) {}
+extern const uint8_t play_sound_data[1], quit_sound_data[1];
+void play_sample_with_music(uint8_t bank, const uint8_t *sample, uint16_t length) {
+    (void)bank; (void)length;
+    sfx_play((const uint8_t *)((sample == play_sound_data) ? A_SFX_PLAY : (sample == quit_sound_data) ? A_SFX_QUIT : A_SFX_DONE));
+}
+void play_sample(uint8_t bank, const uint8_t *sample, uint16_t length) {
+    mus_on = 0; mus_set = 0; music_ready = 0;
+    psg_quiet();
+    play_sample_with_music(bank, sample, length);
+}
+uint8_t is_sample_playing(void) { return sfx_on; }
+void stop_sample(void) { if (sfx_on) sfx_stop(); }
 const uint8_t play_sound_data[1], quit_sound_data[1];
 
 // ---- the screens, one after the other, until a level is picked

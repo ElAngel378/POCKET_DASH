@@ -21,6 +21,7 @@
 #include "look.h"
 #include "over.h"
 #include "finish.h"
+#include "../gen/looks.h"
 
 #define SLOT2 (*(volatile uint8_t *)0xFFFF)
 
@@ -65,6 +66,71 @@ uint8_t mus_loop_bank;
 volatile uint8_t vbl_n;
 volatile uint16_t mus_frame;
 
+// ---- a recorded sound (gg/tools/sfx.py) over the song: its channels are the song's again once it is over
+// and the song has written them a note
+volatile uint8_t sfx_on;                // its channels, 0: none
+static const uint8_t *sfx_p;
+static uint8_t held, mus_pan = 0xFF, sh_ch;
+static uint8_t sh[8], sh_hi[4];         // the song's last writes to them (0: none yet)
+
+void sfx_play(const uint8_t *p) {
+    if (!setting_sfx_enabled) return;
+    disable_interrupts();
+    uint8_t s2 = SLOT2;
+    SLOT2 = gg_over_bank;
+    sfx_on = *p++;
+    SLOT2 = s2;
+    sfx_p = p;
+    held = sfx_on;
+    GG_SOUND_PAN = 0xFF;
+    memset(sh, 0, 8); memset(sh_hi, 0, 4);
+    enable_interrupts();
+}
+void sfx_stop(void) {
+    disable_interrupts();
+    sfx_on = held = 0;
+    PSG = 0x9F; PSG = 0xBF; PSG = 0xDF; PSG = 0xFF;
+    enable_interrupts();
+}
+static const uint8_t ch_bit[4] = { 1, 2, 4, 8 };
+static void mus_held(const uint8_t *q, uint8_t n) {
+    for (; n; n--) {
+        uint8_t b = *q++, r = 0xFF;
+        if (b & 0x80u) { r = (uint8_t)(b >> 4) & 7u; sh_ch = r >> 1; }
+        if (held & ch_bit[sh_ch]) {
+            if (r == 0xFFu) sh_hi[sh_ch] = b | 0x40u;       // (bit 6 is not used)
+            else sh[r] = b;
+        } else PSG = b;
+    }
+}
+static void sfx_frame(void) {
+    if (sfx_on) {
+        uint8_t s2 = SLOT2;
+        SLOT2 = gg_over_bank;
+        const uint8_t *q = sfx_p;
+        uint8_t n = *q++;
+        if (n != 0xFFu) {
+            for (; n; n--) PSG = *q++;
+            sfx_p = q;
+            SLOT2 = s2;
+            return;
+        }
+        SLOT2 = s2;
+        for (n = 0; n < 4u; n++) if (held & ch_bit[n]) PSG = 0x9Fu | (uint8_t)(n << 5);
+        sfx_on = 0;
+        GG_SOUND_PAN = mus_on ? mus_pan : 0xFFu;
+    }
+    if (!mus_on) { held = 0; return; }
+    for (uint8_t c = 0; c < 4u; c++) {
+        uint8_t r = (uint8_t)(c << 1);
+        if (!(held & ch_bit[c]) || !sh[r] || !sh[(uint8_t)(r + 1u)] || (c != 3u && !sh_hi[c])) continue;
+        PSG = sh[r];
+        if (c != 3u) PSG = sh_hi[c];
+        PSG = sh[(uint8_t)(r + 1u)];
+        held &= (uint8_t)~ch_bit[c];
+    }
+}
+
 static void vbl(void) {
 #ifdef DEBUG_PROFILE
     uint8_t m = gpmark;
@@ -95,12 +161,15 @@ static void vbl(void) {
             mus_on = 0;
             PSG = 0x9F; PSG = 0xBF; PSG = 0xDF; PSG = 0xFF;
         } else {
-            if (h & 0x80) GG_SOUND_PAN = *q++;
-            for (h &= 0x7F; h; h--) PSG = *q++;
+            if (h & 0x80) { mus_pan = *q++; if (!sfx_on) GG_SOUND_PAN = mus_pan; }
+            h &= 0x7F;
+            if (held) { mus_held(q, h); q += h; }
+            else for (; h; h--) PSG = *q++;
             mus_p = q;
         }
         SLOT2 = s2;
     }
+    if (held) sfx_frame();
     RAM_CONTROL = rc;
 #ifdef DEBUG_PROFILE
     PROF(m);
@@ -110,7 +179,6 @@ static void vbl(void) {
 static uint8_t fur_beats_poll(void);
 #include "../gen/shared.h"
 
-const GgLevel *lv;
 GgLevel L;                       // a copy in RAM: fixed addresses
 
 // ---- the song's hits
@@ -1509,6 +1577,7 @@ again:
     practice = cp_n = 0;
     attempt_count = 0;
 #ifndef DEBUG_PROFILE
+    while (sfx_on) ;                    // (the menu's play sound)
     entering = 1;
 #endif
     level_start(n);
@@ -1536,7 +1605,15 @@ again:
 #ifndef DEBUG_PROFILE
         if ((down & J_START) && !end_st && fx == FX_IDLE) {
             uint8_t r = pause_run();
-            if (r == PAUSE_MENU) { stats_save(); level_fade(0); return; }
+            if (r == PAUSE_MENU) {
+                stats_save();
+                mus_on = 0;
+                psg_off();
+                sfx_play((const uint8_t *)A_SFX_QUIT);
+                level_fade(0);
+                while (sfx_on) ;
+                return;
+            }
             if (r) { prev = 0; level_start(level_no); }
             else {
                 prev = level_joypad();
@@ -1563,8 +1640,6 @@ again:
             if (!s) {
 #ifndef DEBUG_PROFILE
                 s = level_complete();
-                mus_on = 0;
-                psg_off();
                 if (s) goto again;
                 return;
 #endif

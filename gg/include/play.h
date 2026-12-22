@@ -20,7 +20,6 @@ extern const uint8_t *mus_loop;
 extern uint8_t mus_loop_bank;
 extern volatile uint8_t vbl_n;
 extern volatile uint16_t mus_frame;
-extern const GgLevel *lv;
 extern GgLevel L;
 extern const uint8_t *beat_p;
 extern uint16_t beat_f;

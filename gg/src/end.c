@@ -3,6 +3,8 @@
 #pragma bank 1
 #include <gbdk/platform.h>
 #include <stdint.h>
+#include "over.h"
+#include "../gen/looks.h"
 #include "player.h"
 #include "gglevel.h"
 #include "hud.h"
@@ -97,6 +99,7 @@ uint8_t end_step(void) {
         }
         if (f < PULL_FRAMES) return 1;
         end_st = 2;
+        sfx_play((const uint8_t *)A_SFX_DONE);
         end_f = SHAKE_FRAMES;
         end_vis = 0;
         end_sx = end_sy = 0;

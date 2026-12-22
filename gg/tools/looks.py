@@ -190,6 +190,10 @@ def finish():
         disc += up + [fv(up[i ^ 1]) for i in range(8)]
     add("A_DISC", [conv(t, m) for t in disc])
     add("A_STARS", [conv(t, m) for t in fx[32:36]])
+    import sfx
+    for k, v in sfx.make().items():
+        D.append("#define A_SFX_%s 0x%04Xu" % (k, 0x8000 + 78 * 32 + len(b)))
+        b += v
     D.append('#define LC_FONT "%s"' % LC_FONT)
     return b, "\n".join(D) + "\n"
 
