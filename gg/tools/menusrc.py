@@ -268,8 +268,7 @@ CUTS = {
         ("    if (dmg_sky_irq) {\n        menu_sky_scx = sky_scx;\n        disable_interrupts();\n        add_LCD(cr_stat_isr)", "    SHOW_BKG;\n    SHOW_SPRITES;\n    DISPLAY_ON;\n    bg_parallax_isr_start();", ""),
         ("        if (dmg_sky_irq && setting_parallax_enabled) menu_sky_scx", "        mc_update();", ""),
         ("    if (dmg_sky_irq) {\n        disable_interrupts();\n        remove_LCD(cr_stat_isr)", "    bg_parallax_isr_stop();\n    HIDE_SPRITES;\n    for", ""),
-        ("            dmg_prep = sgb_title_sky", "            if (!dmg_prep) sky_scx++;", ""),
-        ("            if (!dmg_prep) sky_scx++;", "        }", ""),
+        ("            dmg_prep = sgb_title_sky", "        }\n        if (!popup)", ""),
         ("        sgb_title_load(", "    } else {", ""),
     ],
 }
