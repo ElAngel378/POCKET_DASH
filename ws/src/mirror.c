@@ -9,7 +9,7 @@
 
 #define LAYERS(v) (setting_show_bg_enabled ? (v) : (v) & 0xFEu)     // (SHOW BG)
 uint8_t fx, fx_up;
-uint16_t fx_pal[96] __attribute__((aligned(2)));
+uint16_t fx_pal[112] __attribute__((aligned(2)));
 static uint8_t k;
 
 #define SKY_COLOUR 15u
@@ -24,7 +24,7 @@ static void mix(uint16_t *d, const uint16_t *s, uint16_t sky, uint8_t t) {
 static void colours(uint8_t t, uint8_t which) {
     const uint16_t *b = lvl_pal;
     uint16_t sky = b[SKY_COLOUR];
-    if (which & 1u) { mix(fx_pal, b, sky, t); mix(fx_pal + 32, b + 32, sky, t); }
+    if (which & 1u) { mix(fx_pal, b, sky, t); mix(fx_pal + 32, b + 32, sky, t); mix(fx_pal + 96, b + 96, sky, t); }
     if (which & 2u) for (uint8_t i = 16; i < 96u; i += 16u) if (i != 32u) mix(fx_pal + i, b + i, sky, t);
     fx_up |= which;
 }

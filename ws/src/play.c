@@ -415,6 +415,7 @@ void pal_put(const uint16_t *s, uint8_t which) {
     if (which & 1u) {
         dma(PALETTES, 0, (uint16_t)s, 32);
         dma(PALETTES + 2u * 32u, 0, (uint16_t)(s + 32), 32);
+        dma(PALETTES + 3u * 32u, 0, (uint16_t)(s + 96), 32);
     }
     if (which & 2u) {
         dma(PALETTES + 256, 0, (uint16_t)(s + 16), 32);

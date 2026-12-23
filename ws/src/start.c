@@ -15,7 +15,7 @@ extern uint8_t seen, turn_was;
 uint8_t level_pick, entering;           // entering: the level comes out of the dark
 
 // ---- the player's look: its icon's pictures, its colours in the level's
-uint16_t lvl_pal[96] __attribute__((aligned(2)));
+uint16_t lvl_pal[112] __attribute__((aligned(2)));
 uint8_t pl_bank;
 uint16_t pl_at;
 static uint8_t look_rgb[2][3];          // primary, secondary: 5 bits red, green, blue
@@ -28,6 +28,14 @@ static uint16_t accent(const uint8_t *c, uint16_t sky) {        // with a quarte
     }
     return w;
 }
+static uint16_t part(uint16_t c, uint8_t t) {      // t quarters of it
+    return (((c & 0xF0Fu) * t >> 2) & 0xF0Fu) | (((c & 0x0F0u) * t >> 2) & 0x0F0u);
+}
+static uint16_t between(uint16_t a, uint16_t b, uint8_t t) {    // t sixteenths of a, the rest b
+    uint8_t u = 16u - t;
+    return ((uint16_t)((a & 0xF0Fu) * t + (b & 0xF0Fu) * u + 0x808u) >> 4 & 0xF0Fu)
+        | (((a >> 4 & 0xFu) * t + (b >> 4 & 0xFu) * u + 8u) & 0xF0u);
+}
 void pal_take(void) {
     dma((uint16_t)lvl_pal, 2, pal_q + 2, 32);
     uint16_t sky = lvl_pal[15];
@@ -36,9 +44,15 @@ void pal_take(void) {
     if (!setting_bg_shades) { lvl_pal[6] = lvl_pal[0]; lvl_pal[7] = lvl_pal[14]; }     // BG MODE B
     lvl_pal[0] = lvl_pal[14] = 0;
     dma((uint16_t)(lvl_pal + 32), 2, *(const uint16_t __far *)ROM0(pal_q + 34), 32);
-}
-static uint16_t part(uint16_t c, uint8_t t) {      // t quarters of it
-    return (((c & 0xF0Fu) * t >> 2) & 0xF0Fu) | (((c & 0x0F0u) * t >> 2) & 0x0F0u);
+    uint16_t *m = lvl_pal + 96;
+    static const uint8_t step[5] = { 13, 11, 8, 6, 3 };
+    uint16_t line = lvl_pal[3];
+    m[0] = m[6] = 0;
+    for (uint8_t i = 0; i < 5u; i++) m[1u + i] = between(sky, 0, step[i]);
+    m[7] = between(sky, line, 11); m[8] = between(sky, line, 8);
+    m[9] = line; m[15] = sky;
+    m[10] = lvl_pal[5]; m[11] = part(m[10], 3); m[12] = part(m[10], 2);        // (shades.py MAP_PAL)
+    m[13] = lvl_pal[11]; m[14] = part(m[13], 3);
 }
 static void look_take(void) {
     look_new();

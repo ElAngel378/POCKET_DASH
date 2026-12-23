@@ -488,7 +488,14 @@ def convert(name):
     while len(cols) < n_real + 3:            # the screen is wider than the GBC's: more of the end wall
         cols.append(list(cols[-1]))
     bg = Background(name, cols, novel)
+    before = [[tuple(q) for q in col] for col in bg.cells]
     close_sky(bg.cells, n_real - 3)
+    bg.cells = [[tuple(q) for q in col] for col in bg.cells]
+    none = ((("sky",), 0, 0),) * 4
+    swapped = [[none, tuple(q), none] for _, _, _, q in bg.swaps]
+    gda = shades.shade_map(bg.cells, before)
+    shades.shade_map(swapped, [list(c) for c in swapped])
+    bg.swaps = [(c, r, k, s[1]) for (c, r, k, _), s in zip(bg.swaps, swapped)]
     w = len(cols)
     top = min(next(r for r in range(ROWS) if any(col[r] for col in cols)), 48)
 
@@ -750,9 +757,9 @@ def convert(name):
     beats = beat_list(song, song_hz(song)) if song else b"\xff\xff\0"
     lc = (ROOT / "src" / "level_collision.c").read_text()
     saws = int(re.search(r"\{ level_col_%s, \w+, \d+, \d+, (\d)," % name, lc).group(1))     # (bg_level_info)
-    print("%s: %d columns, top row %d; background: %d tiles (%d animated, at most %d at once), %d at once in the second half, "
+    print("%s: %d cells with GDA's pieces; %d columns, top row %d; background: %d tiles (%d animated, at most %d at once), %d at once in the second half, "
           "%d different cells; sprites: %d tiles, up to %d; %d objects, %d touchable; most tiles a column: %d; colour steps %d%s"
-          % (name, w, top, len(tiles), sum(len(t) > 1 for t in tiles), anim_peak, most_t, len(cell_no), len(tiles_s), spr_top,
+          % (name, gda, w, top, len(tiles), sum(len(t) > 1 for t in tiles), anim_peak, most_t, len(cell_no), len(tiles_s), spr_top,
              len(shown), n_logic, peak, len(pal), "; mirrored sections" if any(o == O["OBJ_MIRROR_PORTAL"] for _, _, o in objs) else ""))
     return dict(name=name, w=w, end_x=end_x, top=top, flags=flags, saws=saws, song=song, rec=rec, rec_n=rec_n, cells=cells, vmap=vmap,
                 map=[bytes(c) for c in cols], n_swap=len(swapt), swaps=swaps, inst=inst, defs=bytes(defs), def_at=def_at,
@@ -916,7 +923,8 @@ def level_kept(n):
     """one_level, kept in ws/gen until something it comes from changes"""
     h = hashlib.sha256(Path(__file__).read_text().split("\ndef level_kept(")[0].encode())
     data = ROOT / "levels" / "level_data"
-    for f in sorted([f for d, p in ((ROOT / "src", "**/*.c"), (ROOT / "include", "*.h"), (ROOT / "tools", "*.py")) for f in d.glob(p)] +
+    for f in sorted([f for d, p in ((ROOT / "src", "**/*.c"), (ROOT / "include", "*.h"), (ROOT / "tools", "*.py"), (ROOT / "ws/art", "*.*")) for f in d.glob(p)] +
+                    [ROOT / "ws/tools" / (m + ".py") for m in ("shades", "looks", "shared", "gbc_tiles")] +
                     [f for f in data.glob(n + "*") if f.is_file()]):
         h.update(f.name.encode() + f.read_bytes())
     f = OUT / ("level_%s.bin" % n)
@@ -950,9 +958,10 @@ def level_data(L, pool, base):
         d.extend(struct.pack("<%dH" % len(ptrs), *[at["defs"] + p for p in ptrs]))
     for name, part in zip(("obj", "deco"), L["inst"]):
         put(name, b"".join(struct.pack("<HHHH", x, y, ptr[key], key[0]) for x, y, key in part) + struct.pack("<4H", 0x7000, 0, 0, 0))
-    grounds = list(dict.fromkeys(g for _, _, g in L["pal"]))
+    grounds = list(dict.fromkeys(v for _, _, v in L["pal"]))
     put("ground", b"".join(struct.pack("<16H", *g) for g in grounds))
-    put("pal", b"".join(struct.pack("<18H", x, *p, at["ground"] + 32 * grounds.index(g)) for x, p, g in L["pal"]) + struct.pack("<18H", 0xFFFF, *[0] * 17))
+    where = {v: i for i, v in enumerate(grounds)}
+    put("pal", b"".join(struct.pack("<18H", x, *p, at["ground"] + 32 * where[g]) for x, p, g in L["pal"]) + struct.pack("<18H", 0xFFFF, *[0] * 17))
     return bytes(d), at
 
 

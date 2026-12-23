@@ -2,8 +2,11 @@
 chain are in ws/art), as in the PC Engine version: portals, orbs, pads, coins, decorations and the ground.
 
 A picture here: {(x, y): (colour 1..3, Game Boy palette)}; shaded ones have a name (NAMES) in place of the colour."""
+import functools
+import hashlib
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
 ART = Path(__file__).resolve().parents[1] / "art"
@@ -177,3 +180,237 @@ def ground_colours(g, l, e, small, darker):
         line[i] = darker(face[k], face[k], .8, line[i])
         edge[i] = darker(face[k], line[i], .6, edge[i])
     return (0, 0xFFF, *face, *line, *edge)
+
+
+# ---------------------------------------------------------------- the map: blocks, spikes, thorns, saws, bushes. Palette MAP_PAL:
+# 1..5 the sky's colour ever darker, 6 black, 7 and 8 between the sky and the outline, 9 the outline, 10..12 the player's first colour and two darker
+# ones, 13 and 14 the second and a darker one, 15 the sky
+MAP_PAL = 3
+STEPS = [13 / 16, 11 / 16, 8 / 16, 6 / 16, 3 / 16]      # (start.c map_colours; GDA: 1 - k * 5 / 31)
+FROM_GDA = np.array([0, 15, 1, 2, 3, 4, 5, 6, 7, 7, 8, 9, 15, 4, 5, 6], np.uint8)
+D, K, O, A, W, A2, M, Q, S = 1, 2, 3, 5, 8, 11, 12, 13, 15      # convert.PAL
+PLAIN = np.full(16, 255, np.uint8)                      # convert.PAL -> here; 255: not in this palette
+PLAIN[[0, D, K, O, A, W, A2, Q, S]] = 0, 2, 6, 9, 10, 9, 13, 5, 15
+LIGHT = np.array([1, *STEPS, 0] + [9] * 8 + [1])        # how light, 9: no shade of the sky's
+FLIP = (lambda a: a, lambda a: a[:, ::-1], lambda a: a[::-1], lambda a: a[::-1, ::-1])
+
+
+def look(cell, f=0):
+    """a cell's 16 x 16 pixels, as convert.PAL; the ground's empty"""
+    a = np.zeros((16, 16), np.uint8)
+    for i, (frames, g, fl) in enumerate(cell):
+        if frames[0] != "sky" and not g:
+            a[(i >> 1) * 8:(i >> 1) * 8 + 8, (i & 1) * 8:(i & 1) * 8 + 8] = FLIP[fl](np.array(frames[f % len(frames)], np.uint8).reshape(8, 8))
+    return a
+
+
+def near1(m):
+    b = np.pad(m, 1)
+    return b[1:-1, 1:-1] | b[:-2, 1:-1] | b[2:, 1:-1] | b[1:-1, :-2] | b[1:-1, 2:]
+
+
+def alike(a, b):
+    """how well GDA's piece b fits our picture a, 0: not. The player's colours are ours alone (bushes: sprites in GDA)"""
+    if (b >> 4)[b & 15 > 0].any():
+        return 0
+    b = b & 15
+    deco = (a == A) | (a == A2)
+    mine, its = (a > 0) & ~deco, (b > 0) & ~deco
+    if not mine.any() or not its.any():
+        return 0
+    same = (mine & its).sum() / (mine | its).sum()
+    if same < (.6 if deco.any() else .75):
+        return 0
+    for ax in (0, 1):                                   # as high and as wide
+        p, q = np.flatnonzero(mine.any(ax)), np.flatnonzero(its.any(ax))
+        if abs(p[0] - q[0]) > 1 or abs(p[-1] - q[-1]) > 1:
+            return 0
+    la, lb = (a == O) | (a == W), ((b == 11) | (b == 10)) & ~deco
+    n = la.sum() + lb.sum()
+    line = ((la & near1(lb)).sum() + (lb & near1(la)).sum()) / n if n else 1
+    return same + line if line > .85 else 0
+
+
+@functools.lru_cache(None)
+def gda_pieces():
+    d = (ART / "gda_pieces.bin").read_bytes()
+    out = {}
+    for i in range(0, len(d), 144):
+        v = np.frombuffer(d[i + 16:i + 144], np.uint8)
+        out[d[i:i + 16]] = FROM_GDA[np.stack([v & 15, v >> 4], 1).reshape(16, 16)]
+    return out
+
+
+def smooth(a):
+    """dots of two shades in turn become the shade between them"""
+    v = LIGHT[np.minimum(a, 15)]
+    ok = (v < 8) & (a > 0) & (a < 16)
+    l, r = np.roll(v, 1, 1), np.roll(v, -1, 1)
+    lo, ro = np.roll(ok, 1, 1), np.roll(ok, -1, 1)
+    dots = ok & lo & ro & (l == r) & (l != v)
+    m = (v * 2 + l + r) / 4
+    want = np.abs(m[..., None] - LIGHT[None, None, :7]).argmin(-1)
+    return np.where(dots, np.where(want == 0, 15, want), a).astype(np.uint8)
+
+
+def blobs(m):
+    """the connected parts of a mask, as lists of (y, x)"""
+    left, out = set(zip(*map(np.ndarray.tolist, np.nonzero(m)))), []
+    while left:
+        todo, one = [left.pop()], []
+        while todo:
+            y, x = todo.pop()
+            one.append((y, x))
+            for k in ((y + a, x + b) for a in (-1, 0, 1) for b in (-1, 0, 1)):
+                if k in left:
+                    left.remove(k)
+                    todo.append(k)
+        out.append(one)
+    return out
+
+
+def circle(one):
+    """(y, x, radius) of a saw's or half a saw's pixels, None: not round"""
+    p = np.array(one)
+    (t, l), (b, r) = p.min(0), p.max(0) + 1
+    h, w = b - t, r - l
+    cy, cx = (t + b) / 2, (l + r) / 2
+    if max(h, w) < 12:
+        return None
+    if abs(h - w) > 3:
+        if abs(2 * h - w) <= 4:                         # half of one
+            cy = b if (p[:, 0] >= b - 3).sum() > (p[:, 0] < t + 3).sum() else t
+        elif abs(2 * w - h) <= 4:
+            cx = r if (p[:, 1] >= r - 3).sum() > (p[:, 1] < l + 3).sum() else l
+        else:
+            return None
+    return cy, cx, max(h, w) / 2, (int(t), int(b), int(l), int(r))
+
+
+def round_shade(cells):
+    """turning saws and wheels: {(column, row, quarter): (dark, bright)}, each (y, x of the middle from the quarter's corner, radius) or None;
+    and the dark ones: (y, x, radius, (top, bottom, left, right)) in the level"""
+    turn, dark = {}, []
+    for c, col in enumerate(cells):
+        for r, q in enumerate(col):
+            for i, (frames, g, fl) in enumerate(q):
+                if len(frames) > 1:
+                    turn[r * 2 + (i >> 1), c * 2 + (i & 1)] = FLIP[fl](np.array(frames[0]).reshape(8, 8))
+    out, memo = {}, {}
+    for one in blobs_of(turn):
+        y0, x0 = min(y for y, _ in one), min(x for _, x in one)
+        a = np.zeros(((max(y for y, _ in one) - y0 + 1) * 8, (max(x for _, x in one) - x0 + 1) * 8), np.uint8)
+        for y, x in one:
+            a[(y - y0) * 8:(y - y0) * 8 + 8, (x - x0) * 8:(x - x0) * 8 + 8] = turn[y, x]
+        k = a.shape, a.tobytes()
+        if k not in memo:
+            memo[k] = [[v for v in map(circle, blobs(m)) if v] for m in (a == K, (a == A) | (a == A2))]
+        dark += [(cy + y0 * 8, cx + x0 * 8, rad, (t + y0 * 8, b + y0 * 8, l + x0 * 8, r_ + x0 * 8)) for cy, cx, rad, (t, b, l, r_) in memo[k][0]]
+        for y, x in one:
+            v = []
+            for all_ in memo[k]:
+                at = [(np.hypot(cy - (y - y0) * 8 - 4, cx - (x - x0) * 8 - 4) - rad, cy - (y - y0) * 8, cx - (x - x0) * 8, rad) for cy, cx, rad, _ in all_]
+                v.append(min(at)[1:] if at and min(at)[0] < 6 else None)
+            out[x >> 1, y >> 1, (y & 1) << 1 | x & 1] = tuple(v)
+    return out, dark
+
+
+def blobs_of(turn):
+    if not turn:
+        return []
+    m = np.zeros((max(y for y, _ in turn) + 1, max(x for _, x in turn) + 1), bool)
+    m[tuple(np.array(list(turn)).T)] = True
+    return blobs(m)
+
+
+def shade_map(cells, before):
+    """The map's cells [column][row] with more shades; before: as they were before convert.py close_sky. -> how many cells got GDA's"""
+    if not cells:
+        return 0
+    P, (saws, discs), n = gda_pieces(), round_shade(cells), 0
+    h, w = len(cells[0]) * 16, len(cells) * 16
+    img = np.zeros((h, w), np.uint8)
+    memo = {}
+    for c, col in enumerate(cells):
+        for r, q in enumerate(col):
+            if all(f[0][0] == "sky" or f[1] for f in q):
+                continue
+            k = (before[c][r], q)
+            if k not in memo:
+                a, b = look(q), P.get(hashlib.md5(look(before[c][r]).tobytes()).digest())
+                mine = PLAIN[a]
+                if b is not None:
+                    deco = (a == A) | (a == A2)
+                    mine = np.where(deco | (b == 0), mine, b) if deco.any() else b
+                    if not deco.any():
+                        mine = np.where((b == 0) & (a == S), 15, b)
+                memo[k] = mine, b is not None
+            img[r * 16:r * 16 + 16, c * 16:c * 16 + 16] = memo[k][0]
+            n += memo[k][1]
+    img = smooth(img)
+    disc = np.zeros((h, w), bool)                       # inside a saw nothing shows through
+    for cy, cx, rad, (t, b, l, r_) in discs:
+        yy, xx = np.mgrid[t:b, l:r_]
+        disc[t:b, l:r_] |= np.hypot(yy + .5 - cy, xx + .5 - cx) < .72 * rad
+    img[disc & (img == 0)] = 15
+    # the player's colours: bushes darker towards the foot, the rest at its lower edge
+    for own, darks in ((10, (11, 12)), (13, (14, 14))):
+        m = img == own
+        if not m.any():
+            continue
+        foot = np.zeros((h, w), np.uint8)
+        for up in (False, True):
+            z = img[::-1] if up else img
+            own_, dark = z == own, (z == 6) | (z == 5)
+            gap = ~own_ & np.vstack([np.zeros((1, w), bool), own_[:-1]]) & np.vstack([own_[1:] | dark[1:], np.zeros((1, w), bool)])      # a dot in the bush
+            solid = dark & np.vstack([dark[1:], np.ones((1, w), bool)])         # (single dots are part of the bush)
+            left, f = np.zeros(w, int), np.zeros((h, w), np.uint8)
+            for y in range(h - 1, -1, -1):              # rows above what it grows on
+                left = np.where(solid[y], 1, np.where((own_[y] | dark[y] | gap[y]) & (left > 0) & (left < 7), left + 1, 0))
+                f[y] = np.where(own_[y] & (left > 1), left - 1, 0)
+            # as its neighbours, so that the shade's edge is even
+            f = np.where(f > 0, np.maximum(f, np.maximum(np.where(np.roll(f, 1, 1) > 0, np.roll(f, 1, 1) - 1, 0), np.where(np.roll(f, -1, 1) > 0, np.roll(f, -1, 1) - 1, 0))), 0)
+            f = f[::-1] if up else f
+            foot = np.where(foot == 0, f, foot)
+        long_ = m & np.roll(m, 1, 0) & np.roll(m, -1, 0) & np.roll(m, 2, 0) & np.roll(m, -2, 0)
+        tall = np.zeros_like(m)
+        for k in range(-6, 7):
+            tall |= np.roll(long_, k, 0)
+        grow = (foot > 0) & tall
+        low = m & ~np.roll(m, -1, 0) & (np.roll(img, -1, 0) == 0)
+        img[grow & (foot > 3)] = darks[0]
+        img[grow & (foot <= 3)] = darks[1]
+        img[low & ~grow] = darks[0]
+    ring = lambda y, x, cy, cx, rad: np.hypot(y + .5 - cy, x + .5 - cx) / rad
+    yy, xx = np.mgrid[0:8, 0:8]
+    done = {}
+    for c, col in enumerate(cells):
+        for r, q in enumerate(col):
+            new = list(q)
+            for i, (frames, g, fl) in enumerate(q):
+                y, x = r * 16 + (i >> 1) * 8, c * 16 + (i & 1) * 8
+                hub = disc[y:y + 8, x:x + 8]
+                if g or frames[0] == "sky" and not hub.any():
+                    continue
+                if len(frames) == 1:
+                    t = img[y:y + 8, x:x + 8]
+                    if t.max() < 16:
+                        new[i] = ((tuple(map(int, t.reshape(64))),), MAP_PAL, 0)
+                    continue
+                k = (frames, fl, saws.get((c, r, i)), hub.tobytes())
+                if k not in done:
+                    out = []
+                    for f in frames:
+                        t = PLAIN[FLIP[fl](np.array(f, np.uint8).reshape(8, 8))]
+                        t = np.where(hub & (t == 0), 15, t)
+                        if k[2] and k[2][0]:
+                            d = ring(yy, xx, *k[2][0])
+                            t = np.where((t == 6) & (d < .72), np.where(d < .3, 3, np.where(d < .52, 4, 5)), t)
+                        if k[2] and k[2][1]:
+                            t = np.where((t == 10) & (ring(yy, xx, *k[2][1]) < .6), 11, t)
+                        out.append(t)
+                    done[k] = None if max(t.max() for t in out) > 15 else (tuple(tuple(map(int, t.reshape(64))) for t in out), MAP_PAL, 0)
+                if done[k]:
+                    new[i] = done[k]
+            col[r] = tuple(new)
+    return n
