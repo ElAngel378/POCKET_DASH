@@ -88,6 +88,7 @@ u8 mode_shown;
 u16 cam_px_max;
 int player_x, player_y;
 u8 practice, paused;
+static u8 level_song;
 static u16 top_px, portal_y, acc_w;
 static u8 cached_ok, end_t, mirrored, complete;
 static int end_px, end_py;
@@ -943,7 +944,7 @@ void game_start(void)
     near_ptr = obj_ptr = *(u16 *)(lv_objs + 1) | 0x4000;
     near_idx = obj_idx = 0;
     for (i = 0; i < 128; ++i) activated[i] = 0;
-    new_song = !practice || attempts == 1;
+    new_song = !practice;
     if (new_song) beat_start();
     point_last = 0;
     if (points) {
@@ -984,12 +985,16 @@ u8 game_frame(void)
             if (pad & PAD_RUN || !pause_at) { paused = 0; music_pause(0); }
             else if (pause_at == 4) { settings[3] ^= 1; save_store(); }
             else if (pause_at == 2) {                   /* practice goes on from here, normal mode starts again */
-                if (practice) { practice = points = 0; return 1; }
+                if (practice) { practice = points = 0; lv_song = level_song; return 1; }
                 record();
                 practice = 1;
                 point_add();
                 paused = 0;
                 music_pause(0);
+                level_song = lv_song;
+                lv_song = PRACTICE_SONG;
+                song(PRACTICE_SONG);
+                beat_start();
             } else {
                 if (pause_at == 3) record();
                 return pause_at == 3 ? 2 : 1;
@@ -1016,7 +1021,7 @@ u8 game_frame(void)
             if (!pull(end_t)) {
                 complete = 2;
                 end_t = 0;
-                sfx(SFX_DONE);
+                sample(SMP_DONE);
                 percent = 100;
                 record();
             }

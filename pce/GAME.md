@@ -38,7 +38,10 @@ A tile has four bit planes. Planes 0 and 1 hold the piece of moving background b
 rewritten. "Dark" has a darker colour for each background colour, so blocks are see-through.
 
 An object tile at one place of the 8 x 6 tile background pattern is a **slot** (256). The console gives them out as
-columns and rows come near the screen. Where slots run short, a tile gets a still background.
+columns and rows come near the screen. There are not enough for crowded places, and each costs time every frame. There
+`still_tiles` in level_pack.py gives the tiles that show the least background a still one, for areas of 16 x 16 tiles;
+`SLOTS`, `CROWDED` and `EASY` set how many. More moving means more dropped frames: measure with check_route.py.
+Share of the visible background that stands still: Clubstep 55 %, Electroman 23 %, Theory of Everything 8 %, others 0-2 %.
 
 Tiles that turn come first in a level; pictures 2 and 3 follow after all tiles. `spin` puts the next picture into their
 slots, some a frame.
@@ -60,9 +63,9 @@ the turquoise mirror portal, so that both share their patterns. Thorns stay flat
 
 ## Room (all of it is tight)
 
-- Card: 1014 of 1024 KB. Sprite patterns: up to $7F00 of $8000 in VRAM (4 free). RAM: about 50 bytes free (menus keep variables in `activated`, menu.c `M()`), zero page 35. The C stack is at $2140 downwards, the processor's
+- Card: 1018 of 1024 KB; levels without turning tiles share sets of tiles (`share_tiles`). Sprite patterns: up to $7F00 of $8000 in VRAM (4 free). RAM: about 45 bytes free (menus keep variables in `activated`, menu.c `M()`), zero page 26. The C stack is at $2140 downwards, the processor's
   at $21FF downwards, `ROWBUF` at $2150-$219F between them.
-- Bank at $E000 (always there): about 45 bytes. Game code at $8000: 1.3 KB; menus: 4.5 KB; page 6 (tables): 1 KB.
+- Bank at $E000 (always there): about 190 bytes. Game code at $8000: 1.3 KB; menus: 4.5 KB; page 6 (tables): 0.7 KB (the songs' tables are there too).
 - 16 background palettes, one of them the ground's. 16 sprites on a line, the rest of a line is not drawn.
 - ca65 takes a zero page variable used before its line for an absolute address, which is the video chip.
   build_game.py stops at that.

@@ -46,3 +46,12 @@ changed. `pce/music` is the same without `--smooth`, no longer used: the smooth 
 - Electrodynamix and Scheming weasel have an uneven tempo, so their loop is a tick off, as on the GB.
 - check_player.py plays only what changed; everything takes about 2 minutes.
 - Assembler: ca65 from famidash-main/BIN (`CC65_BIN` for another place).
+
+## Samples
+
+Play, quit and level complete are the Game Boy's own sounds, resampled by `samples()` in build_game.py to the timer's
+fastest rate (6991 Hz), 4 bits; value 0 ends one. `smp_start` plays one on channel 3 (direct output). Meanwhile the timer
+interrupt comes 6991 times a second and counts the song's ticks off itself, so the song keeps its tempo. Sound effects
+wait while a sample plays (both use channel 3).
+
+Practice mode plays `StayInsideMe.fur`; it goes on over deaths.

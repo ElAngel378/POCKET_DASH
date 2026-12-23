@@ -343,7 +343,6 @@ static u8 level_select(void)                    /* 1: lvl is to be played */
         if (pad & (PAD_I | PAD_RUN)) {
             practice = 0;                       /* (the pause menu turns it on) */
             lvl = from + card;
-            sfx(SFX_OK);
             return 1;
         }
         if (pad & PAD_II) { sfx(SFX_MOVE); return 0; }
@@ -569,7 +568,7 @@ static void settings_menu(void)
                 for (i = 0; i < LEVELS; ++i) best[i] = best_practice[i] = best_coins[i] = 0;
                 save_store();
                 armed = 2;
-                sfx(SFX_CRASH);
+                sample(SMP_QUIT);
                 row_draw(5);
             } else if (k & (PAD_I | PAD_RUN)) { armed = 1; sfx(SFX_MOVE); row_draw(5); }
         } else if (k & (PAD_I | PAD_RUN | PAD_LEFT | PAD_RIGHT)) {
@@ -577,7 +576,8 @@ static void settings_menu(void)
             *v ^= 1;
             dirty = 1;
             if (!row) { if (*v) song_stop(); else song(MENU_SONG); }
-            sfx(SFX_MOVE);
+            if (row == 1 && !*v) sample(SMP_PLAY);
+            else sfx(SFX_MOVE);
             row_draw(row);
         }
     }
@@ -588,7 +588,7 @@ static void settings_menu(void)
 /* ---------------------------------------------------------------- the music test */
 
 #define SOUNDS 4
-static const char *const sound_names[SOUNDS] = { "CRASH         ", "LEVEL COMPLETE", "MOVE          ", "SELECT        " };
+static const char *const sound_names[SOUNDS] = { "PLAY SOUND    ", "QUIT SOUND    ", "LEVEL COMPLETE", "CRASH         " };
 #define tune M(5)
 #define sound M(6)
 #define playing M(7)
@@ -692,7 +692,7 @@ static void music_test(void)
             }
             test_draw();
         } else if (k & (PAD_I | PAD_RUN)) {
-            if (part) sfx(sound + SFX_CRASH);
+            if (part) { if (sound < 3) sample(sound); else sfx(SFX_CRASH); }
             else {
                 playing ^= 1;
                 ticks = secs = mins = 0;
@@ -709,11 +709,42 @@ static void music_test(void)
     song(MENU_SONG);
 }
 
+/* the picture goes dark while the sample plays */
+static void __fastcall__ fade_out(u8 n)
+{
+    static u8 t, lo, hi;
+    plain = 1;
+    split = 0;
+    song_stop();
+    sample(n);
+    for (t = 0; t < 16; ++t) {
+        wait_still();
+        w = t & 1 ? 256 : 0;                    /* the background's palettes, then the sprites' */
+        for (i = 0; i < 128; ++i, ++w) {
+            VCE(2) = w; VCE(3) = w >> 8;
+            lo = VCE(4);                        /* (in one variable cc65 reads the register twice) */
+            hi = VCE(5) & 1;
+            if (!lo && !hi) continue;
+            if (lo & 7) --lo;
+            if (lo & 0x38) lo -= 8;
+            if (lo & 0xC0) lo -= 0x40;
+            else if (hi) { hi = 0; lo |= 0xC0; }
+            VCE(2) = w; VCE(3) = w >> 8;
+            VCE(4) = lo; VCE(5) = hi;
+        }
+    }
+    while (smp_on) wait_still();
+}
+
 /* returns when a level is to be played: lvl */
 void menu(void)
 {
     if (!screen) { chosen = 1; screen = 1; save_load(); song(MENU_SONG); }
-    else if (song(MENU_SONG), level_select()) goto play;
+    else {
+        fade_out(SMP_QUIT);
+        song(MENU_SONG);
+        if (level_select()) goto play;
+    }
     for (;;) {
         k = main_menu();
         if (!k) { icon_select(); continue; }
@@ -726,8 +757,8 @@ void menu(void)
         if (level_select()) break;
     }
 play:
+    fade_out(SMP_PLAY);
     screen_off();
     colours[1] = 0;                             /* black until the level is there */
-    song_stop();
     plain = 0;
 }

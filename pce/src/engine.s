@@ -15,7 +15,10 @@
 .setcpu "huc6280"
 .include "pce.inc"
 .include "game.inc"             ; banks and VRAM places, from build_game.py
-.import mus_init, mus_play, mus_stop, mus_irq
+.import mus_init, mus_play, mus_stop, mus_irq, smp_start
+.importzp smp_on, smp_ptr, smp_bank
+.exportzp _smp_on = smp_on, _smp_ptr = smp_ptr, _smp_bank = smp_bank
+.export _smp_start = smp_start, _wait_still
 .import slot_lo, slot_hi, block_lo, block_hi, strip_lo, strip_hi, group_at, row6, reverse, levels
 ; (C)
 .import _ground_up, _settings
@@ -187,6 +190,7 @@ reset:  sei
         lda a:VDC_AR
         stz VCE_CTRL
         tii pass_rom, ram, pass_end - pass_rom
+        tii tile_copy_rom, tile_copy, 8
         lda #<C_STACK
         sta sp
         lda #>C_STACK
@@ -235,10 +239,18 @@ _screen_on:
 ; A = song
 _song:  ldx _settings+4         ; no music
         bne no_song
+        tax
+        tma #1<<6               ; (the songs' tables)
+        pha
+        lda #DATA_BANK
+        tam #1<<6
+        txa
         php
         sei
         jsr mus_play
         plp
+        pla
+        tam #1<<6
 no_song:
         rts
 _song_stop:
@@ -383,6 +395,7 @@ _sprite_colours_up:
 ; A frame of a screen without a level: C has set the picture up, this waits for its end and shows the sprites
 _wait_frame:
         jsr sprites_up
+_wait_still:                    ; (the sprites stay)
         lda #1
         sta ready
 @w:     lda flag
@@ -1935,6 +1948,13 @@ new_slot:
         jsr tile_up
         jmp block_up
 
+.bss
+tile_copy: .res 8               ; tia, its source set by tile_up
+.segment "RODATA"
+tile_copy_rom: tia $C000, VDC_LO, 16
+        rts
+.segment "CODE"
+
 ; tile thi, tw into slot X (planes 2 and 3)
 tile_up:
         lda thi
@@ -1999,19 +2019,15 @@ tile_up:
         lda slot_hi,x
         sta a:VDC_HI
         st0 #$02
-        cly
         lda mirror
         bne @rev
-.repeat 8
-        lda (t0),y
-        sta a:VDC_LO
-        iny
-        lda (t0),y
-        sta a:VDC_HI
-        iny
-.endrepeat
-        rts
-@rev:   phx
+        lda t0
+        sta tile_copy+1
+        lda t0+1
+        sta tile_copy+2
+        jmp tile_copy
+@rev:   cly
+        phx
 @r:     lda (t0),y
         tax
         lda reverse,x
@@ -2507,30 +2523,31 @@ new_colours:
         sbc hue_x+1
         bcs @step
         rts
-@step:  lda hue_b               ; a step: x, how many change, for each: its number * 2, the colour
+@step:  lda hue_b               ; a step: x, how many change, for each: its number * 2 + the colour's bit 8, the rest
         map 2
         ldy #2
         lda (hue),y
         sta n
+        lda #3
 @k:     clc
-        lda hue
-        adc #3
+        adc hue
         sta hue
         bcc :+
         inc hue+1
 :       lda (hue)
+        and #$3E
         tax
+        lda (hue)
+        and #1
+        sta now+1,x
         ldy #1
         lda (hue),y
         sta now,x
-        iny
-        lda (hue),y
-        sta now+1,x
+        lda #2
         dec n
         bne @k
-        lda hue
         clc
-        adc #3
+        adc hue
         sta hue
         lda hue+1
         adc #0
@@ -2699,9 +2716,10 @@ run_pass:
         rts
 @go:    jmp (group_at,x)
 
+poll_0: rts
 poll:   lda a:VDC_AR
         bit #$20
-        beq poll_x
+        beq poll_0
         inc shown
 show_picture:
         st0 #$07
@@ -2749,7 +2767,14 @@ show_picture:
         sta a:VDC_LO
         tya
         sta a:VDC_HI
-        lda hue_new
+        lda plain
+        bne :+
+        stz VCE_ADDR            ; the bars above and below the picture: black
+        lda #1
+        sta VCE_ADDR+1
+        stz VCE_DATA
+        stz VCE_DATA+1
+:       lda hue_new
         beq poll_x
         stz VCE_ADDR
         stz VCE_ADDR+1

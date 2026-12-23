@@ -11,6 +11,8 @@ import subprocess
 import sys
 from concurrent.futures import ProcessPoolExecutor
 
+import numpy as np
+
 import level_art as A
 import level_compile as C
 import level_pack as L
@@ -112,6 +114,33 @@ def song_title(f):
     return t or re.sub(r"(?<=[a-z])(?=[A-Z])|_", " ", f.stem).upper()
 
 
+def share_tiles(packs):
+    """levels whose tiles don't turn use common sets of at most 1023 tiles: many are the same"""
+    pools = []
+    for p in sorted((p for p in packs if not p["spin"]), key=lambda p: -p["count"]):
+        d = p["parts"]["tiles"]
+        mine = [d[i:i + 16] for i in range(0, len(d), 16)]
+        fit = [q for q in pools if len(q[0].keys() | set(mine)) <= 1023]
+        if not fit:
+            fit = [({}, [])]
+            pools += fit
+        ids, users = max(fit, key=lambda q: len(q[0].keys() & set(mine)))
+        for t in mine:
+            ids.setdefault(t, len(ids) + 1)
+        users.append(p)
+        cells = np.frombuffer(p["parts"]["cells"], "<u2").copy()
+        own = (cells & L.FIXED == 0) & (cells & 1023 > 0)
+        new = np.array([0] + [ids[t] for t in mine], "<u2")
+        cells[own] = cells[own] & ~np.uint16(1023) | new[cells[own] & 1023]
+        p["parts"]["cells"] = cells.tobytes()
+    for ids, users in pools:
+        for p in users:
+            p["parts"]["tiles"] = b"".join(ids)
+
+
+tile_places = {}
+
+
 def add_level(rom, p, songs):
     """puts a level's parts into the ROM -> its header (engine.s lv_...)"""
     d, h, w = p["parts"], p["h"], p["w"]
@@ -130,7 +159,7 @@ def add_level(rom, p, songs):
         assert at // PAGE < 8
         index += (0x4000 + at % PAGE + at // PAGE).to_bytes(2, "little")
     where = [rom.add(index, within=2 * PAGE), rom.add(d["cells"], within=2 * PAGE), rom.add(level_kinds(p), within=2 * PAGE),
-             rom.add(d["tiles"], 16), rom.add(d["colours"]), rom.add(d["palettes"], within=2 * PAGE), rom.add(d["objects"], within=2 * PAGE)]
+             tile_places.get(d["tiles"]) or tile_places.setdefault(d["tiles"], rom.add(d["tiles"], 16)), rom.add(d["colours"]), rom.add(d["palettes"], within=2 * PAGE), rom.add(d["objects"], within=2 * PAGE)]
     props, root = properties(p["name"])
     sys.path.insert(0, str(A.REPO / "tools"))
     import build_levels as BL
@@ -147,7 +176,7 @@ def add_level(rom, p, songs):
 def tables(names, heads, sheet, objs, song_text, slots):
     lo = lambda n, v: f"{n}_lo:\n        .lobytes " + "\n        .lobytes ".join(", ".join(v[i:i + 8]) for i in range(0, len(v), 8)) + "\n"
     both = lambda n, v: lo(n, v) + lo(n, v).replace("lobytes", "hibytes").replace("_lo:", "_hi:")
-    t = song_text
+    t = song_text.replace('"RODATA"', '"TABLES"') + '.segment "RODATA"\n'       # (engine.s _song has them there)
     t += ".export slot_lo, slot_hi, block_lo, block_hi, strip_lo, strip_hi, group_at, row6, reverse\n.import pass\n"
     t += both("slot", [str(V_SLOTS + 16 * i) for i in range(256)])
     t += both("block", [f"pass + {i * 15 + i // 32}" for i in range(256)])
@@ -215,6 +244,27 @@ def beat_tables(rom, files, hzs):
     return t
 
 
+SAMPLES = [("sfx_data", "play_sound_data"), ("sfx_data", "quit_sound_data"), ("level_complete_sfx", "level_complete_sfx_data")]
+
+
+def samples(rom):
+    """the Game Boy's sounds (4 bits, 8192 Hz) at the timer's fastest rate -> C tables"""
+    from scipy.signal import resample
+    at = []
+    for f, n in SAMPLES:
+        t = (A.REPO / f"src/sfx/{f}.c").read_text()
+        d = [int(v, 16) for v in re.findall(r"0x(\w\w)", re.search(n + r"\[\w+\] = \{(.*?)\};", t, re.S)[1])]
+        v = np.array([x for b in d for x in (b >> 4, b & 15)], float) - 7.5
+        pad = 512
+        v = np.concatenate([np.zeros(pad), v, np.zeros(pad)])
+        rate = 7159090.9 / 1024 / 8192
+        v = resample(v, round(len(v) * rate))[round(pad * rate):-round(pad * rate)]
+        v = np.clip(np.round(v * 7 / 7.5 + 8), 1, 15).astype(int).tolist()
+        v += [0] * (2 - len(v) % 2)
+        at.append(rom.add(bytes(a << 4 | b for a, b in zip(v[::2], v[1::2]))))
+    return "#define SAMPLE_BANKS { %s }\n#define SAMPLE_AT { %s }\n" % (", ".join(str(b) for b, _ in at), ", ".join(str(0x4000 + o) for _, o in at))
+
+
 def compile_c(src):
     s = OUT / f"{src.stem}_c.s"
     subprocess.run([CC65 / "cc65.exe", "-Oirs", "-Cl", "--cpu", "huc6280", "-t", "none", "-g", "-I", OUT, "-I", PCE / "src", src, "-o", s], check=True)
@@ -251,6 +301,8 @@ def main():
         f = song_file(properties(p["name"])[0].get("Song") or "")
         if f:
             songs.setdefault(f, len(songs))
+    practice = song_file("stayinsideme")
+    songs.setdefault(practice, len(songs))
     mtiles, msprites, menu_tables = screens.menu([BL.level_info(p["name"]) for p in packs], [song_title(f) for f in songs])
     (OUT / "menu_tables.h").write_text(menu_tables)
     fx = S.Sheet()
@@ -266,7 +318,7 @@ def main():
     h["V_MICONS"] = h["V_MSPRITES"] + len(msprites) // 2
     if h["V_MICONS"] + 64 * 46 > 0x8000:
         raise SystemExit("no room for the menus' sprites")
-    h["SONGS"] = len(songs)
+    h |= {"SONGS": len(songs), "PRACTICE_SONG": songs[practice]}
     h["MENU_SONG"] = songs.setdefault(song_file("menuloop"), len(songs)) if song_file("menuloop") else 255
     icon_data, half, minis, mini_of = S.icons()
     icon_at = [rom.add(d) for d in icon_data]
@@ -275,10 +327,15 @@ def main():
     if h["V_FREE"] > 0x8000:
         raise SystemExit("no room for the sprites")
     (OUT / "levels.txt").write_text("\n".join(p["name"] for p in packs))
+    share_tiles(packs)
+    size = len(rom.data)
     heads = [add_level(rom, p, songs) for p in packs]
+    size = len(rom.data) - size
+    sample_text = samples(rom)
     rom.align()
     text = "/* made by build_game.py */\n" + "".join(f"#define {k} {v}u\n" for k, v in h.items())
     text += "".join(f"#define {k} {v}u\n" for k, v in fx_at.items())
+    text += sample_text
     text += "#define ICON_COLOURS { %s }\n" % ", ".join(map(str, screens.icon_colours()))
     pairs = list(saw_kinds) or [(4, 0)]
     text += "#define SAW_COL { %s }\n" % ", ".join(str(c) for _, c in pairs)
@@ -305,12 +362,12 @@ def main():
             if m and m[2] in zp and m[1] not in ("20", "4C"):
                 raise SystemExit(f"{lst.name}: zero page variable used before it is declared: {l.strip()}")
     out = b"".join((OUT / f"game_{i}.bin").read_bytes() for i in range(4)) + rom.data
-    size = 1 << 18
-    while size < len(out):
-        size *= 2
-    (PCE / f"bin/{NAME}.pce").write_bytes(out + bytes([255]) * (size - len(out)))
-    print(f"{len(packs)} levels, {len(songs)} songs, {len(out) // 1024} KB of a {size // 1024} KB card; "
-          f"levels {sum(sum(map(len, p['parts'].values())) for p in packs) // 1024} KB, songs {len(song_banks) // 1024} KB; "
+    card = 1 << 18
+    while card < len(out):
+        card *= 2
+    (PCE / f"bin/{NAME}.pce").write_bytes(out + bytes([255]) * (card - len(out)))
+    print(f"{len(packs)} levels, {len(songs)} songs, {len(out) // 1024} KB of a {card // 1024} KB card; "
+          f"levels {size // 1024} KB, songs {len(song_banks) // 1024} KB; "
           f"sprites up to ${h['V_FREE']:X}")
     m = (OUT / "game.map").read_text()
     for s in ("ZEROPAGE", "BSS", "PIECES", "CODE", "RODATA", "GAME", "MENU", "TABLES"):

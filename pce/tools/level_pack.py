@@ -15,8 +15,8 @@ Blob: parts one after the other, each found by its offset (level header, build_g
     kinds     a byte a cell: its collision, a number in the game's list of kinds
     tiles     16 bytes a tile (bit planes 2 and 3), from tile 1 on; the first `spin` turn: their second pictures follow after
               all tiles, then their third ones
-    colours   steps: camera x, how many of the level's different colours change, for each its number * 2 and
-              the colour; $FFFF ends
+    colours   steps: camera x, how many of the level's different colours change, for each its number * 2 +
+              the colour's bit 8, and the rest of it; $FFFF ends
     palettes  for each colour of the background palettes: which of a step's colours, * 2
     objects   x, y (Game Boy world), id: 5 bytes; x $FFFF ends
 Tile word: bits 0-9 tile, 10: one of the ground's (+ the column's place in the pattern), 11: never shows
@@ -32,7 +32,10 @@ import level_art as A
 import level_compile as C
 
 FIXED, STATIC = 0x400, 0x800
-SLOTS = 180         # of 256 (engine.s): a tile may need two for a while, and each costs time every frame
+SLOTS = 226         # of 256 (engine.s): a tile may need two for a while, and each costs time every frame,
+CROWDED = 130       # which is short where there is most to do: down to this many there
+EASY = 280          # places a view may ask for before that starts
+AREA = 16           # tiles: where one is crowded out it stands still in the whole area
 BARELY = 6          # pixels of background a tile may show and still get a still one, everywhere
 SAWS = {4, *range(8, 12), *range(0x74, 0x80)}           # src/player.c IS_SAW_MT
 PITS = {12, 24}                                         # ... MT_BOTTOM_BACKGROUND_SPIKES, MT_PITSPIKES
@@ -59,37 +62,41 @@ def objects(name):
 
 def still_tiles(grid, word, shown):
     """In crowded places (more tiles at once than slots; a tile needs one for every place in the background)
-    the tiles that show the least of the background for the slots they take get a still one -> their looks"""
+    the tiles that show the least of the background for the slots they take get a still one there, in areas of
+    AREA x AREA tiles -> for every place of the grid: is it one of those?"""
     high, wide = len(grid), len(grid[0])
-    looks = sorted({t for r in grid for t in r if isinstance(t, tuple)})
-    number = {t: i + 1 for i, t in enumerate(looks)}
-    v = np.array([[number.get(t, 0) for t in r] for r in grid])
+    v = np.array([[word[t] & 1023 if isinstance(t, tuple) else 0 for t in r] for r in grid])
+    never = np.array([[isinstance(t, tuple) and bool(word[t] & STATIC) for t in r] for r in grid])
     x, y = np.meshgrid(np.arange(wide), np.arange(high))
     place = x % 8 * 6 + y % 6
-    still = np.zeros(len(looks) + 1, bool)
-    tile = np.array([0] + [word[t] & 1023 for t in looks])
-    never = np.array([True] + [bool(word[t] & STATIC) for t in looks])
+    area = y // AREA * 1000 + x // AREA
+    still = np.zeros((high, wide), bool)
     show = np.zeros(1024, int)
-    for t in looks:
+    for t in {t for r in grid for t in r if isinstance(t, tuple)}:
         show[word[t] & 1023] = max(show[word[t] & 1023], shown[t])
-    for y0 in {max(0, high - 25), max(0, (high - 25) * 3 // 4), max(0, (high - 25) // 2), max(0, (high - 25) // 4), 0}:
+    for y0 in sorted({max(0, high - 25), max(0, (high - 25) * 3 // 4), max(0, (high - 25) // 2), max(0, (high - 25) // 4), 0}):
         for x0 in range(0, wide - 36, 4):
             at = np.s_[y0:y0 + 32, x0:x0 + 36]
-            w = v[at]
-            w, q = w[w > 0], place[at][w > 0]
-            pairs = np.unique(np.stack([tile[w], np.where(never[w] | still[w], 48, q)]), axis=1)
+            some = v[at] > 0
+            tile, key = v[at][some], np.where((never | still)[at], 48, place[at])[some]
+            pairs = np.unique(np.stack([tile, key]), axis=1)
             need = pairs.shape[1]
-            if need <= SLOTS:
+            if need <= CROWDED:
                 continue
-            moving = pairs[0][pairs[1] < 48]
-            n, k = np.unique(moving, return_counts=True)
-            for i in sorted((i for i in range(len(n)) if k[i] > 1), key=lambda i: show[n[i]] / (k[i] - 1)):
-                still |= tile == n[i]
-                need -= k[i] - 1
-                if need <= SLOTS:
+            all_ = np.unique(np.stack([tile, np.where(never[at], 48, place[at])[some]]), axis=1).shape[1]
+            limit = max(CROWDED, SLOTS - max(0, all_ - EASY) // 1)
+            if need <= limit:
+                continue
+            has = set(pairs[0][pairs[1] == 48].tolist())
+            n, k = np.unique(pairs[0][pairs[1] < 48], return_counts=True)
+            k = {int(a): int(b) - (a not in has) for a, b in zip(n, k)}
+            for t in sorted((t for t in k if k[t] > 0), key=lambda t: show[t] / k[t]):
+                here = np.unique(area[at][v[at] == t])
+                still |= (v == t) & np.isin(area, here) & ~never
+                need -= k[t]
+                if need <= limit:
                     break
-    still[0] = False
-    return [t for i, t in enumerate(looks) if still[i + 1] and not never[i + 1]]
+    return still
 
 
 def has_saws(name):
@@ -124,8 +131,6 @@ def pack(name):
         if 0 < sum(v in see for v in t) * 64 / len(t) <= BARELY:
             word[t] |= STATIC
     still = still_tiles(grid, word, {t: sum(v in see for v in t) for t in looks})
-    for t in still:
-        word[t] |= STATIC
     spin = sum(len(d) > 1 for d in tiles)
     turned = [d[f] for f in range(1, A.GO.SPIN_FRAMES) for d in tiles[:spin]]
     if len(tiles) > 1023 or len(tiles) + len(turned) > 4095:
@@ -137,7 +142,7 @@ def pack(name):
         for y in range(h):
             mt = raw[x * 64 + 64 - h + y]
             k = (col[mt], mt if mt in PITS or mt in SAWS and saws else 0)
-            c.append(cells.setdefault((*(word[grid[2 * y + q // 2][2 * x + q % 2]] for q in range(4)), k), len(cells)))
+            c.append(cells.setdefault((*(word[grid[2 * y + q // 2][2 * x + q % 2]] | (STATIC if still[2 * y + q // 2, 2 * x + q % 2] else 0) for q in range(4)), k), len(cells)))
         index.append(c)
     wide = len(cells) > 256
     refs = []                                           # for every 8 rows a part's place for each column
@@ -159,13 +164,13 @@ def pack(name):
         change = [i for i in range(len(v)) if before is None or v[i] != before[i]]
         if change:
             hues += x.to_bytes(2, "little") + bytes([len(change)])
-            hues += b"".join(bytes([2 * i]) + v[i].to_bytes(2, "little") for i in change)
+            hues += b"".join(bytes([2 * i | v[i] >> 8, v[i] & 255]) for i in change)
         before = v
     if len(kinds) > 32:
         raise SystemExit(f"{name}: {len(kinds)} colours at once")
     obj = b"".join(x.to_bytes(2, "little") + y.to_bytes(2, "little") + bytes([o]) for x, y, o in objects(name)) + b"\xff" * 5
     return dict(
-        name=name, w=w, h=h, wide=wide, refs=refs, sets=sets, steps=steps, grid=grid, word=word, still=len(still), spin=spin, count=len(tiles), places=len(place),
+        name=name, w=w, h=h, wide=wide, refs=refs, sets=sets, steps=steps, grid=grid, word=word, still=still, spin=spin, count=len(tiles), places=len(place),
         kinds=[k[4] for k in cells],
         parts=dict(columns=data, index=b"".join(r.to_bytes(3, "little") for r in refs),
                    cells=b"".join(v.to_bytes(2, "little") for k in cells for v in k[:4]), tiles=b"".join([d[0] for d in tiles] + turned),
@@ -189,5 +194,5 @@ def try_pack(n):
 if __name__ == "__main__":
     with ProcessPoolExecutor(8) as ex:
         for p in ex.map(try_pack, sys.argv[1:] or level_names()):
-            print(p if isinstance(p, str) else f"{p['name']}: {p['w']} x {p['h']}, {len(p['kinds'])} cells, {p['still']} still, palettes {len(p['sets'])} + 1; " +
+            print(p if isinstance(p, str) else f"{p['name']}: {p['w']} x {p['h']}, {len(p['kinds'])} cells, {100 * p['still'].mean():.1f} % still, palettes {len(p['sets'])} + 1; " +
                   ", ".join(f"{k} {len(v)}" for k, v in p["parts"].items()) + f" = {sum(map(len, p['parts'].values()))}")

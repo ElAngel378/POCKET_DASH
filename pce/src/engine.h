@@ -71,6 +71,13 @@ void __fastcall__ put_picture(u8 n);
 void screen_off(void);
 void screen_on(void);
 void wait_frame(void);
+void wait_still(void);          /* ... with the sprites as they are */
+extern u8 smp_on, smp_bank;     /* a sample plays; where it is (page 2) */
+extern u16 smp_ptr;
+#pragma zpsym("smp_on")
+#pragma zpsym("smp_bank")
+#pragma zpsym("smp_ptr")
+void smp_start(void);
 void __fastcall__ play_level(u8 n);
 void __fastcall__ song(u8 n);
 void song_stop(void);

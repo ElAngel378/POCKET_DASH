@@ -4,6 +4,8 @@
 ;   mus_play   A = song; starts at the next timer interrupt
 ;   mus_stop   silence
 ;   mus_irq    the timer interrupt
+;   smp_start  the sample at smp_ptr (page 2), smp_bank, over the song or without one. The timer then runs at 6991 Hz
+;              and the song's ticks are counted off it (smp_left)
 ;
 ; The interrupt borrows pages 2-5 (the song, 32 KB) and 6 (waves) and puts them back.
 
@@ -11,11 +13,14 @@
 .include "pce.inc"
 .export mus_init, mus_play, mus_stop, mus_irq
 .exportzp mus_vol, mus_ended
+.export smp_start
+.exportzp smp_on, smp_ptr, smp_bank
 .import song_bank, song_step, song_whole, song_split
 .import song_ptr_lo, song_ptr_hi, song_rot_lo, song_rot_hi
 .import __WAVE_BANK__
 
 CHANS = 4
+SMP_CHAN = 3                    ; the PSG channel of samples (and of the sounds)
 
 .macro next                     ; A = the stream's next byte
         lda (ptr,x)
@@ -42,6 +47,14 @@ bank:      .res 1
 chan:      .res 1
 mus_ended: .res 1               ; 1 once a song without a loop is over
 tmp:       .res 2
+mus_on:    .res 1
+mus_sel:   .res 1               ; the channel the player works on: a sample's interrupt may come in between
+smp_on:    .res 1
+smp_ptr:   .res 2               ; two values a byte, high one first: 1-15, 0 ends
+smp_bank:  .res 1
+smp_hold:  .res 1               ; the low one, bit 7: used
+smp_left:  .res 1               ; timer interrupts to the song's next one
+smp_tick:  .res 1               ; 1: the song's tick runs inside a sample's interrupt
 
 .bss
 copy:      .res 15              ; tin first,$0806,n / tin second,$0806,m / rts
@@ -63,6 +76,9 @@ copy_rom:
 
 mus_stop:
         stz TMR_ON
+        stz mus_on
+        stz smp_on
+        stz smp_tick
         ldx #5
 @c:     stx PSG_SEL
         lda #$40                ; also brings the wave position back to 0
@@ -125,11 +141,122 @@ mus_play:
         dea
         sta TMR_LEN
         lda #1
+        sta mus_on
         sta TMR_ON
         rts
 
+smp_start:                      ; (interrupts off)
+        lda #$80
+        sta smp_hold
+        lda #SMP_CHAN
+        sta PSG_SEL
+        stz PSG_CTRL
+        lda #$FF
+        sta PSG_PAN
+        lda #$DF                ; on, direct output, full volume
+        sta PSG_CTRL
+        lda mus_sel
+        sta PSG_SEL
+        lda smp_on
+        bne @x                  ; (another one takes its place)
+        lda TMR_LEN             ; what is left of the song's wait
+        and #$7F
+        ina
+        sta smp_left
+        lda #1
+        sta smp_on
+        stz TMR_ON
+        stz TMR_LEN
+        sta TMR_ON
+@x:     rts
+
+smp_irq:
+        sta IRQ_ACK
+        lda #SMP_CHAN
+        sta PSG_SEL
+        lda smp_hold
+        bpl @low
+        phx
+        tma #1<<2
+        pha
+        lda smp_bank
+        tam #1<<2
+        lda (smp_ptr)
+        tax
+        pla
+        tam #1<<2
+        inc smp_ptr
+        bne :+
+        inc smp_ptr+1
+        lda smp_ptr+1
+        cmp #$60
+        bne :+
+        lda #$40
+        sta smp_ptr+1
+        inc smp_bank
+:       txa
+        and #$0F
+        sta smp_hold
+        txa
+        plx
+        lsr
+        lsr
+        lsr
+        lsr
+        bra @out
+@low:   smb7 smp_hold           ; (used)
+@out:   asl
+        beq smp_end
+        sta PSG_WAVE
+        lda mus_sel
+        sta PSG_SEL
+        lda mus_on
+        beq @x
+        dec smp_left
+        beq @due
+@x:     pla
+        rti
+@due:   phx
+        phy
+        lda acc
+        clc
+        adc step
+        sta acc
+        lda whole
+        adc #0
+        sta smp_left
+        dec left
+        beq :+
+        jmp irq_out
+:       inc smp_tick
+        cli
+        jmp irq_tick
+
+smp_end:
+        stz PSG_CTRL
+        stz smp_on
+        lda mus_sel
+        sta PSG_SEL
+        stz TMR_ON
+        lda mus_on
+        beq @x
+        phx
+        phy
+        lda smp_left            ; the song's timer again
+        dea
+        sta TMR_LEN
+        lda #1
+        sta TMR_ON
+        jmp irq_next
+@x:     pla
+        rti
+
 mus_irq:
         pha
+        lda smp_on
+        beq :+
+        jmp smp_irq
+:
         phx
         phy
         sta IRQ_ACK
@@ -178,19 +305,25 @@ chan_next:
         pla
         tam #1<<2
 
-irq_timer: lda acc                 ; the length after the one now running
+irq_timer: lda smp_tick
+        beq irq_next
+        sei
+        stz smp_tick
+        bra irq_out
+irq_next: lda acc                 ; the length after the one now running
         clc
         adc step
         sta acc
         lda whole
         adc #$FF                ; minus 1, plus the carry
         sta TMR_LEN
-        ply
+irq_out: ply
         plx
         pla
         rti
 
 chan_run:   lda psg,x
+        sta mus_sel
         sta PSG_SEL
 
 op:     lda (ptr,x)

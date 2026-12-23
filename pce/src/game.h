@@ -32,7 +32,9 @@ void __fastcall__ fx(u8 pattern);               /* a sprite at sx, sy */
 void text_at(const char *s);
 extern u8 fx_pal, fx_flip, pause_at;
 
-enum { SFX_NONE, SFX_CRASH, SFX_DONE, SFX_MOVE, SFX_OK };
+enum { SFX_NONE, SFX_CRASH, SFX_MOVE, SFX_OK };
+enum { SMP_PLAY, SMP_QUIT, SMP_DONE };
+void __fastcall__ sample(u8 n);                 /* over the song */
 void __fastcall__ sfx(u8 n);
 void sfx_tick(void);
 
