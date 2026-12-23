@@ -36,6 +36,9 @@ ngdevkit's `bin` helps when the compiler fails without a word. MAME for the test
 - **The physics** are `src/player.c` and the object and camera code of `src/sp_draw.c` and `src/gameplay.c`, taken by `ws/tools/shared.py`.
   `tools/shared.py` only turns round the bytes of its 16 bit numbers (the 68000 has the high one first). `-mshort`: int has 16 bits, as on the Game Boy.
 - **The view** shows 40 lines above and 40 below the Game Boy's 144. At the end wall it stands and the player goes on towards the wall.
+- **Mirror portals**: the level closes like a curtain in 14 frames, the mirrored columns are written behind it (6 a frame) in the set not
+  shown, then the colours come back in 8. The curtain leaves out sprites; the percentage stays.
+- **Program ROM**: code and level data in the first MB, the levels' columns (`cols__bank.s`) in the second.
 - **Songs** are one long recording each (ADPCM-B, 20 kHz), made by `tools/music.py` from the modules in `ws/music`, slower by the 0.9 % that a
   second has fewer frames here (59.19). The recordings and the crash use ADPCM-A.
 

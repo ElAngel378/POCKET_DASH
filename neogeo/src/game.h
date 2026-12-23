@@ -45,7 +45,7 @@ typedef struct { uint16_t x, y; const uint16_t *const *states; uint16_t kind; } 
 typedef struct { uint16_t x, bg[16]; const uint16_t *ground; } PalStep;
 typedef struct {
     const uint16_t *const *vcol;        // by column: its cells from row `top` on
-    const uint8_t *const *mcol;         // its 64 collision ids
+    const uint8_t *const *mcol;         // its collision ids from there on
     const LObj *logic;
     const Beat *beats;
     const uint8_t *coltab;

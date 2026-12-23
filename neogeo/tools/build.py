@@ -55,7 +55,7 @@ def main():
     flags = ("-m68000 -mshort -O2 -fomit-frame-pointer -ffreestanding -fno-strict-aliasing -fno-tree-loop-distribute-patterns -std=gnu11 -Wall "
              "-Wno-unknown-pragmas -Wno-comment -Wno-unused-function -Wno-main").split()
     flags += ["-I", GEN, "-I", ROOT / "ws" / "compat", "-I", SRC, "-I", ROOT / "include"]
-    srcs = sorted(SRC.glob("*.c")) + [GEN / "player.c", GEN / "data.s", SRC / "header.s"]
+    srcs = sorted(SRC.glob("*.c")) + [GEN / "player.c", GEN / "data.s", GEN / "cols__bank.s", SRC / "header.s"]
     objs = [BUILD / (f.stem + ".o") for f in srcs]
     with ThreadPoolExecutor(5) as ex:
         if any(list(ex.map(lambda so: run(GCC, *flags, "-c", "-o", so[1], so[0], stop=False), zip(srcs, objs)))):
@@ -69,6 +69,12 @@ def main():
     assert used <= MB, "the program is over 1 MB: %d" % used
     p += b"\xff" * (MB - len(p))
     p[0::2], p[1::2] = p[1::2], p[0::2]
+    run(KIT / "bin" / "m68k-neogeo-elf-objcopy.exe", "-O", "binary", "-S", "-j", ".text2", elf, BUILD / "p2.bin")
+    p2 = bytearray((BUILD / "p2.bin").read_bytes())
+    used2 = len(p2)
+    assert used2 <= MB, "the columns are over 1 MB: %d" % used2
+    p2 += b"\xff" * (MB - len(p2))
+    p2[0::2], p2[1::2] = p2[1::2], p2[0::2]
     # ------------ the Z80's
     z = Z80 / "bin"
     run(z / "sdasz80.exe", "-g", "-l", "-p", "-u", "-I%s" % (Z80 / "include" / "nullsound").as_posix(), "-I%s" % GEN.as_posix(), "-o", BUILD / "sound.rel", SRC / "sound.s")
@@ -86,7 +92,7 @@ def main():
     assert len(v) <= 16 * MB
     vs = [v[i:i + 4 * MB] for i in range(0, len(v), 4 * MB)]
     vs = [x + b"\x80" * (-len(x) % (MB if len(vs) == 1 else 4 * MB)) for x in vs]
-    roms = {"p": [bytes(p)], "c": [bytes(c1), bytes(c2)], "v": vs, "s": [bytes(131072)], "m": [(BUILD / "m.bin").read_bytes()]}
+    roms = {"p": [bytes(p), bytes(p2)], "c": [bytes(c1), bytes(c2)], "v": vs, "s": [bytes(131072)], "m": [(BUILD / "m.bin").read_bytes()]}
     files, args = [], []
     for k, parts in roms.items():
         args.append("-" + k)
@@ -97,7 +103,7 @@ def main():
             args.append(f)
     for a in (("-b", "cartridge", "-f", "zip", "-o", BIN / (NAME + ".zip")), ("-b", "hash", "-f", "mame", "-l", "Pocket Dash", "-o", BIN / "neogeo.xml")):
         run(sys.executable, KIT / "bin" / "romtool.py", *a[:4], *args, "-n", NAME, *a[4:])
-    print("program and levels %d KB, tiles %d KB, sound %.1f MB" % (used >> 10, len(t) >> 10, len(v) / MB))
+    print("program and levels %d KB + %d KB, tiles %d KB, sound %.1f MB" % (used >> 10, used2 >> 10, len(t) >> 10, len(v) / MB))
 
 
 if __name__ == "__main__":

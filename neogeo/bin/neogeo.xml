@@ -10,21 +10,25 @@
 		<sharedfeat name="compatibility" value="MVS,AES" />
 		<publisher>Unpublished</publisher>
 		<part name="cart" interface="neo_cart">
-			<dataarea name="maincpu" width="16" endianness="big" size="0x100000">
-				<rom loadflag="load16_word_swap" name="pocketdash-p1.p1" offset="0x000000" size="0x100000" crc="5d26b892" sha1="2ea755db4e54dfbdd892be0813087a4d34c9f69e" />
+			<dataarea name="maincpu" width="16" endianness="big" size="0x200000">
+				<rom loadflag="load16_word_swap" name="pocketdash-p1.p1" offset="0x000000" size="0x100000" crc="7b6f3a22" sha1="fdb130592cfb0eef0c5db74c9904a04bc7b952c9" />
+				<rom loadflag="load16_word_swap" name="pocketdash-p2.p2" offset="0x100000" size="0x100000" crc="8221fc3e" sha1="11e5de3c013e7e40c397b1bad52fbcf06b9c1e4a" />
 			</dataarea>
 			<dataarea name="fixed" size="0x20000">
 				<rom name="pocketdash-s1.s1" offset="0x000000" size="0x020000" crc="7ee8cdcd" sha1="67dfd19f3eb3649d6f3f6631e44d0bd36b8d8d19" />
 			</dataarea>
 			<dataarea name="audiocpu" size="0x20000">
-				<rom name="pocketdash-m1.m1" offset="0x000000" size="0x020000" crc="0dbc0967" sha1="0a4c45e5b874992e88418da3ef1981f4a11defab" />
+				<rom name="pocketdash-m1.m1" offset="0x000000" size="0x020000" crc="c5f32aa5" sha1="94f1f1a75c13b1c926bc17bab933ee947a209695" />
 			</dataarea>
-			<dataarea name="ymsnd:adpcma" size="0x100000">
-				<rom name="pocketdash-v1.v1" offset="0x000000" size="0x100000" crc="f0f546d9" sha1="5717ba0db944f94e3ec5f1c07928a4a460553d6a" />
+			<dataarea name="ymsnd:adpcma" size="0x1000000">
+				<rom name="pocketdash-v1.v1" offset="0x000000" size="0x400000" crc="3903b76a" sha1="51a14d563f5cbddad7385e4572d2954b7401d33a" />
+				<rom name="pocketdash-v2.v2" offset="0x400000" size="0x400000" crc="d175da77" sha1="509e3f640fc3acfd6805b100500357801d4557f7" />
+				<rom name="pocketdash-v3.v3" offset="0x800000" size="0x400000" crc="364f1ad7" sha1="47712579722d7f3084447fca6259591eb8b8cf33" />
+				<rom name="pocketdash-v4.v4" offset="0xc00000" size="0x400000" crc="3dbc0cfb" sha1="dd46548ac2085ae61a1edee1dea454b8a837af47" />
 			</dataarea>
 			<dataarea name="sprites" size="0x200000">
-				<rom loadflag="load16_byte" name="pocketdash-c1.c1" offset="0x000000" size="0x100000" crc="06d63cb0" sha1="3223ed3c44c1f5766ec8700dedb1998162858afa" />
-				<rom loadflag="load16_byte" name="pocketdash-c2.c2" offset="0x000001" size="0x100000" crc="a1ce3fd6" sha1="f628ebd39d6e27bce4599c54d43e24617c2d0b8f" />
+				<rom loadflag="load16_byte" name="pocketdash-c1.c1" offset="0x000000" size="0x100000" crc="e70635e2" sha1="8333685a68644048998021809e5c177dc5d3b8e2" />
+				<rom loadflag="load16_byte" name="pocketdash-c2.c2" offset="0x000001" size="0x100000" crc="fbfe9d30" sha1="1213e629e50c071025623352844537af3812979d" />
 			</dataarea>
 		</part>
 	</software>
