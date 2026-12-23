@@ -11,13 +11,17 @@ uint8_t selected, redraw;
 uint8_t save_ram[2048] __attribute__((aligned(4)));
 GameState current_state = STATE_INTRO;
 void play(uint8_t n);
+void card_load(void);
+void card_save(void);
 
 void menus_run(void) {
     current_state = STATE_INTRO;
+    card_load();
     init_save_system();
     gbc_enter();
     for (;;) {
         ws_title(0);
+        card_save();
         switch (current_state) {
         case STATE_MENU: current_state = update_menu_state(); break;
         case STATE_LEVEL_SELECT: current_state = update_level_select_state(); break;

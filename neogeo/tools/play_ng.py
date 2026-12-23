@@ -60,7 +60,7 @@ def level_names():
     return (NG / "gen" / "levels.txt").read_text().split()
 
 
-def run(frames, lua="", shots=(), timeout=400, wav=None, menus=False):
+def run(frames, lua="", shots=(), timeout=400, wav=None, menus=False, card=None):
     sy = symbols()
     names = lambda t: re.sub(r"\$(\w+)", lambda m: str(sy[m[1]]), t)
     lua = names(lua)
@@ -72,6 +72,7 @@ def run(frames, lua="", shots=(), timeout=400, wav=None, menus=False):
         cmd = [MAME, "aes", "-cart", "pocketdash", "-rompath", ".", "-hashpath", ".", "-cfg_directory", "cfg", "-nvram_directory", "nv", "-snapshot_directory", "snap", "-snapsize", "320x224",
                "-video", "none", "-nothrottle", "-skip_gameinfo", "-noreadconfig", "-autoboot_delay", "0", "-autoboot_script", "t.lua"]
         cmd += ["-wavwrite", str(wav), "-sound", "none"] if wav else ["-sound", "none"]
+        cmd += ["-memc", str(card)] if card else []
         p = subprocess.run(cmd, cwd=t, capture_output=True, text=True, timeout=timeout)
         pics = {}
         for s in (t / "snap").rglob("*.png"):

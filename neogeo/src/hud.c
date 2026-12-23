@@ -140,8 +140,11 @@ void hud_trail(void) {
 
 // ---- the death effect: an expanding ring and 12 squares
 const int8_t death_shake[6][2] = { {2, 1}, {-2, -1}, {1, -1}, {-1, 1}, {1, 0}, {0, 0} };
-static void death_put(int8_t dx, int8_t dy, uint32_t w) { put(hud_px + 8 + dx, hud_py + 8 + dy, w); }
-void death_sprites(uint8_t f) {
+static int16_t death_x, death_y;
+static void death_put(int8_t dx, int8_t dy, uint32_t w) { put(death_x + dx, death_y + dy, w); }
+void death_sprites(uint8_t f) { death_burst(hud_px + 8, hud_py + 8, f); }
+void death_burst(int16_t x, int16_t y, uint8_t f) {
+    death_x = x; death_y = y;
     if (f < 24u) for (uint8_t i = 0; i < 12u; i++) death_put(circle_offsets[f][i][0], circle_offsets[f][i][1], DEATH(f >> 3));
     if (f < 36u) for (uint8_t i = 0; i < 12u; i++) {
         uint8_t t = (f >= 24u) ? 7u : (f >= 13u) ? 5u + (i & 1u) : 3u + (i & 1u);

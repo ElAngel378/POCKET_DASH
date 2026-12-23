@@ -105,4 +105,32 @@ void end_start(void);
 void end_particles(void);
 uint8_t end_step(void);                 // 0: over
 
+// over.c: pause, practice mode, a new best, the level's end, saves
+#define PAUSE_RESTART 1u
+#define PAUSE_MENU 2u
+typedef struct { Player p; uint16_t cam_px, cam_py, portal_y, drift; uint8_t acc, tilt, ufo; } Check;
+extern uint8_t practice, cp_n, coins_taken, new_best, test_quiet;
+extern Check checks[];
+extern uint16_t cp_last;
+void over_start(void);                  // its colours
+uint8_t pause_run(void);
+void cp_frame(uint8_t down);
+void cp_remove(void);
+void cp_draw(void);
+void run_save(void);
+void stats_save(void);
+void new_best_frame(uint8_t f);
+#define NEW_BEST_FRAMES 84u
+uint8_t level_complete(void);           // 1: once more
+void colours_save(void);
+void colours_show(uint8_t s);           // quarters of them
+void level_fade(uint8_t in);
+void song_play(uint8_t song);
+void sfx(uint8_t cmd);
+void death_burst(int16_t x, int16_t y, uint8_t f);
+void half_slots(uint8_t on);
+void put_half(int16_t x, int16_t y, const uint32_t *w, uint8_t n);
+void frame_seen(void);
+void show_bare(void);
+uint8_t level_joypad(void);
 #endif

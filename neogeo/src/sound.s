@@ -15,11 +15,32 @@ cmd_jmptable::
         jp      complete
         jp      quit
         jp      play
-        .rept   7
+        jp      song_hold
+        jp      song_go_20
+        jp      song_go_12
+        .rept   4
         jp      snd_command_unused
         .endm
         song_commands
         init_unused_cmd_jmptable
+
+;;; a song waits: no step from sample to sample
+song_hold:
+        ld      hl, #0
+        jr      song_step
+song_go_20:
+        ld      hl, #STEP_20
+        jr      song_step
+song_go_12:
+        ld      hl, #STEP_12
+song_step:
+        ld      b, #REG_ADPCM_B_DELTA_N_LSB
+        ld      c, l
+        call    ym2610_write_port_a
+        ld      b, #REG_ADPCM_B_DELTA_N_MSB
+        ld      c, h
+        call    ym2610_write_port_a
+        ret
 
 song_stop:
         jp      snd_adpcm_b_stop

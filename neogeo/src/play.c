@@ -5,10 +5,13 @@
 // sprites that take turns: this frame's are written while the last ones show, and the vertical blank swaps them.
 #include "game.h"
 #include "gbc.h"
+#include "songs.h"
 #include "bg_stream.h"
 #include "music_beats.h"
 #include "cube_icon_frames.h"
 #include "settings.h"
+#include "look.h"
+#include "icon_catalog.h"
 
 // ---- state the game's own files expect
 Player player;
@@ -22,7 +25,7 @@ extern uint8_t player_draw_dy;
 const Level *L;
 volatile uint16_t vbl_n, mus_frame;
 volatile uint8_t go;
-uint8_t mus_on;
+uint8_t mus_on, mus_hold;
 uint16_t drops, drops_last;             // frames shown twice: in this level, in the last one (the tests)
 volatile uint16_t level_no;
 
@@ -30,6 +33,8 @@ volatile uint16_t level_no;
 static const Beat *beat_p;
 static uint8_t beat_c;
 static uint16_t beat_f;
+extern volatile uint8_t test_mode;
+extern const uint32_t ng_icons[][72];
 static uint8_t fur_beats_poll(void) {
     if (!mus_on || mus_frame < beat_f) return 0;
     uint8_t c = beat_c;
@@ -90,7 +95,7 @@ static int16_t open_l = -16, open_r = SCREEN_W;         // where the mirror port
 
 void rom_callback_VBlank(void) {
     vbl_n++;
-    if (mus_on) mus_frame++;
+    if (mus_on && !mus_hold) mus_frame++;
     static uint8_t sent;
     extern uint8_t snd_q[8], snd_w;     // one command a frame: the sound processor needs its time
     static uint8_t playing;
@@ -194,6 +199,7 @@ void pal_take(void) {                   // the colours at pal_q, into map_pal
     for (uint16_t n = MAP_PALS * 16u; n; n--) *d++ = h[*q++];
     pal_on |= 1u;
 }
+static void look_take(void);
 static uint16_t own_col[(1u + OBJ_PALS) * 16u];         // what no level changes: the player's, the objects'
 static void own_colours(void) {
     uint16_t two = look_col[0], one = look_col[1], *c = own_col;
@@ -208,6 +214,13 @@ static void spr_colours(void) {
     uint16_t sky = src_pal[15];
     for (uint8_t i = 0; i < (1u + OBJ_PALS) * 16u; i++) spr_pal[i] = hw(mix_spr == 4u ? own_col[i] : between(own_col[i], sky, mix_spr << 2));
     pal_on |= 2u;
+}
+
+static void look_take(void) {            // the icon's colours for this attempt (one may be a random one)
+    look_new();
+    look_col[0] = icon_color(look_1); look_col[1] = icon_color(look_2);
+    own_colours();
+    spr_colours();
 }
 
 // ---- the sprites: tiles and x at once into the lot not shown, y and height in the vertical blank
@@ -368,7 +381,8 @@ static const Obj *draw_objects(const Obj *o) {
 }
 
 // coins (sp_draw.c): one the player touches flies up for 40 frames
-static uint8_t coins_taken, cf_t[COINS];
+uint8_t coins_taken;
+static uint8_t cf_t[COINS];
 static uint16_t cf_x[COINS], cf_y[COINS], cf_v[COINS];
 static const uint16_t *const *cf_def[COINS];
 static void coin_take(uint8_t k, uint16_t x, uint16_t y) {
@@ -472,6 +486,9 @@ static void player_draw(void) {
     }
     // (the cube is never mirrored: the mirrored view turns it the other way)
     uint32_t w = ng_player[id | (uint16_t)g << 8];
+    // the icon's own pictures: 48 of the cube, 24 of the mini cube
+    if (id < 48u) w = ng_icons[look_icon][id] ^ (g ? 2u : 0);
+    else if ((uint8_t)(id - PL_MINI_CUBE) < 24u) w = ng_icons[look_icon][id - PL_MINI_CUBE + 48u] ^ (g ? 2u : 0);
     if (view_rev && player.mode == MODE_CUBE) w ^= 1u;
     // (in the pull it is gone once it is inside the end wall)
     if (end_st && x >= (int16_t)(WALL_AT(L->end_x) - view)) return;
@@ -544,7 +561,7 @@ static void view_set(void) {
 static void scroll_set(void) {
     int16_t top = (int16_t)cam_py - TOP_Y;
     v_map_y = Y_WORD(-top - end_sy, 33);
-    v_sky_y = Y_WORD((setting_parallax_enabled ? -(34 + (int16_t)(cam_py >> 5)) : -top) - end_sy, 33);  // (as in Geometry Dash Advance)
+    v_sky_y = !setting_show_bg_enabled ? 0 : Y_WORD((setting_parallax_enabled ? -(34 + (int16_t)(cam_py >> 5)) : -top) - end_sy, 33);  // (as in Geometry Dash Advance)
     uint16_t c = col_next - COLUMNS;
     for (uint8_t i = 0; i < COLUMNS; i++, c++) {
         int16_t x = (int16_t)(c << 4) - view - end_sx;
@@ -584,13 +601,16 @@ uint8_t joy_read(void) {
     if (p & 0x04u) j |= J_LEFT;
     if (p & 0x08u) j |= J_RIGHT;
     if (p & 0x10u) j |= J_A;
-    if (p & 0xE0u) j |= J_B;
+    if (p & 0x20u) j |= J_B;
+    if (p & 0xC0u) j |= J_SELECT;
     if (!(JOY_START & 1u)) j |= J_START;
     return j;
 }
-static uint8_t level_joypad(void) {     // every button jumps
+static uint8_t jump_off;                 // the button that closed the pause menu does not jump
+uint8_t level_joypad(void) {            // A, up and, without checkpoints to set, B jump
     uint8_t j = joy_read();
-    if (j & (J_B | J_UP)) j |= J_A;
+    if ((j & J_UP) || (!practice && (j & J_B))) j |= J_A;
+    if (jump_off) { if (j & J_A) j &= (uint8_t)~J_A; else jump_off = 0; }
     return j;
 }
 
@@ -607,7 +627,53 @@ void music_stop(void) {
     mus_on = 0;
 }
 
+void song_play(uint8_t song) { mus_frame = 0; mus_on = 1; snd(SND_SONG + song - 1u); }
+void sfx(uint8_t cmd) {
+    static const uint8_t len[3] = { SFX_FRAMES };
+    if (!setting_sfx_enabled) return;
+    snd(cmd);
+    sfx_on = len[(cmd == SND_QUIT) ? 1 : (cmd == SND_COMPLETE) ? 2 : 0];
+}
+void frame_seen(void) { seen = vbl_n; }
+void show_bare(void) { spr_n = 0; frame_show(); drops = 0; }
+// The end's box: the first 16 sprites of both lots at half size
+void half_slots(uint8_t on) {
+    show_bare(); show_bare();
+    VRAM_STEP = 1;
+    for (uint8_t k = 0; k < 2u; k++) {
+        VRAM_ADDR = SCB2 + SPR_OBJ + (k + 1u) * SPR_MAX - 16u;
+        for (uint8_t i = 0; i < 16u; i++) VRAM_DATA = on ? 0x077Fu : 0x0FFFu;
+    }
+}
+void put_half(int16_t x, int16_t y, const uint32_t *w, uint8_t n) {
+    uint16_t s = SPR_OBJ + (lot ? SPR_MAX : 0) + (SPR_MAX - 1u) - spr_n;
+    VRAM_ADDR = SCB4 + s;
+    VRAM_DATA = (uint16_t)x << 7;
+    v_y[lot][SPR_MAX - 1u - spr_n] = Y_WORD(y + TOP_Y, (n + 1u) >> 1);
+    spr_n++;
+    VRAM_ADDR = s << 6;
+    for (; n; n--, w++) { VRAM_DATA = *w >> 16; VRAM_DATA = (uint16_t)*w; }
+}
+
+// ---- checkpoints
+void cp_state(Check *c) {
+    c->p = player;
+    c->cam_px = cam_px; c->cam_py = cam_py; c->portal_y = cam_portal_y; c->acc = scroll_acc; c->drift = sky_drift;
+    c->tilt = ship_tilt; c->ufo = ufo_tilt;
+}
+static void cp_take(void) {             // the player, the camera and where the level's colours are there
+    const Check *c = &checks[cp_n - 1u];
+    player = c->p;
+    player.dead = 0;
+    player.last_joy = 0;
+    cam_px = pal_x = cp_last = c->cam_px; cam_py = c->cam_py; cam_portal_y = c->portal_y; scroll_acc = c->acc; sky_drift = c->drift;
+    ship_tilt = c->tilt; ufo_tilt = c->ufo;
+    view_rev = player.reversed;
+    while (pal_x >= pal_q[1].x) pal_q++;
+}
+
 static void level_start(uint8_t n) {
+    uint8_t cp = practice && cp_n, keep = practice && mus_on, coins = cp ? coins_taken : 0;
     L = ng_levels + n;
     for (uint16_t i = 0; i < 256u; i++) { scratch_buf[i] = L->coltab[i]; act[i] = 0; }
     view_rev = 0;
@@ -631,14 +697,20 @@ static void level_start(uint8_t n) {
     spin_f = spin_t = 0; spin_a = spin_b = 0;
     vis_a = L->obj;
     vis_b = L->deco;
-    coins_taken = 0;
+    coins_taken = coins;
     for (uint8_t i = 0; i < COINS; i++) cf_t[i] = 0;
     for (const Obj *o = L->obj; o->x != 0x7000u; o++) if (o->kind >= 3u) cf_def[o->kind - 3u] = o->states;
     rod_pulse = rod_fake = deco_big = 0;
     obj_tick = obj_f = coin_tick = coin_f = 0;
     end_reset();
-    band = band_for(cam_py);
     pal_q = L->pal;
+    if (cp) {
+        cp_take();
+        player_draw_dy_snap();
+        turn_was = player.gravity_flipped | view_rev << 1;
+    }
+    band = band_for(cam_py);
+    look_take();
     pal_take();
     view_set();
     vq_n = 0;
@@ -647,26 +719,39 @@ static void level_start(uint8_t n) {
     columns_some(COLUMNS);
     hud_start();
     spr_n = 0;
-    music_start();
+    if (!keep) {
+        if (practice) { beat_f = 0xFFFFu; beat_c = 0; if (setting_music_enabled) song_play(SONG_PRACTICE); }
+        else music_start();
+    }
     seen = vbl_n;
 }
 
 // the player died: the music stops, a crash, the effect for 38 frames (death_effect.c)
+static uint8_t prev_down(uint8_t j) { static uint8_t was; uint8_t d = j & (uint8_t)~was; was = j; return d; }
 static void death_show(void) {
-    music_stop();
+    uint8_t away = 0;
+    if (!test_mode) run_save();
+    if (!(practice && mus_on)) music_stop();
+    prev_down(0xFF);
     if (setting_sfx_enabled) snd(SND_CRASH);
-    uint8_t n = setting_effects_enabled ? 38u : 8u;
+    uint8_t n = !setting_effects_enabled ? 8u : new_best ? NEW_BEST_FRAMES : 38u;
     for (uint8_t f = 0; f < n; f++) {
+        uint8_t down = prev_down(joy_read());
+        if (practice && (down & (J_DOWN | J_SELECT))) away++;       // a checkpoint less
+        if (f >= 38u && (down & (J_A | J_START))) break;            // a new best stays a bit longer
         if (setting_effects_enabled) {
             end_sx = end_sy = 0;
             if (f < 6u) { end_sx = death_shake[f][0]; end_sy = death_shake[f][1]; }
             scroll_set();
             VRAM_STEP = 1;
+            if (new_best) new_best_frame(f);
             death_sprites(f);
         }
         frame_show();
     }
     end_sx = end_sy = 0;
+    new_best = 0;
+    while (away--) cp_remove();
 }
 
 volatile uint16_t frame_mark;           // written before each player_update (the tests read the player's state then)
@@ -674,13 +759,32 @@ volatile uint16_t frame_mark;           // written before each player_update (th
 void play(uint8_t n) {
     attempt_count = 0;
     level_no = n;
-    own_colours();
-    spr_colours();
+    over_start();
+    practice = cp_n = 0;
     level_start(n);
     drops = 0;
+    uint8_t prev = 0xFF;
     for (;;) {
         VRAM_STEP = 1;
-        uint8_t joy = level_joypad();
+        uint8_t joy = level_joypad(), down = joy & (uint8_t)~prev;
+        prev = joy;
+        if ((down & J_START) && !end_st && fx == FX_IDLE) {
+            uint8_t p = pause_run();
+            if (p == PAUSE_MENU) {
+                stats_save();
+                mus_on = 0;
+                sfx(SND_QUIT);
+                colours_save();
+                level_fade(0);
+                while (sfx_on) ;
+                return;
+            }
+            if (p) level_start(n);
+            prev = 0xFF;
+            jump_off = 1;
+            continue;
+        }
+        if (practice && !end_st) cp_frame(down);
         if (!end_st) {
             uint16_t s = scroll_acc + SCROLL_SPEED_FP;
             cam_px += s >> 8;
@@ -691,7 +795,16 @@ void play(uint8_t n) {
         }
         if (end_st) {
             pal_x += SCROLL_SPEED_FP >> 8;
-            if (!end_step()) { drops_last = drops; music_stop(); return; }
+            if (!end_step()) {
+                drops_last = drops;
+                if (test_mode) { music_stop(); return; }
+                if (!level_complete()) return;
+                attempt_count = 0;
+                cp_n = 0;
+                over_start();
+                level_start(n);
+                continue;
+            }
         }
         player.world_x = cam_px;
         if (!end_st) {
@@ -757,6 +870,7 @@ void play(uint8_t n) {
         }
         if (end_st < 2u) player_draw();
         hud_attempt();
+        if (practice) cp_draw();
         coins_fly();
         vis_a = draw_objects(vis_a);
         vis_b = draw_objects(vis_b);

@@ -11,14 +11,14 @@
 		<publisher>Unpublished</publisher>
 		<part name="cart" interface="neo_cart">
 			<dataarea name="maincpu" width="16" endianness="big" size="0x200000">
-				<rom loadflag="load16_word_swap" name="pocketdash-p1.p1" offset="0x000000" size="0x100000" crc="22e3bdc2" sha1="17cc737e5347b83da84c5c0ead7804e5fa3137f3" />
+				<rom loadflag="load16_word_swap" name="pocketdash-p1.p1" offset="0x000000" size="0x100000" crc="b5680d02" sha1="29668ce95908c12c31d1c8f7e89a345c3c35d411" />
 				<rom loadflag="load16_word_swap" name="pocketdash-p2.p2" offset="0x100000" size="0x100000" crc="8221fc3e" sha1="11e5de3c013e7e40c397b1bad52fbcf06b9c1e4a" />
 			</dataarea>
 			<dataarea name="fixed" size="0x20000">
 				<rom name="pocketdash-s1.s1" offset="0x000000" size="0x020000" crc="7ee8cdcd" sha1="67dfd19f3eb3649d6f3f6631e44d0bd36b8d8d19" />
 			</dataarea>
 			<dataarea name="audiocpu" size="0x20000">
-				<rom name="pocketdash-m1.m1" offset="0x000000" size="0x020000" crc="f95ebd70" sha1="e0d2fb05e1dd1c6b6c60a6d46d6b55ce0b5052b0" />
+				<rom name="pocketdash-m1.m1" offset="0x000000" size="0x020000" crc="c23a8880" sha1="bebecc78aebbf86718552f648c2f48b4c30ca99e" />
 			</dataarea>
 			<dataarea name="ymsnd:adpcma" size="0x1000000">
 				<rom name="pocketdash-v1.v1" offset="0x000000" size="0x400000" crc="374518e6" sha1="099975a8d3cf4d0b955345af9fe8f7d93999dd02" />
@@ -27,8 +27,8 @@
 				<rom name="pocketdash-v4.v4" offset="0xc00000" size="0x400000" crc="9417cbbc" sha1="a26d0bb68334b43a03ca604cf2fe9342d599c79c" />
 			</dataarea>
 			<dataarea name="sprites" size="0x200000">
-				<rom loadflag="load16_byte" name="pocketdash-c1.c1" offset="0x000000" size="0x100000" crc="23d35892" sha1="338d82a2c7534a8753157ab1d68231c011f3ad2e" />
-				<rom loadflag="load16_byte" name="pocketdash-c2.c2" offset="0x000001" size="0x100000" crc="33a98bf1" sha1="6f4d5cc9ccf0474a7f5423e4ba571476f3533a1e" />
+				<rom loadflag="load16_byte" name="pocketdash-c1.c1" offset="0x000000" size="0x100000" crc="11856b82" sha1="0f3235967326b6ef44274af22158b2d75865539a" />
+				<rom loadflag="load16_byte" name="pocketdash-c2.c2" offset="0x000001" size="0x100000" crc="6c3d6268" sha1="9b12d69b7de46b3b736944001733b5f3bca4e89a" />
 			</dataarea>
 		</part>
 	</software>

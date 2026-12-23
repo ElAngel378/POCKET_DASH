@@ -21,9 +21,13 @@
 #define SND_COMPLETE 6u
 #define SND_QUIT 7u
 #define SND_PLAY 8u
+#define SND_HOLD 9u                     // the song waits, goes on (20 kHz, 12)
+#define SND_GO 10u
+#define SND_GO_12 11u
 #define SND_SONG 16u                    // + the song's number, from 1
 void snd(uint8_t c);
 extern uint8_t mus_on;         // a song plays; 0: it stops
 extern volatile uint8_t sfx_on;         // frames a recording still plays
+extern uint8_t mus_hold;
 void wait_vbl(void);
 #endif
