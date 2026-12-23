@@ -138,7 +138,7 @@ lv_objs:  .res 3
 HEADER = * - header
 .export _lv_w = lv_w, _lv_h = lv_h, _lv_flags = lv_flags, _lv_objs = lv_objs, _lv_rows = lv_rows
 
-column:  .res WIN * 2
+column   = $2150                ; WIN * 2 bytes, with ROWBUF: between the C code's stack and the processor's
 rowfree: .res 32                ; free slots of each 8
 now:     .res 64                ; the level's colours at this place
 part_lo: .res 8
@@ -154,7 +154,7 @@ snext:   .res 256               ; the next slot of its cell, 0: none
 slo:     .res 256               ; its tile
 shi:     .res 256
 _satb:   .res 64 * 8
-heads:   .res 49                ; the first slot of each cell; 48: tiles that never change
+heads:   .res 64                ; the first slot of each cell; 48-63: tiles that never change, by the tile's number
 pass:    .res 8 * (32 * BLOCK + 1)
 .export _satb, pieces, sref
 
@@ -1758,7 +1758,9 @@ resolve:
         lda tw+1
         bit #$08
         beq :+
-        lda #48
+@still: lda tw                  ; (one list for all of them was 100 long in Clubstep)
+        and #15
+        ora #48
         bra @c
 :       lda tc
         clc
@@ -1779,14 +1781,13 @@ resolve:
         bne @s
 @alloc: ldx tcell               ; few left: with a still background, the same tile for every cell
         cpx #48
-        beq @new
+        bcs @new
         lda spare
         cmp #FLAT
         bcs @new
         ldx far
         bne @hit
-        lda #48
-        bra @c
+        bra @still
 @new:   jsr new_slot
         bcc @o
         inc starved
@@ -1796,7 +1797,7 @@ resolve:
         beq @n
         lda tcell               ; is it refreshed in time for this row? (see new_slot)
         cmp #48
-        beq @hit
+        bcs @hit
         jsr row_order
         lda ty                  ; a row that is only ever at the top of the picture with the ground in
         clc                     ; sight has time: the refresh starts at the ground
@@ -2049,7 +2050,7 @@ block_up:
         sta (b0),y
         lda tcell
         cmp #48
-        beq @still
+        bcs @still
         lda #$03                ; st0 #0: it is refreshed
         sta (b0)
         ldy #1
@@ -2293,7 +2294,7 @@ drop_row:
 :       dec n
         bne @c
         rts
-ROWBUF = $2150                  ; between the C code's stack and the processor's
+ROWBUF = column
 add_row:
         jsr row_start
         tax
@@ -2473,7 +2474,7 @@ clear_slots:
         dec rowfree
         lda #255
         sta spare
-        ldx #48
+        ldx #63
 @h:     stz heads,x
         dex
         bpl @h

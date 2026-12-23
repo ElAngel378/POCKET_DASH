@@ -48,16 +48,17 @@ TOP, VIEW = 8, 224              # the picture's first line in Mesen's screenshot
 @lru_cache(2)
 def level(name):
     p = L.pack(name)
-    grid = p["grid"] + [["edge" if not y else "fill"] * (2 * p["w"]) for y in range(C.GROUND_ROWS + 2)]
+    grid = p["grid"] + [[min(y, C.GROUND_ROWS - 1)] * (2 * p["w"]) for y in range(C.GROUND_ROWS + 2)]
     h, w = len(grid), 2 * p["w"]
     tiled, spin = np.zeros((2, h * 8, w * 8), bool)              # spin: what turns is not compared
     pal, obj, solid = np.zeros((h * 8, w * 8), np.int16), np.zeros((h * 8, w * 8), np.int16), np.zeros((h * 8, w * 8), bool)
-    g = C.pattern("ground_preview.png", 64, 16)
-    ground = {k: np.array(r) + 1 for k, r in {"edge": g[:8], "fill": g[8:], "edge turned": g[7::-1]}.items()}
+    rows = C.ground_rows()
+    ground = dict(enumerate(map(np.array, list(rows.values())[:C.GROUND_ROWS])))
+    ground |= {"edge": ground[0], "fill": np.array(rows["plain"]), "edge turned": np.array(rows["edge turned"])}
     fixed = C.role_sets({t for r in p["grid"] for t in r if isinstance(t, tuple)})[1]
     for y, row in enumerate(grid):
         for x, t in enumerate(row):
-            if t in (None, 0):
+            if t is None or t == 0 and y < len(p["grid"]):
                 continue
             at = np.s_[y * 8:y * 8 + 8, x * 8:x * 8 + 8]
             if isinstance(t, tuple):

@@ -42,6 +42,9 @@ columns and rows come near the screen. Where slots run short, a tile gets a stil
 Tiles that turn come first in a level; pictures 2 and 3 follow after all tiles. `spin` puts the next picture into their
 slots, some a frame.
 
+The slots of one cell form a list. Those with a still background have 16 lists, by tile number: a single one was 100 long
+in Clubstep and cost 109 dropped frames.
+
 ## Shades
 
 The console has 8 steps a channel, so shades that are close on the Game Boy Color can round to the same colour and the
@@ -56,7 +59,7 @@ the turquoise mirror portal, so that both share their patterns. Thorns stay flat
 
 ## Room (all of it is tight)
 
-- Card: 1014 of 1024 KB. Sprite patterns: up to $7F00 of $8000 in VRAM (4 free). RAM: 5 bytes free (menus keep variables in `activated`, menu.c `M()`), zero page 35. The C stack is at $2140 downwards, the processor's
+- Card: 1014 of 1024 KB. Sprite patterns: up to $7F00 of $8000 in VRAM (4 free). RAM: about 50 bytes free (menus keep variables in `activated`, menu.c `M()`), zero page 35. The C stack is at $2140 downwards, the processor's
   at $21FF downwards, `ROWBUF` at $2150-$219F between them.
 - Bank at $E000 (always there): about 45 bytes. Game code at $8000: 1.3 KB; menus: 4.5 KB; page 6 (tables): 1 KB.
 - 16 background palettes, one of them the ground's. 16 sprites on a line, the rest of a line is not drawn.
@@ -68,6 +71,7 @@ the turquoise mirror portal, so that both share their patterns. Thorns stay flat
 
     python pce/tools/check_physics.py --seeds 1       # every level, frame by frame against the Game Boy ROM, random presses; every hit too
     python pce/tools/check_screen.py                  # pictures against the level's data, dropped frames, CPU
+    python pce/tools/check_route.py clubstep          # dropped frames along the real route; random presses miss them
     python pce/tools/look.py clubstep 500 60          # a sheet of pictures
     python pce/tools/play.py 600 --at 60,400 --press 120-124:i
 

@@ -202,9 +202,9 @@ def planes(px, lo):
     return bytes(out)
 
 
-def ground_tiles(turned=False):
-    """VRAM tiles, 8 of each: the ground's 6 rows (the edge first), getting darker downwards in dithered steps like
-    Geometry Dash Advance's; the edge turned upside down and the plain fill, for blocks; or their mirror image"""
+def ground_rows():
+    """name -> 8 rows of 64 pixels: the ground's 6 tile rows (the edge first), getting darker downwards in dithered steps
+    like Geometry Dash Advance's; the edge turned upside down and the plain fill, for blocks"""
     g = pattern("ground_preview.png", 64, 16)
 
     def shade(v, x, y):                                 # y: from the first row under the white line
@@ -217,7 +217,12 @@ def ground_tiles(turned=False):
         rows["fill" if n == 1 else n] = [[shade(v, x, n * 8 + y - 1) for x, v in enumerate(r)] for y, r in enumerate(g[8:])]
     rows["edge turned"] = [[shade(v, x, 0) for x, v in enumerate(r)] for r in g[7::-1]]
     rows["plain"] = [[shade(v, x, 20) for x, v in enumerate(r)] for r in g[8:]]
-    data = bytearray()
+    return rows
+
+
+def ground_tiles(turned=False):
+    """VRAM tiles, 8 of each of ground_rows, or their mirror image"""
+    rows, data = ground_rows(), bytearray()
     for r in rows.values():
         for i in range(8):
             px = [r[y][63 - i * 8 - x if turned else i * 8 + x] for y in range(8) for x in range(8)]

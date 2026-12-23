@@ -116,16 +116,13 @@ static u16 back_x;
 
 static void main_colours(void)
 {
-    tp = menu_hues + hue * 5;
+    tp = menu_hues + hue * 8;
     colours[0] = 0;
-    colours[1] = tp[2];
+    colours[1] = tp[0];
     colours[2] = tp[1];
-    colours[3] = tp[1];
-    colours[4] = tp[0];
+    colours[3] = colours[4] = tp[2];
     colours[17] = 511;
-    colours[18] = tp[3];
-    colours[19] = tp[4];
-    colours[20] = 0;
+    for (i = 0; i < 5; ++i) colours[18 + i] = tp[3 + i];
     set_colours(0);
 }
 
@@ -140,7 +137,7 @@ static void main_screen(void)
     }
     for (; y < 28; ++y) {
         at(0, y);
-        tp = t_ground + (y == 22 ? 0 : 8);
+        tp = t_ground + ((y - 22) << 3);
         for (i = 0; i < 64; ++i) bg_put(tp[i & 7] + (TILE0 | PAL(P_GROUND2)));
     }
     main_colours();

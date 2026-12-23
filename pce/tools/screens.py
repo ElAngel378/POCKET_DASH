@@ -116,6 +116,24 @@ def art(name, keep=()):
     return px
 
 
+def pce_dash():
+    """the logo of this version: P of POCKETDASH, C and E of LEVEL COMPLETE!, DASH"""
+    im = Image.open(ART / "logo.png").convert("RGB")
+    old = [[rgb(*im.getpixel((x, y))) for x in range(160)] for y in range(16)]
+    hole, black, dark, light = rgb(49, 0, 255), 0, rgb(57, 173, 41), rgb(189, 255, 66)
+    g = S.gb_tiles(S.c_array("src/graphics/level_complete_gfx.c", "level_complete_text_tiles"))
+    m = S.c_array("src/graphics/level_complete_gfx.c", "level_complete_text_map")[32:]
+    word = [sum((g[k][y] if k < len(g) else [0] * 8 for k in m[r * 16:r * 16 + 16]), []) for r in (0, 1) for y in range(8)]
+    word = [[(hole, black, light, dark)[v] for v in r] for r in word]
+    ends = [x for x in range(1, 160) if old[1][x - 1] == old[1][x] == black]     # (the letters from the E on touch)
+    part = lambda px, a, b: [r[a:b] for r in px]
+    e = [r[:15] + [r[15] if r[14] != hole else hole] for r in part(word, 103, 119)]     # (without the ! after it)
+    letters = part(old, 2, 16), part(word, 0, 15), e, [[hole] * 8] * 16, part(old, ends[-1], 160)
+    rows = [sum((q[y] for q in letters), []) for y in range(16)]
+    left = (160 - len(rows[0])) // 2
+    return [[hole] * left + r + [hole] * (160 - left - len(r)) for r in rows]
+
+
 def indexed(px, pal):
     """colours -> numbers in the palette `pal` (0: none), which grows"""
     for r in px:
@@ -169,8 +187,7 @@ def menu(info, songs):
         h += f"static const {kind} {name}[{len(v)}] = {{ {', '.join(map(str, v))} }};\n"
     sky = C.pattern("parallax_preview.png", 64, 48)
     words("t_sky", t.picture([[v + 1 for v in r] for r in sky])[1])
-    g = C.pattern("ground_preview.png", 64, 16)
-    words("t_ground", t.picture([[v + 1 for v in r] for r in g])[1])
+    words("t_ground", t.picture(sum(list(C.ground_rows().values())[:C.GROUND_ROWS], []))[1])
     f = font() + [[[int(c) if c != '.' else 0 for c in r] for r in g] for g in MORE]
     onbox = [[[v or BACK for v in r] for r in q] for q in f]
     words("t_small", [t.add(q) for q in f])
@@ -217,7 +234,7 @@ def menu(info, songs):
             for x in range(0, w, 32):
                 blocks.extend(patterns([r[x:x + 32] for r in px[y:y + 32]]))
     logo, but, plain = [], [], [rgb(255, 255, 255), 0]
-    l = art("logo")
+    l = pce_dash()
     hole = rgb(49, 0, 255)                  # the menu's sky in the letters' holes
     sprite("S_LOGO", indexed([[None if c == hole else c for c in r] for r in l], logo))
     for n in ("play", "icon", "extra", "note", "gear"):
@@ -256,9 +273,10 @@ def menu(info, songs):
     words("card_dark", [rgb(*(v * 7 // 31 for v in c)) for c in cards])
     import colorsys
     hues = []
-    for k in range(48):                     # the main menu's colours go round: two shades of sky, a line, two of ground
-        for v, s in ((1, 1), (.8, 1), (.68, 1), (.34, 1), (.18, 1)):
-            hues.append(rgb(*(255 * c for c in colorsys.hsv_to_rgb((k / 48 + .69) % 1, s, v))))
+    for k in range(48):                     # the main menu's colours go round: three shades of sky, five of ground
+        sky = [255 * c for c in colorsys.hsv_to_rgb((k / 48 + .69) % 1, 1, 1)]
+        p = C.palettes([[]], sky, [.62 * v for v in sky])
+        hues += p[:3] + p[18:23]
     words("menu_hues", hues)
 
     at = []
