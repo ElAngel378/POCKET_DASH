@@ -192,11 +192,17 @@ def menu(info, songs):
     onbox = [[[v or BACK for v in r] for r in q] for q in f]
     words("t_small", [t.add(q) for q in f])
     words("t_box", [t.add(q) for q in onbox])
-    words("t_big", sum((t.picture(double(q))[1] for q in onbox), []))
     orn = []
     for name in ("top", "corner"):
         words("t_" + name, t.picture(double(indexed(art(name), orn)))[1])
     words("t_corner_r", t.picture([r[::-1] for r in double(indexed(art("corner"), orn))])[1])
+    low = sum(list(C.ground_rows().values())[:C.GROUND_ROWS], [])     # the level select's ground, the corners on it
+    low = [[r[(x + 24) % 64] for x in range(256)] for r in low]
+    for y, r in enumerate(double(indexed(art("corner"), orn))):
+        for x, v in enumerate(r):
+            if v:
+                low[y][x] = low[y][255 - x] = v + 6
+    words("t_low", t.picture(low)[1])
     px = art("board", keep=[rgb(*p) for _, p in Image.open(ART / "board.png").convert("RGB").getcolors()])
     board = []                              # the hanging board of the settings: corners, edges, chain; its blue is the backdrop
     px = [[None if c == rgb(33, 107, 239) else c for c in r] for r in px]
@@ -212,16 +218,16 @@ def menu(info, songs):
     left = [[W] + [B] * 7] * 8
     fx_, fy = (lambda p: [r[::-1] for r in p]), (lambda p: p[::-1])
     words("t_frame", [t.add(p) for p in (q, top, fx_(q), left, [[B] * 8] * 8, fx_(left), fy(q), fy(top), fy(fx_(q)))])
+    r = [[0 if x < 6 > y and (5.5 - x) ** 2 + (5.5 - y) ** 2 > 36 else B for x in range(8)] for y in range(8)]
+    words("t_round", [t.add(p) for p in (r, fx_(r), fy(r), fy(fx_(r)))])     # the level select's box: no line around it
     bars = []                               # a bar: 0-8 of its columns full; then its ends, empty and full
     for n in range(9):
-        bars.append([[W] * 8] + [[5 if x < n else B for x in range(8)]] * 6 + [[W] * 8])
+        bars.append([[B] * 8] + [[5 if x < n else B for x in range(8)]] * 6 + [[B] * 8])
     for full in (0, 5):
-        e = [[0] * 5 + [W] * 3, [0] * 4 + [W] + [full or B] * 3] + [[0] * 3 + [W] + [full or B] * 4] * 4
+        e = [[0] * 2 + [B] * 6, [0] + [B] * 2 + [full or B] * 5] + [[B] + [full or B] * 7] * 4
         e = e + [e[1], e[0]]
         bars += [e, fx_(e)]
     words("t_bar", [t.add(p) for p in bars])
-    dot = [[0] * 8] + [[0, 0] + r + [0, 0] for r in ([0, W, W, 0], [W] * 4, [W] * 4, [0, W, W, 0])] + [[0] * 8] * 3
-    words("t_dot", [t.add([[v and c for v in r] for r in dot]) for c in (W, 2)])
 
     words("t_colour", [t.add([[c + 1] * 8] * 8) for c in range(12)])
 
@@ -247,8 +253,11 @@ def menu(info, songs):
     sprite("S_MARK", double(m))
     sprite("S_MARK_SMALL", m)
     sprite("S_POINT", [[{1: 2, 3: 1}.get(v, 0) for v in r] for r in f[-1]])
-    coin = S.gb_tiles(S.c_array("src/sprites/coin_tiles.h", "coin_tiles_cgb"))
-    sprite("S_COIN", block([coin[0], coin[2], coin[1], coin[3]], 2))
+    coin = ["..111111..", ".13333331.", "1333223331", "1322222231", "1332222331", "1332222331", "1322332231", "1333333331", ".13333331.", "..111111.."]
+    sprite("S_COIN", [[0 if c == "." else int(c) for c in r] for r in coin])
+    sprite("S_BACK", indexed(art("back"), but))
+    g = [[[(0, 2, 3, 1)[v] for v in r] + [0] * 8 for r in f[k]] + [[0] * 16] * 8 for k in (*range(3, 13), 1, 0)]
+    sprite("S_DIGITS", sum(([a + b for a, b in zip(g[k], g[k + 1])] for k in range(0, 12, 2)), []))     # 16 x 16 each: 0-9 %
     d = (S.REPO / "src/graphics/difficulty_faces.h").read_text()
     faces = S.numbers(re.search(r"difficulty_face_cgb_tiles\[10\]\[64\] = \{(.*?)\n\};", d, re.S).group(1))
     pals = re.findall(r"RGB8\((\d+), (\d+), (\d+)\)", d[d.index("difficulty_face_pals"):])
@@ -256,14 +265,14 @@ def menu(info, songs):
     for k in range(10):
         q = S.gb_tiles(faces[k * 64:k * 64 + 64])
         px = block(q, 2)
-        sprite("S_FACE" if not k else "S_", double([[v and v + (3 if y > 7 else 0) for v in r] for y, r in enumerate(px)]))
+        sprite("S_FACE" if not k else "S_", [[v and v + (3 if y > 7 else 0) for v in r] for y, r in enumerate(px)])
         c = [rgb(*map(int, p)) for p in pals[k * 8:k * 8 + 8]]
         fp += c[1:4] + c[5:8]
     h = re.sub(r"#define S_ \d+\n", "", h)
     words("face_colours", fp)
 
     pad = lambda p: (list(p) + [0] * 16)[:16]
-    spr = [pad([0] + logo), pad([0] + but), pad([0] + plain), S.colours()[48:64], pad([0, 0, rgb(70, 70, 90), rgb(100, 100, 120)])]
+    spr = [pad([0] + logo), pad([0] + but), pad([0] + plain + [446]), S.colours()[48:64], pad([0, 0, rgb(70, 70, 90), rgb(100, 100, 120)])]
     words("menu_sprite_colours", sum(spr, []))
     words("ornament_colours", orn)
     st = (S.REPO / "src/state_new_menu_select.c").read_text()
@@ -271,6 +280,7 @@ def menu(info, songs):
     cards = [tuple(map(int, c)) for c in re.findall(r"RGB8\(\s*(\d+),\s*(\d+),\s*(\d+)\)", st[:st.index("};")])]
     words("card_colours", [rgb(*c) for c in cards])
     words("card_dark", [rgb(*(v * 7 // 31 for v in c)) for c in cards])
+    words("card_ground", sum((list(C.palettes([[]], [0, 0, 0], [.75 * v for v in c])[18:23]) for c in cards), []))
     import colorsys
     hues = []
     for k in range(48):                     # the main menu's colours go round: three shades of sky, five of ground

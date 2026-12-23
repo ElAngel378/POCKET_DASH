@@ -979,13 +979,20 @@ u8 game_frame(void)
     sfx_tick();
     if (paused) {
         if (pad & PAD_UP && pause_at) --pause_at;
-        if (pad & PAD_DOWN && pause_at < 2 + practice) ++pause_at;
+        if (pad & PAD_DOWN && pause_at < 3 + practice) ++pause_at;
         if (pad & (PAD_RUN | PAD_I)) {
             if (pad & PAD_RUN || !pause_at) { paused = 0; music_pause(0); }
-            else if (pause_at == 3) { settings[3] ^= 1; save_store(); }
-            else {
-                if (pause_at == 2) record();
-                return pause_at;
+            else if (pause_at == 4) { settings[3] ^= 1; save_store(); }
+            else if (pause_at == 2) {                   /* practice goes on from here, normal mode starts again */
+                if (practice) { practice = points = 0; return 1; }
+                record();
+                practice = 1;
+                point_add();
+                paused = 0;
+                music_pause(0);
+            } else {
+                if (pause_at == 3) record();
+                return pause_at == 3 ? 2 : 1;
             }
         }
         if (paused) pause_draw();

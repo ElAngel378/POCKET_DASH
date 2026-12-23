@@ -12,9 +12,10 @@ C library (`CC65`, `LIB` in the build tools).
 | --- | --- | --- |
 | I or up | choose | jump, fly |
 | II | back | practice: set a checkpoint |
-| SELECT | level select: practice mode | practice: take the last checkpoint away (or down) |
+| SELECT | | practice: take the last checkpoint away (or down) |
 | RUN | choose | pause |
 
+Practice mode is in the pause menu: it goes on from there with a checkpoint; back to NORMAL MODE starts the level again.
 In practice mode checkpoints also come by themselves every 140 pixels (pause menu: AUTO POINTS).
 
 ## Where things are

@@ -293,19 +293,21 @@ void checkpoint_draw(void)
     fx(FX_DIAMOND);
 }
 
-static const char *const pause_text[5] = { "RESUME", "RETRY", "MENU", "AUTO POINTS ON", "AUTO POINTS OFF" };
+static const char *const pause_text[7] = { "RESUME", "RETRY", "PRACTICE MODE", "MENU", "AUTO POINTS ON", "AUTO POINTS OFF", "NORMAL MODE" };
+static const u8 pause_x[7] = { 104, 108, 76, 112, 72, 68, 84 };
 void pause_draw(void)
 {
-    static u8 p;
+    static u8 p, n;
     fx_pal = 0x80 | PAL_TEXT;
     fx_flip = 0;
     sy = 64;
     sx = 104;
     text_at("PAUSED");
-    for (p = 0; p < 3 + practice; ++p) {
+    for (p = 0; p < 4 + practice; ++p) {
+        n = p == 4 ? 4 + settings[3] : p == 2 && practice ? 6 : p;
         sy = 88 + (p << 4);
-        sx = p == 3 ? 72 : 112;
+        sx = pause_x[n];
         fx_pal = 0x80 | (p == pause_at ? PAL_TEXT : PAL_DIM);
-        text_at(pause_text[p == 3 ? 3 + settings[3] : p]);
+        text_at(pause_text[n]);
     }
 }

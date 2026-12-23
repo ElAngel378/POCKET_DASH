@@ -52,27 +52,12 @@ static void at(u8 x, u8 y)
     bg_at();
 }
 
-static void big(u8 x, u8 y, const char *s)      /* letters of 2 x 2 tiles on the box, up to a line's end */
-{
-    static u8 r;
-    static const char *p;
-    for (r = 0; r < 2; ++r) {
-        at(x, y + r);
-        for (p = s; (k = *p) >= ' '; ++p) {
-            k = k == ' ' ? 0 : k >= 'A' ? k - 'A' + 13 : k - '0' + 3;
-            tp = t_big + (k << 2) + (r << 1);
-            bg_put(tp[0] + (TILE0 | PAL(P_BOX)));
-            bg_put(tp[1] + (TILE0 | PAL(P_BOX)));
-        }
-    }
-}
-
 static void small(u8 x, u8 y, const char *s)
 {
     static u16 a;
     a = TILE0 | PAL(text_pal);
     at(x, y);
-    for (; k = *s; ++s) {
+    for (; (k = *s) >= ' '; ++s) {               /* (up to a line's end) */
         k = k == ' ' ? 0 : k >= 'A' ? k - 'A' + 13 : k == '%' ? 1 : k == '/' ? 2 : k == ':' ? 39 : k == '-' ? 40 : k == '<' ? 41
             : k == '>' ? 42 : k - '0' + 3;
         bg_put(font[k] + a);
@@ -198,24 +183,43 @@ static u8 main_menu(void)                       /* -> 0 icons, 1 levels, 2 extra
 
 static u8 from, count, card;                    /* the list's levels; the one shown */
 
-static void number(u8 x, u8 y, u8 v)            /* "  7%" */
+#define face_x M(0)
+#define face_y M(1)
+
+static void __fastcall__ digit(u8 n)            /* 0-9, 10: % */
 {
-    static char s[5];
-    s[0] = v >= 100 ? '1' : ' ';
-    s[1] = v >= 10 ? '0' + (v / 10) % 10 : ' ';
-    s[2] = '0' + v % 10;
-    s[3] = '%';
-    small(x, y, s);
+    static u8 *o;
+    o = (u8 *)satp;
+    w = sy + 64;
+    o[0] = w; o[1] = w >> 8;
+    w = sx + 32;
+    o[2] = w; o[3] = w >> 8;
+    w = (V_MSPRITES >> 5) + (S_DIGITS << 3) + (n << 1);
+    o[4] = w; o[5] = w >> 8;
+    o[6] = 0x80 | SP_WHITE;
+    o[7] = 0;
+    satp += 8;
+    ++satn;
+    sx += 8;
 }
 
-static void bar(u8 y, u8 v, u8 pal)             /* 22 tiles wide */
+static void __fastcall__ number(u8 v)           /* "7%" in the middle of a bar */
+{
+    sx = v >= 100 ? 112 : v >= 10 ? 116 : 120;
+    if (v >= 100) digit(1);
+    if (v >= 10) digit((u8)(v / 10) % 10u);
+    digit(v % 10);
+    digit(10);
+}
+
+static void bar(u8 y, u8 v, u8 pal)             /* 20 tiles wide */
 {
     static u16 n, a;
     a = TILE0 | ((u16)pal << 12);
-    n = v * 160u / 100;
-    at(5, y);
+    n = v * 144u / 100;
+    at(6, y);
     bg_put(t_bar[v ? 11 : 9] + a);
-    for (i = 0; i < 20; ++i) {
+    for (i = 0; i < 18; ++i) {
         k = n >= 8 ? 8 : n;
         n -= k;
         bg_put(t_bar[k] + a);
@@ -226,69 +230,76 @@ static void bar(u8 y, u8 v, u8 pal)             /* 22 tiles wide */
 static void card_draw(void)
 {
     static const char *s;
-    static u8 n, y, c;
+    static u8 n, y, c, x, lines;
     n = from + card;
     c = n % (sizeof(card_colours) / 2);
     colour(0, card_colours[c]);
     colour(P_BOX * 16 + 4, card_dark[c]);
     colour(P_BAR2 * 16 + 4, card_dark[c]);
+    tp = card_ground;
+    for (i = c; i; --i) tp += 5;
+    for (i = 0; i < 5; ++i) colour(P_GROUND2 * 16 + 2 + i, tp[i]);
     for (i = 0; i < 6; ++i) colour(256 + SP_FACE * 16 + 1 + i, face_colours[difficulty[n] * 6 + i]);
-    for (y = 5; y < 11; ++y) {
-        at(8, y);
-        for (i = 0; i < 22; ++i) bg_put(TILE0 + 1 + PAL(P_BOX));
+    for (y = 7; y < 10; ++y) {
+        at(7, y);
+        for (i = 0; i < 18; ++i) bg_put(TILE0 + 1 + PAL(P_BOX));
     }
-    y = 5;
-    for (s = titles[n], i = 0; *s; ++s) if (*s == '\n') ++i;
-    y = i > 1 ? 5 : i ? 6 : 7;
-    for (s = titles[n]; ; ) {
-        big(8, y, s);
-        y += 2;
+    lines = 1;
+    x = i = 0;                                  /* the longest line; it and the face are in the middle */
+    for (s = titles[n]; *s; ++s) {
+        if (*s == '\n') { ++lines; i = 0; }
+        else if (++i > x) x = i;
+    }
+    x = (u8)(29 - x) >> 1;
+    y = lines == 1 ? 8 : 7;
+    face_x = x << 3;
+    face_y = (y << 3) + (lines << 2) - 8;
+    for (s = titles[n]; ; ++s) {
+        small(x + 3, y, s);
+        ++y;
         while (*s && *s != '\n') ++s;
         if (!*s) break;
-        ++s;
     }
-    number(22, 15, best[n]);
-    bar(16, best[n], P_BOX);
-    number(22, 18, best_practice[n]);
+    bar(15, best[n], P_BOX);
     bar(19, best_practice[n], P_BAR2);
-    at(16 - (count >> 1), 26);
-    for (i = 0; i < count; ++i) bg_put(t_dot[i != card] + (TILE0 | PAL(P_BOX)));
 }
 
 static void select_screen(void)
 {
     static u8 y;
     screen_begin();
+    font = t_box;
     fill(0, 32, TILE0);
-    for (i = 1; i < 6; ++i) colours[P_ORN * 16 + i] = ornament_colours[i - 1];
+    colours[P_GROUND2 * 16 + 1] = 511;
+    for (i = 1; i < 6; ++i) colours[P_ORN * 16 + i] = colours[P_GROUND2 * 16 + 6 + i] = ornament_colours[i - 1];
     for (i = 0; i < 2; ++i) {
         k = i ? P_BAR2 * 16 : P_BOX * 16;
         colours[k + 1] = 0;
         colours[k + 2] = 446;
         colours[k + 3] = 511;
-        colours[k + 5] = i ? 407 : 402;
+        colours[k + 5] = i ? 327 : 400;
     }
     for (y = 0; y < 2; ++y) {
         at(6, y);
         for (i = 0; i < 20; ++i) bg_put(t_top[(u8)(y * 20) + i] + (TILE0 | PAL(P_ORN)));
     }
-    for (y = 0; y < 6; ++y) {
-        at(0, 22 + y);
-        for (i = 0; i < 6; ++i) bg_put(t_corner[(u8)(y * 6) + i] + (TILE0 | PAL(P_ORN)));
-        at(26, 22 + y);
-        for (i = 0; i < 6; ++i) bg_put(t_corner_r[(u8)(y * 6) + i] + (TILE0 | PAL(P_ORN)));
+    tp = t_low;
+    for (y = 22; y < 28; ++y) {
+        at(0, y);
+        for (i = 0; i < 32; ++i) bg_put(*tp++ + (TILE0 | PAL(P_GROUND2)));
     }
-    for (y = 0; y < 11; ++y) {
-        at(1, 3 + y);
-        tp = t_frame + (!y ? 0 : y == 10 ? 6 : 3);
-        bg_put(tp[0] + (TILE0 | PAL(P_BOX)));
-        for (i = 0; i < 28; ++i) bg_put(tp[1] + (TILE0 | PAL(P_BOX)));
-        bg_put(tp[2] + (TILE0 | PAL(P_BOX)));
+    for (y = 4; y < 13; ++y) {
+        at(6, y);
+        for (i = 0; i < 20; ++i) bg_put(TILE0 + 1 + PAL(P_BOX));
     }
-    small(6, 15, "NORMAL MODE");
-    small(6, 18, "PRACTICE MODE");
-    small(12, 22, "I  PLAY");
-    small(7, 24, "SELECT  PRACTICE");
+    for (i = 0; i < 4; ++i) {
+        at(i & 1 ? 25 : 6, i & 2 ? 12 : 4);
+        bg_put(t_round[i] + (TILE0 | PAL(P_BOX)));
+    }
+    font = t_small;
+    small(10, 14, "NORMAL MODE");
+    small(9, 18, "PRACTICE MODE");
+    font = t_box;
     set_colours(0);
     card_draw();
     screen_on();
@@ -296,23 +307,25 @@ static void select_screen(void)
 
 static void select_draw(void)
 {
-    static u8 n, b;
+    static u8 n;
     n = from + card;
-    b = bounce[(anim >> 1) & 15];
-    ++anim;
+    sy = 120; number(best[n]);
+    sy = 152; number(best_practice[n]);
     fx_flip = 0;
     fx_pal = 0x80 | SP_FACE;
-    sx = 24; sy = 48; block32(S_FACE + difficulty[n]);
-    for (i = 0; i < 3; ++i) {
+    sx = face_x; sy = face_y; block32(S_FACE + difficulty[n]);
+    sx = 164; sy = 88;
+    for (i = 0; i < 3; ++i, sx += 13) {
         fx_pal = 0x80 | (best_coins[n] & (1 << i) ? SP_COIN : SP_DIM);
-        sx = 176 + i * 18; sy = 91;
         block32(S_COIN);
     }
+    fx_pal = 0x80 | SP_BUT;
+    sx = 12; sy = 20; block32(S_BACK);
     fx_pal = 0x80 | SP_WHITE;
     if (count > 1) {
-        sx = 16; sy = 134; block32(S_ARROW);
+        sx = 16; sy = 96; block32(S_ARROW);
         fx_flip = 0x08;
-        sx = 208; sy = 134; block32(S_ARROW);
+        sx = 208; block32(S_ARROW);
         fx_flip = 0;
     }
 }
@@ -327,8 +340,8 @@ static u8 level_select(void)                    /* 1: lvl is to be played */
         if (pad & PAD_LEFT) { card = card ? card - 1 : count - 1; k = 1; }
         if (pad & PAD_RIGHT) { if (++card >= count) card = 0; k = 1; }
         if (k) { sfx(SFX_MOVE); card_draw(); }
-        if (pad & (PAD_I | PAD_RUN | PAD_SEL)) {
-            practice = pad & PAD_SEL ? 1 : 0;
+        if (pad & (PAD_I | PAD_RUN)) {
+            practice = 0;                       /* (the pause menu turns it on) */
             lvl = from + card;
             sfx(SFX_OK);
             return 1;
