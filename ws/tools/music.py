@@ -28,9 +28,9 @@ TEMPO = dict(BACKOT=(1.0071, 0), POLAR=(1.0063, -10), DRY=(1.0069, 0), BASEAB=(1
              JUMPER=(1.0099, -10), TIME=(1.0036, -170), CYCLES=(1.0093, 0), XSTEP=(1.0076, 0), CLTRFNK=(1.0089, 10), TOE=(1.0077, 40),
              ELECTRO=(1.0098, 0), ULTIMATE=(1.0030, -10))
 CUT = dict(STEREOMA=(1632, 1638))                   # ticks left out: a bar there has 17 rows, the original 16
-DELAY = 201                                         # samples from the mixer to the ear: a frame
-LOUD = 38                                           # effective loudness wanted (of 127)
-TOP = 16150                                         # the sums' most: twice that is full scale, so one channel alone can reach it
+DELAY = 152                                         # samples from the mixer to the ear (music.c: AHEAD - 200)
+LOUD = 32                                           # effective loudness wanted (of 127)
+TOP = 15500                                         # the sums' most: twice that is full scale, so one channel alone can reach it
 
 
 def limiter(peak):
@@ -64,7 +64,7 @@ def convert(name):
     peak = np.array([abs(q).max() for q in np.split(mix, ends[:-1])])
     lens = [t[0] for t in s.ticks]
     k0 = TOP / peak.max()
-    for db in np.arange(0, 9.1, .5):                # louder until it is loud enough
+    for db in np.arange(0, 5.1, .5):                # louder until it is loud enough
         k = k0 * 10 ** (db / 20)
         g = limiter(peak * k)
         rms = np.sqrt(((mix * np.repeat(g, lens)) ** 2).mean()) * k / 128

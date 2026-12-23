@@ -11,7 +11,9 @@ Reads what the GBC game shows (its own level data, tiles, palettes and object ta
 Output: ws/gen/data.bin, ROM banks of 64 KB from bank 0 on, and ws/gen/levels.c, where everything is.
 Usage: python ws/tools/convert.py [level ...]      (default: every level of the game)
 """
+import hashlib
 import json
+import pickle
 import re
 import struct
 import sys
@@ -312,7 +314,7 @@ def intervals(uses, before, after, gap):
 
 def close_sky(cells, wall):
     """The sky's colour is see-through only where it is open sky: enclosed in an object (the lines inside big blocks, the end
-    wall, from column `wall` on) it stays that colour, as on the GBC. Changes cells[column][row], 4 (frames, group, flips) each"""
+    wall, from column `wall` on), or in lines of 1 or 2 pixels (between bricks, in grids), it stays that colour, as on the GBC. Changes cells[column][row], 4 (frames, group, flips) each"""
     import numpy as np
     w, h = len(cells), len(cells[0])
     free = np.zeros((h * 16, w * 16), bool)         # the sky's colour
@@ -342,11 +344,26 @@ def close_sky(cells, wall):
         hit = np.zeros(a.shape[0] * (a.shape[1] + 2) + 2, bool)
         hit[s[b]] = True
         return hit[s] & a
+    def spread(a, dy, dx, grow):
+        """a with its neighbours on one side: with any of them (grow) or only where they are all set"""
+        b = np.full_like(a, not grow)
+        h_, w_ = a.shape
+        b[max(dy, 0):h_ + min(dy, 0), max(dx, 0):w_ + min(dx, 0)] = a[max(-dy, 0):h_ + min(-dy, 0), max(-dx, 0):w_ + min(-dx, 0)]
+        return a | b if grow else a & b
+    wide = inside                                   # where 3 x 3 pixels fit
+    for d in ((1, 0), (1, 0), (0, 1), (0, 1)):
+        wide = spread(wide, *d, False)
+    for d in ((-1, 0), (-1, 0), (0, -1), (0, -1)):
+        wide = spread(wide, *d, True)
+    seen &= wide
     n = -1
     while n != seen.sum():
         n = seen.sum()
-        seen = sweep(inside, seen)
-        seen = sweep(inside.T, seen.T).T
+        seen = sweep(wide, seen)
+        seen = sweep(wide.T, seen.T).T
+    for _ in range(3):                              # and into the corners
+        for d in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            seen = spread(seen, *d, True) & inside
     closed = free & ~seen & ~air
     done = {}
     for c, col in enumerate(cells):
@@ -808,6 +825,7 @@ class Pool:
 
     def put(self, n):
         """room for n bytes -> (bank, address)"""
+        n += n & 1
         for b, k in enumerate(self.banks):
             if len(k) + n <= BANK:
                 break
@@ -816,7 +834,7 @@ class Pool:
             self.banks.append(bytearray())
         k = self.banks[b]
         a = len(k)
-        k.extend(bytes(n + (n & 1)))
+        k.extend(bytes(n))
         return b, a
 
     def place(self):
@@ -833,6 +851,23 @@ def one_level(n):
     with contextlib.redirect_stdout(s):
         r = convert(n)
     return r, s.getvalue()
+
+
+def level_kept(n):
+    """one_level, kept in ws/gen until something it comes from changes"""
+    h = hashlib.sha256(Path(__file__).read_text().split("\ndef level_kept(")[0].encode())
+    data = ROOT / "levels" / "level_data"
+    for f in sorted([f for d, p in ((ROOT / "src", "**/*.c"), (ROOT / "include", "*.h"), (ROOT / "tools", "*.py")) for f in d.glob(p)] +
+                    [f for f in data.glob(n + "*") if f.is_file()]):
+        h.update(f.name.encode() + f.read_bytes())
+    f = OUT / ("level_%s.bin" % n)
+    if f.exists():
+        d = f.read_bytes()
+        if d[:32] == h.digest():
+            return pickle.loads(d[32:])
+    r = one_level(n)
+    f.write_bytes(h.digest() + pickle.dumps(r))
+    return r
 
 
 def level_data(L, pool, base):
@@ -868,7 +903,7 @@ def main():
     pool = Pool()
     with ProcessPoolExecutor(5) as ex:
         levels = []
-        for r, s in ex.map(one_level, names):
+        for r, s in ex.map(level_kept, names):
             print(s, end="", flush=True)
             levels.append(r)
     songs = {n: music.song(n) for n in dict.fromkeys(L["song"] for L in levels if L["song"])}
@@ -881,7 +916,7 @@ def main():
     for key, d in [("player", img)] + [("song " + n, v["notes"]) for n, v in songs.items()]:
         fixed[key] = len(pool.banks)
         for k in range(0, len(d), BANK):
-            pool.banks.append(bytearray(d[k:k + BANK] + bytes(len(d) & 1)))      # (even addresses only: the console's fast copy)
+            pool.banks.append(bytearray(d[k:k + BANK] + bytes(len(d[k:k + BANK]) & 1)))      # (even addresses only: the console's fast copy)
     start = pool.add(sky_tiles() + b"".join(FIXED))
     for L in levels:
         pool.add(L["cells"])
@@ -928,6 +963,7 @@ def main():
         print(v["text"])
     t += "const WsSong __far ws_songs[] = {\n%s};\nconst WsSample __far ws_samples[] = {\n%s};\n" % ("".join(sng) or "{ 0 }", "".join(smp) or "{ 0 }")
     (OUT / "levels.c").write_text(t, newline="\n")
+    assert all(len(b) <= BANK for b in pool.banks)
     (OUT / "data.bin").write_bytes(b"".join(bytes(b).ljust(BANK, b"\xff") for b in pool.banks))
     print("%d levels: %d banks, %.1f MB" % (len(levels), len(pool.banks), len(pool.banks) / 16))
 

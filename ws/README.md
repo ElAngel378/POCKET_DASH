@@ -1,7 +1,7 @@
 # Pocket Dash for the WonderSwan Color
 
-`ws/bin/POCKETDASH.wsc`. So far one level, Stereo Madness, straight from switching on; the other levels and the menus come next.
-A, B or up: jump. Start: pause.
+`ws/bin/POCKETDASH.wsc`. All 21 levels, straight from switching on; the menus come next.
+A, B or up: jump. Start: pause. Left or right in the pause: another level (until the menus are there).
 
 Like the Game Gear version: the game is the Game Boy Color's, and only what talks to the console is new.
 
@@ -21,12 +21,17 @@ Like the Game Gear version: the game is the Game Boy Color's, and only what talk
 |---|---|
 | `ws/src/play.c` | a level's frame: logic, map, tiles, objects, player |
 | `ws/src/music.c`, `mix.S` | the music: mixer and output |
+| `ws/src/mirror.c` | the mirror portals' curtain (the console's windows) |
 | `ws/src/start.c`, `hud.c`, `end.c` | level start and crash; percent, ATTEMPT, trail, death effect; the end wall |
 | `ws/tools/convert.py` | levels: tiles, map, sprites, colours, logic |
 | `ws/tools/music.py`, `xm.py` | songs: the modules played tick by tick, samples, loudness |
 | `ws/tools/compare.py` | the same run on the GBC and here in Mesen: position, speed and hits, every frame |
 | `ws/tools/speed.py` | dropped frames |
-| `ws/tools/check_xm.py`, `check_mixer.py` | the songs against libopenmpt; the sound in the console's memory against the song |
+| `ws/tools/check_xm.py`, `check_mixer.py` | the songs against libopenmpt; the sound through whole levels against the song, and its distance from what plays |
+| `ws/tools/check_output.py` | what comes out of the headphones |
+| `ws/tools/check_map.py`, `check_colours.py` | every map cell on the screen against the level; the sky's colour against the GBC |
 
 Good to know: the console's fast copy (GDMA) only takes even addresses, both ends. The sprite table is read about line 142:
-later than that is a dropped frame.
+later than that is a dropped frame. The sound's own copying loses a
+sample now and then to the fast copies, so the mixer asks where it is. ROM reads must not move across a bank switch (`BANK0`, `BANK1`
+stop the compiler), and what only the interrupt reads must be volatile. Mesen plays negative headphone samples as noise: ours are unsigned.

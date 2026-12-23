@@ -1,11 +1,14 @@
 // The music: 8 channels of samples, mixed by the processor (ws/tools/music.py makes the songs). 12000 samples a second are 201 a
-// frame, one a screen line, so the sound's copying (sound DMA, a ring of two frames) and the picture never drift apart: each
-// frame's interrupt mixes the half not playing. With headphones the samples go to the Color's 8 (16) bit output for them,
-// which is 8 times as loud as channel 2; the speaker gets channel 2.
+// frame, one a screen line. The sound's copying (sound DMA) plays a ring of samples over and over; each frame's interrupt
+// asks where it is and mixes up to a fixed distance ahead of it. It is not always 201: every fast copy to the tiles holds
+// the sound's copying up a little (a sample in ~17 frames). The notes make up for that, so the song stays with the level.
+// With headphones the samples go to the Color's 16 bit output for them, which is 8 times as loud as channel 2; the speaker
+// gets channel 2.
 #include "play.h"
 
-#define N1 200u                         // the ring's halves: even
-#define N2 202u
+#define RING 512u
+#define AHEAD 352u                      // mixed up to here from what plays now: a frame and the time mixing takes (90 lines)
+#define N_MAX 224u
 
 typedef struct {                        // (mix.S)
     uint16_t pos, frac, step, whole;
@@ -20,29 +23,37 @@ volatile uint8_t mus_on;
 volatile uint16_t mus_frame;
 volatile uint8_t mus_again;             // the song begins (for the hits)
 static volatile uint8_t mus_new;        // the output has to start
-uint8_t mus_pcm[N1 + N2] __attribute__((aligned(2)));
-static int16_t acc[N2];
+uint8_t mus_pcm[RING] __attribute__((aligned(2)));
+uint16_t mus_wp;                        // the ring's next sample to write
+uint8_t mus_n;                          // samples mixed for the last frame
+static int16_t acc[N_MAX];
+static int16_t owed;                    // samples the song is behind the frames
 static Voice voices[8];
 static WsSong song;
-static uint8_t mus_bank, tick_left, half, phones;
+static uint8_t mus_bank, tick_left, phones;
 static uint16_t mus_p;
 
+// The samples are unsigned, their middle 0x80, on both outputs (Mesen turns the headphones' negative ones into the loudest
+// positive ones). Without music the headphones stay at the middle: no click when it starts and stops.
 static void out_off(void) {
+    clear((uint16_t *)mus_pcm, 0x8080u, RING / 2);
+    if (phones) return;
     outportb(WS_SDMA_CTRL_PORT, 0);
-    outportw(WS_HYPERV_CTRL_PORT, 0);
-    outportb(0x90, 0x88);               // only channel 4, the noise
+    outportb(0x90, 0x88);               // only channel 4, the noise: with channel 2 the speaker would overflow
 }
 static void out_on(void) {
-    out_off();
+    outportb(WS_SDMA_CTRL_PORT, 0);
     phones = inportb(0x91) & WS_SOUND_OUT_CTRL_HEADPHONE_DETECT;
-    clear((uint16_t *)mus_pcm, phones ? 0 : 0x8080u, (N1 + N2) / 2);
-    half = 1;
+    clear((uint16_t *)mus_pcm, 0x8080u, RING / 2);
+    mus_wp = AHEAD - 201u + 1u;
     outportw(WS_SDMA_SOURCE_L_PORT, (uint16_t)mus_pcm); outportb(WS_SDMA_SOURCE_H_PORT, 0);
-    outportw(WS_SDMA_LENGTH_L_PORT, N1 + N2); outportb(WS_SDMA_LENGTH_H_PORT, 0);
+    outportw(WS_SDMA_LENGTH_L_PORT, RING); outportb(WS_SDMA_LENGTH_H_PORT, 0);
     if (phones) {
+        outportb(0x90, 0x88);
         outportw(WS_HYPERV_CTRL_PORT, WS_HYPERV_CTRL_ENABLE | WS_HYPERV_CTRL_RESET | WS_HYPERV_CTRL_TARGET_MONO |
-                 WS_HYPERV_CTRL_EXT_SIGNED | WS_HYPERV_CTRL_VOLUME_50 | WS_HYPERV_CTRL_RATE_24000);
+                 WS_HYPERV_CTRL_EXT_UNSIGNED | WS_HYPERV_CTRL_VOLUME_50 | WS_HYPERV_CTRL_RATE_24000);
     } else {
+        outportw(WS_HYPERV_CTRL_PORT, 0);
         outportb(0x94, 0x0F);
         outportb(0x89, 0x80);
         outportb(0x90, 0xAA);           // channel 2 plays samples
@@ -62,6 +73,10 @@ static void notes(void) {
         mus_again = 1;
     }
     tick_left = *q++;
+    if (tick_left > 8u && tick_left < 248u) {
+        if (owed > 0) { tick_left--; owed--; }
+        else if (owed < 0) { tick_left++; owed++; }
+    }
     for (uint8_t n = *q++; n; n--) {
         uint8_t a = *q++;
         Voice *v = voices + (a & 7);
@@ -83,13 +98,19 @@ static void notes(void) {
 void mus_tick(void) {
     uint8_t bank = inportb(0xC3);
     if (mus_new || (inportb(0x91) & WS_SOUND_OUT_CTRL_HEADPHONE_DETECT) != phones) { mus_new = 0; out_on(); }
-    uint8_t n = half ? N2 : N1;
+    uint16_t left, k;
+    do { left = inportw(WS_SDMA_LENGTH_L_PORT); } while (left != inportw(WS_SDMA_LENGTH_L_PORT));
+    k = (RING - left + AHEAD - mus_wp) & (RING - 2u);
+    uint8_t n = (k > N_MAX) ? N_MAX : k;
+    mus_n = n;
+    owed += 201 - (int16_t)n;
     mus_frame++;
-    clear((uint16_t *)acc, phones ? 0x0040u : 0x4040u, n);
+    clear((uint16_t *)acc, 0x4040u, n);
     for (uint8_t at = 0; at < n;) {
         if (!tick_left) notes();
         uint8_t m = n - at;
         if (m > tick_left) m = tick_left;
+        if (m > 200u) m = 200u;         // (mix.S does up to 202)
         for (Voice *v = voices; v < voices + 8; v++) {
             if (!v->on) continue;
             if (v->vol) mix(v, acc + at, m);
@@ -106,8 +127,11 @@ void mus_tick(void) {
         at += m;
         tick_left -= m;
     }
-    out8(acc, mus_pcm + (half ? N1 : 0), n >> 1);
-    half ^= 1;
+    k = RING - mus_wp;
+    if (k > n) k = n;
+    if (k) out8(acc, mus_pcm + mus_wp, k >> 1);
+    if (n > k) out8(acc + k, mus_pcm, (n - (uint8_t)k) >> 1);
+    mus_wp = (mus_wp + n) & (RING - 1u);
     BANK1(bank);
 }
 
@@ -126,6 +150,7 @@ void mus_start(uint8_t n) {
     mus_bank = song.bank;
     mus_p = 0;
     tick_left = 0;
+    owed = 0;
     mus_frame = 0;
     mus_again = 1;
     mus_go();

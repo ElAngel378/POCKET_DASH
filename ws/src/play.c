@@ -20,17 +20,20 @@ uint16_t cam_portal_y;
 static uint16_t level_map_h = 64;
 
 volatile uint8_t go, vbl_n;
-uint8_t v_x1, v_y1, v_x2, v_y2, pal_on;
+uint8_t v_x1, v_y1, v_x2, v_y2, v_ctl = 0x07, v_wl, v_wr, pal_on;
 uint16_t drops;
 uint16_t *spr = (uint16_t *)SPR_TAB0;
 uint8_t spr_n;
 
-static uint8_t vb_work;                 // the level's frame: also colours and tiles
+static volatile uint8_t vb_work;        // the level's frame: also colours and tiles (volatile: only the interrupt reads it)
 static void vblank_tiles(void);
 __attribute__((assume_ss_data, interrupt)) void __far vbl(void) {
     if (go) {
         outportb(0x10, v_x1); outportb(0x11, v_y1);
         outportb(0x12, v_x2); outportb(0x13, v_y2);
+        outportb(0x00, v_ctl);
+        outportb(0x08, v_wl); outportb(0x0A, v_wr);
+        outportb(0x0C, v_wl); outportb(0x0E, v_wr);
         if (vb_work) vblank_tiles();
         go = 0;
     }
@@ -136,7 +139,7 @@ static void swaps_update(void) {
     for (; swap_a < swap_b && (SWAPS[swap_a].c << 4) < out; swap_a++) if (!SWAPS[swap_a].kind) swap_put(SWAPS + swap_a, 0);
 }
 // drawn anew: again at their second look
-static void swaps_again(void) {
+void swaps_again(void) {
     for (uint8_t i = swap_a; i < swap_b; i++) if (!SWAPS[i].kind) swap_put(SWAPS + i, 1);
     for (uint8_t i = 0; i < broken_n; i++) swap_brick(i);
 }
@@ -175,12 +178,18 @@ void screen_draw(void) {
     if (col_goal > L.w) col_goal = L.w;
     for (col_next = view >> 4; col_next < col_goal; col_next++) column_put(col_next);
     if (L.n_swap) swaps_again();
+    sky_draw();
+}
+void sky_draw(void) {
     uint16_t *m = (uint16_t *)MAP1;     // the pattern: 8 x 6 tiles
-    for (uint8_t y = 0; y < 32; y++)
-        for (uint8_t x = 0; x < 32; x++) {
-            uint16_t t = SKY_AT + (y % 6u) * 8u + (view_rev ? 7u - (x & 7u) : (x & 7u));
-            *m++ = (t & 511u) | 0x2000u | (view_rev ? 0x4000u : 0);
-        }
+    uint16_t w = 0x2000u | (view_rev ? 0x4000u : 0);
+    for (uint8_t y = 0; y < 6; y++) {
+        uint16_t t = ((SKY_AT + y * 8u) & 511u) | w;
+        for (uint8_t x = 0; x < 8; x++) { m[x] = t + (view_rev ? 7u - x : x); }
+        dma((uint16_t)(m + 8), 0, (uint16_t)m, 48);     // (the copy goes upwards: over and over)
+        m += 32;
+    }
+    dma((uint16_t)m, 0, MAP1, 26 * 64);
 }
 
 static void map_columns_load(uint16_t c) {
@@ -262,12 +271,13 @@ static void objects_logic(uint8_t joy) {
         t_bottom = t_py + 15u;
     }
     t_front = p_front + 1u;
-    const LObj __far *k = (const LObj __far *)ROM0(L.logic) + lo_i;
-    while (lo_i < L.n_logic && k->x < back) { k++; lo_i++; }
-    for (uint8_t i = lo_i; k->x < px + 18u; k++, i++) {
+#define K ((const LObj __far *)ROM0(k))     // (a far pointer that moves crashes the compiler here)
+    uint16_t k = L.logic + lo_i * (uint16_t)sizeof(LObj);
+    while (lo_i < L.n_logic && K->x < back) { k += sizeof(LObj); lo_i++; }
+    for (uint8_t i = lo_i; K->x < px + 18u; k += sizeof(LObj), i++) {
         if (act[i]) continue;
-        uint16_t x = k->x, y = k->y;
-        uint8_t o = k->o;
+        uint16_t x = K->x, y = K->y;
+        uint8_t o = K->o;
         if ((uint8_t)(o - 16u) < 4u) {
             if (touch_box(x, y, 4, 40, 1, 14)) {
                 uint8_t f = (o >= 18u);
@@ -285,6 +295,7 @@ static void objects_logic(uint8_t joy) {
 
 // ---- the player
 uint16_t pl_id; uint16_t pl_shown;             // its picture: id, + 256 upside down
+uint8_t turn_was;                       // upside down, + 2 mirrored
 static uint8_t cube_id(uint8_t step) { return (view_rev && step) ? 48u - step : step; }
 static void player_draw(void) {
     int16_t x = (cam_px < PLAYER_X) ? cam_px : PLAYER_X;
@@ -296,6 +307,14 @@ static void player_draw(void) {
     hud_px = x;
     hud_py = y;
     hud_tilt = ship_tilt;
+    // the cube spins the other way from now on: the step that looks the same (gameplay.c)
+    uint8_t mir = g | view_rev << 1;
+    if (mir != turn_was) {
+        uint8_t s0 = cube_step(), c = mir ^ turn_was;
+        if ((c == 1u || c == 2u) && s0) player.anim_frame = (uint8_t)(48u - s0) >> 1;
+        if (c & 1u) ship_tilt = SHIP_FRAME_COUNT - 1u - ship_tilt;
+        turn_was = mir;
+    }
     cube_mirror = g;
     if (player.mode == MODE_SHIP) { if (!end_st) ship_tilt_update(); }
     else if (player.mode == MODE_UFO) ufo_tilt_update();
@@ -362,6 +381,7 @@ void frame_show(void) {
     outportb(0x04, (uint16_t)spr >> 9);
     outportb(0x06, spr_n);
     v = vbl_n;
+    __asm__ volatile ("" ::: "memory");   // (all the interrupt reads is in memory now)
     go = 1;
     while (vbl_n == v) ia16_halt();
     drops += late;
@@ -377,20 +397,36 @@ uint8_t buttons(void) {                 // as the Game Boy's: up jumps too, and 
     return j;
 }
 
-static void pause(void) {
+// Left, right: another level (until the menus are there). 1: chosen
+static uint8_t pause(void) {
     uint8_t on = mus_on;
     mus_stop();
     while (buttons() & J_START) ia16_halt();
-    while (!(buttons() & J_START)) ia16_halt();
+    while (!(buttons() & J_START)) {
+        uint16_t j = ws_keypad_scan();
+        if (j & (WS_KEY_X2 | WS_KEY_X4)) {
+            if (j & WS_KEY_X2) level_pick = (level_pick + 1u == ws_level_count) ? 0 : level_pick + 1u;
+            else level_pick = (level_pick ? level_pick : ws_level_count) - 1u;
+            while (ws_keypad_scan() & (WS_KEY_X2 | WS_KEY_X4)) ia16_halt();
+            return 1;
+        }
+        ia16_halt();
+    }
     if (on) mus_go();
     seen = vbl_n;
+    return 0;
 }
 
 // Colours and tiles for the frame shown now, before the music takes its time
 extern uint16_t pl_shown;
 static void vblank_tiles(void) {
     uint8_t bank = inportb(0xC3);
-    if (pal_on) { pal_on = 0; dma(PALETTES, 2, pal_q + 2, 32); }
+    if (fx_up) {
+        if (fx_up & 1u) dma(PALETTES, 0, (uint16_t)fx_pal, 32);
+        if (fx_up & 2u) dma(PALETTES + 256, 0, (uint16_t)(fx_pal + 16), 32);
+        fx_up = 0;
+    }
+    if (pal_on && fx < FX_LOAD) { pal_on = 0; dma(PALETTES, 2, pal_q + 2, 32); }
     if (pl_id != pl_shown) {
         pl_shown = pl_id;
         BANK1(ws_player_bank);
@@ -415,10 +451,11 @@ static void vblank_tiles(void) {
 void play(uint8_t n) {
     uint8_t prev = J_START | J_A;
     attempt_count = 0;
-    level_start(n);
+    level_pick = n;
+    level_start();
     for (;;) {
         uint8_t joy = buttons();
-        if (joy & ~prev & J_START && !end_st) pause();
+        if (joy & ~prev & J_START && !end_st && pause()) { attempt_count = 0; level_start(); prev = J_START | J_A; continue; }
         prev = joy;
         if (!end_st) {
             uint16_t s = scroll_acc + SCROLL_SPEED_FP;
@@ -432,7 +469,7 @@ void play(uint8_t n) {
             pal_x += SCROLL_SPEED_FP >> 8;
             if (!end_step()) {          // (the LEVEL COMPLETE screen comes with the menus)
                 attempt_count = 0;
-                level_start(n);
+                level_start();
                 continue;
             }
         }
@@ -463,8 +500,9 @@ void play(uint8_t n) {
             uint8_t died = player_update(&player, joy, collision_columns, 16);
             if (debug_mode) died = player.dead = 0;     // (the tests)
             if (died) {
+                fx_cancel();
                 death_show();
-                level_start(n);
+                level_start();
                 continue;
             }
             update_camera_y();
@@ -472,11 +510,7 @@ void play(uint8_t n) {
         view_set();
 
         // tiles and map of what comes next
-        if (player.reversed != view_rev) {      // (the mirror portals' curtain comes with their levels)
-            view_rev = player.reversed;
-            view_set();
-            screen_draw();
-        }
+        fx_frame();
         if (rec_i != rec_goal) records_load();
         {
             uint8_t t = cam_py >> 4, b = (cam_py + 145u) >> 4;
@@ -484,7 +518,7 @@ void play(uint8_t n) {
             else if (b > band + 14u && band < 49u) { band++; row_put(band + 15u); }
             col_goal = (view >> 4) + 16u;
             if (col_goal > L.w) col_goal = L.w;
-            while (col_next < col_goal) { column_put(col_next); col_next++; }
+            if (fx != FX_LOAD) while (col_next < col_goal) { column_put(col_next); col_next++; }
         }
         if (L.n_swap) swaps_update();
         while (pal_x >= pal_next) {
@@ -509,8 +543,9 @@ void play(uint8_t n) {
         vis_a = draw_objects(vis_a);
         vis_b = draw_objects(vis_b);
         if (max_scroll_px - cam_px <= END_AHEAD) end_particles();
-        if (setting_trail) hud_trail();
+        if (setting_trail && !fx) hud_trail();
         if (view_rev) sprites_turn(hud_n);
+        if (fx) fx_sprites(hud_n);
 
         vb_work = 1;
         frame_show();

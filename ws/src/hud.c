@@ -36,7 +36,7 @@ void hud_percent(void) {
     }
     if (!setting_show_percent) return;
     int16_t x = MID - (pct_n << 2);
-    for (uint8_t i = 0; i < pct_n; i++, x += 8) put(x, 0, FIX(pct_t[i]));
+    for (uint8_t i = 0; i < pct_n; i++, x += 8) put(x, 0, FIX(pct_t[i]) | HUD_PAL);
 }
 
 // ---- ATTEMPT N: stays in the level where it starts

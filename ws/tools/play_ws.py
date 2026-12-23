@@ -42,6 +42,16 @@ def symbols():
     return out
 
 
+def level_names():
+    """the ROM's levels in order"""
+    return re.findall(r"},  // (\w+)", (WS / "gen" / "levels.c").read_text().split("ws_levels[]")[1].split("};")[0])
+
+
+def level_lua(n):
+    """starts level n instead of the first"""
+    return "emu.addMemoryCallback(function() set($level_pick, %d) end, emu.callbackType.exec, $level_start, $level_start, cpu, emu.memType.wsMemory)\n" % n
+
+
 def run(frames, lua="", shots=(), timeout=110, rom=None, raw=False):
     sy = symbols()
     lua = re.sub(r"\$(\w+)", lambda m: str(sy[m[1]]), lua)

@@ -76,7 +76,8 @@ clear:
 	pop	di
 	retf
 
-// void out8(const int16_t *src: ax, uint8_t *dst: dx, uint16_t pairs: cx): twice the sums, the upper 8 bits
+// void out8(const int16_t *src: ax, uint8_t *dst: dx, uint16_t pairs: cx): twice the sums, the upper 8 bits. The sums'
+// middle is 0x4040: below 0 or above 0x7FFF is too loud, held at the end of the range
 	.global out8
 out8:
 	push	si
@@ -86,8 +87,10 @@ out8:
 1:	mov	ax, [si]
 	mov	dx, [si + 2]
 	add	ax, ax
-	add	dx, dx
-	mov	dl, ah
+	jc	5f
+2:	add	dx, dx
+	jc	6f
+3:	mov	dl, ah
 	mov	[di], dx
 	add	si, 4
 	add	di, 2
@@ -96,3 +99,11 @@ out8:
 	pop	di
 	pop	si
 	retf
+5:	add	ax, ax			// (bit 14: set below 0)
+	cmc
+	sbb	ax, ax
+	jmp	2b
+6:	add	dx, dx
+	cmc
+	sbb	dx, dx
+	jmp	3b

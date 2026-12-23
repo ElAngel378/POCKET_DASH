@@ -61,6 +61,8 @@ extern const uint16_t __far ws_spr_pal[16];
 #define PALETTES 0xFE00u
 #define ROM0(a) ((const void __far *)MK_FP(0x2000, (uint16_t)(a)))
 #define ROM1(a) ((const void __far *)MK_FP(0x3000, (uint16_t)(a)))
-#define BANK0(b) outportb(0xC2, (b))
-#define BANK1(b) outportb(0xC3, (b))
+// (memory: the compiler must not move reads of the ROM across the switch)
+#define BANK_SET(p, b) do { __asm__ volatile ("" ::: "memory"); outportb((p), (b)); __asm__ volatile ("" ::: "memory"); } while (0)
+#define BANK0(b) BANK_SET(0xC2, b)
+#define BANK1(b) BANK_SET(0xC3, b)
 #endif

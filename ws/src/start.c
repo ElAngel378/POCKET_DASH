@@ -9,15 +9,18 @@ uint8_t setting_music_enabled = 1, setting_sfx_enabled = 1, setting_show_percent
         setting_effects_enabled = 1, setting_old_ship_cam, setting_cube_cam;
 uint8_t level_max_fall_7;
 extern uint16_t pl_shown;
-extern uint8_t seen;
+extern uint8_t seen, turn_was;
 
-void level_start(uint8_t n) {
+uint8_t level_pick;
+void level_start(void) {
+    uint8_t n = level_pick;
     outportb(0x00, 0);                  // only the sky's colour until the level is there
     if (mus_on) mus_stop();
     L = ws_levels[n];
     BANK0(L.bank);
     level_no = n;
     view_rev = 0;
+    fx_reset();
     dma((uint16_t)scratch_buf, 2, L.coltab, 256);
     memset(act, 0, sizeof(act));
     memset(anim_tab, 0, ANIM_MAX * sizeof(anim_tab[0]));
@@ -29,7 +32,7 @@ void level_start(uint8_t n) {
     max_scroll_px = L.end_x;
     level_max_fall_7 = L.flags;
     saw_on = L.saws;
-    cube_mirror = 0; ship_tilt = SHIP_FRAME_LEVEL; ufo_tilt = UFO_FRAME_LEVEL;
+    cube_mirror = turn_was = 0; ship_tilt = SHIP_FRAME_LEVEL; ufo_tilt = UFO_FRAME_LEVEL;
     cam_portal_y = 0;
     player_init(&player, 0, 240);
     player.orb_buffered = 0;
@@ -110,7 +113,7 @@ int main(void) {
     outportb(0x04, SPR_TAB0 >> 9);
     outportb(0x14, 1);
     memset((void *)PALETTES, 0, 512);
-    for (uint8_t i = 0; i < 16; i++) ((uint16_t *)(PALETTES + 256))[i] = ws_spr_pal[i];
+    for (uint8_t i = 0; i < 16; i++) ((uint16_t *)(PALETTES + 256 + 32))[i] = ws_spr_pal[i];   // (HUD_PAL)
     memset((void *)TILES, 0, 0x8000);
     memset((void *)WAVES, 0, 64);
     BANK1(ws_start_bank);
@@ -120,6 +123,8 @@ int main(void) {
     outportw(0x88, 0); outportw(0x8A, 0);
     outportb(0x90, 0x88);               // the fourth channel: noise (music.c has the others)
     outportb(0x91, 0x09 | WS_SOUND_OUT_CTRL_SPEAKER_VOLUME_400);  // (the speaker: 8 bits of left + right, one full channel fits)
+    outportb(0x09, 0); outportb(0x0B, 143);     // the windows: full height
+    outportb(0x0D, 0); outportb(0x0F, 143);
     ws_int_set_handler(WS_INT_VBLANK, vbl);
     ws_int_enable(WS_INT_ENABLE_VBLANK);
     ia16_enable_irq();

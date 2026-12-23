@@ -31,6 +31,7 @@ extern struct AnimTile { uint16_t to, from; uint8_t bank; } anim_tab[];
 // what the vblank interrupt puts on the screen once `go` is set
 extern volatile uint8_t go, vbl_n;
 extern uint8_t v_x1, v_y1, v_x2, v_y2;
+extern uint8_t v_ctl, v_wl, v_wr;       // the layers shown, the opening of the mirror portals' curtain (first, last x)
 extern uint8_t pal_on;                  // the colours at pal_q have changed
 extern uint16_t drops;                  // frames shown twice (for the tests)
 
@@ -44,15 +45,18 @@ static inline void put(int16_t x, int16_t y, uint16_t w) {
     spr_n++;
 }
 #define FRONT 0x2000u
+#define HUD_PAL 0x0200u                 // the colours of what stays out of the curtain's fade
 #define FIX(n) ((FIX_AT + (n)) | FRONT)
 
 // n bytes (even, also the addresses) from ROM window seg (2, 3) to RAM
 static inline void dma(uint16_t to, uint8_t seg, uint16_t from, uint16_t n) {
+    __asm__ volatile ("" ::: "memory");
     outportw(0x40, from);
     outportb(0x42, seg);
     outportw(0x44, to);
     outportw(0x46, n);
     outportb(0x48, 0x80);
+    __asm__ volatile ("" ::: "memory");
 }
 
 // music (music.c)
@@ -65,7 +69,8 @@ void mus_stop(void);
 void mus_go(void);                      // on after mus_stop
 void mus_tick(void);
 
-void level_start(uint8_t n);
+extern uint8_t level_pick;               // the level level_start starts
+void level_start(void);
 void death_show(void);
 void view_set(void);
 void records_load(void);
@@ -73,7 +78,21 @@ void column_put(uint16_t c);
 uint8_t band_for(uint16_t y);
 void frame_show(void);                  // the sprites and scroll values are ready: on the screen, and wait for that
 void screen_draw(void);
+void sky_draw(void);
+void swaps_again(void);
 uint8_t buttons(void);
+
+// mirror.c: the mirror portals' curtain
+extern uint8_t fx, fx_up;               // state; colours ready in fx_pal (1: background, 2: sprites)
+extern uint16_t fx_pal[32];
+#define FX_IDLE 0
+#define FX_CLOSE 1u
+#define FX_LOAD 2u                      // closed, one colour: the mirrored map is drawn
+#define FX_OPEN 3u
+void fx_frame(void);
+void fx_reset(void);                    // a level's start: no curtain
+void fx_cancel(void);                   // death: as it would be after it
+void fx_sprites(uint8_t hud);           // the first `hud` ones are never covered
 
 // hud.c
 extern uint16_t attempt_count;
