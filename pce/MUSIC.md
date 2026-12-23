@@ -55,3 +55,9 @@ interrupt comes 6991 times a second and counts the song's ticks off itself, so t
 wait while a sample plays (both use channel 3).
 
 Practice mode plays `StayInsideMe.fur`; it goes on over deaths.
+
+## In step with the level
+
+A late frame or a mirror portal (5-6 frames without a picture) holds the level up, so the song waits too: `mus_ahead` in
+music.s counts the time the song has played minus the pictures the level has made; while it is ahead, timer interrupts
+don't count. They stay within 2 frames of each other in all levels. Not in menus and practice mode.

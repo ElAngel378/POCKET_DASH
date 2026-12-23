@@ -14,6 +14,8 @@
 .export mus_init, mus_play, mus_stop, mus_irq
 .exportzp mus_vol, mus_ended
 .export smp_start
+.exportzp mus_ahead
+.import plain, _practice
 .exportzp smp_on, smp_ptr, smp_bank
 .import song_bank, song_step, song_whole, song_split
 .import song_ptr_lo, song_ptr_hi, song_rot_lo, song_rot_hi
@@ -48,6 +50,7 @@ chan:      .res 1
 mus_ended: .res 1               ; 1 once a song without a loop is over
 tmp:       .res 2
 mus_on:    .res 1
+mus_ahead: .res 3               ; how far the song is ahead of the level, in 1/256 of the timer's 1024 cycles, + AHEAD
 mus_sel:   .res 1               ; the channel the player works on: a sample's interrupt may come in between
 smp_on:    .res 1
 smp_ptr:   .res 2               ; two values a byte, high one first: 1-15, 0 ends
@@ -105,6 +108,10 @@ mus_play:
         pla
         tay
         stz mus_ended
+        stz mus_ahead
+        lda #AHEAD
+        sta mus_ahead+1
+        stz mus_ahead+2
         lda song_bank,y
         sta bank
         lda song_step,y
@@ -143,6 +150,32 @@ mus_play:
         lda #1
         sta mus_on
         sta TMR_ON
+        rts
+
+; In a level the song keeps to it: every picture takes its time off `mus_ahead` (engine.s `work`), every interrupt adds
+; its own. Carry: the song is ahead (a late frame, a mirror portal), so this interrupt doesn't count.
+AHEAD = 240                     ; it swings from there down to 0, + 15 for interrupts that come late
+in_step:
+        lda plain
+        ora _practice           ; (its song goes on over deaths)
+        bne @go
+        lda mus_ahead
+        clc
+        adc step
+        tax
+        lda mus_ahead+1
+        adc whole
+        tay
+        lda mus_ahead+2
+        adc #0
+        beq @ok
+        bpl @wait
+@ok:    sta mus_ahead+2
+        sty mus_ahead+1
+        stx mus_ahead
+@go:    clc
+        rts
+@wait:  sec
         rts
 
 smp_start:                      ; (interrupts off)
@@ -225,7 +258,10 @@ smp_irq:
         lda whole
         adc #0
         sta smp_left
-        dec left
+        jsr in_step
+        bcc :+
+        jmp irq_out
+:       dec left
         beq :+
         jmp irq_out
 :       inc smp_tick
@@ -260,7 +296,10 @@ mus_irq:
         phx
         phy
         sta IRQ_ACK
-        dec left
+        jsr in_step
+        bcc :+
+        jmp irq_timer
+:       dec left
         beq irq_tick
         jmp irq_timer
 

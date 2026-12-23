@@ -16,7 +16,10 @@
 .include "pce.inc"
 .include "game.inc"             ; banks and VRAM places, from build_game.py
 .import mus_init, mus_play, mus_stop, mus_irq, smp_start
-.importzp smp_on, smp_ptr, smp_bank
+.importzp smp_on, smp_ptr, smp_bank, mus_ahead
+FRAME = 116 * 256 + 106         ; a picture's time (119210 cycles) in the song's timer (1024 cycles), * 256
+.export plain
+.import _paused
 .exportzp _smp_on = smp_on, _smp_ptr = smp_ptr, _smp_bank = smp_bank
 .export _smp_start = smp_start, _wait_still
 .import slot_lo, slot_hi, block_lo, block_hi, strip_lo, strip_hi, group_at, row6, reverse, levels
@@ -1142,6 +1145,20 @@ main:   stz idle
         inc idle
         bra @w
 work:   stz flag
+        lda _paused
+        bne :+
+        sei                     ; the level goes on a picture: so may the song (music.s)
+        lda mus_ahead
+        sec
+        sbc #<FRAME
+        sta mus_ahead
+        lda mus_ahead+1
+        sbc #>FRAME
+        sta mus_ahead+1
+        bcs @k
+        dec mus_ahead+2
+@k:     cli
+:
         lda #100
         sec
         sbc idle
