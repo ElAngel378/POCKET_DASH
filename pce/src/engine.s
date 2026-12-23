@@ -63,6 +63,17 @@ most:    .res 1
 drops:   .res 1
 starved: .res 1                 ; tiles that found no slot
 seed:    .res 2
+spins:    .res 2
+tiles:    .res 2                ; the level's
+spin_ph:  .res 1
+rstep:    .res 1
+colp:     .res 2                ; where the columns' numbers are
+heavy:    .res 1                ; a row came in or went this frame
+spin_add: .res 2                ; 0 for picture 1
+spin_t:   .res 1                ; frames of this picture
+spin_at:  .res 1                ; the next slot to look at
+_win_next: .res 1               ; 1: `cx` is one more than the last time and `cy` the same
+.exportzp _win_next
 ; the tile being placed
 tx:      .res 2
 ty:      .res 1
@@ -372,6 +383,7 @@ _win:   .res 32
 _cx:    .res 2
 _cy:    .res 1
 .segment "CODE"
+.segment "TABLES"
 _load_window:
         tma #1<<2
         pha
@@ -389,8 +401,13 @@ _load_window:
         lda _cx+1
         rol
         sta tx+1
-        clx
+        lda _win_next
+        beq @all
+        tii _win + 16, _win, 16
+        bra @2
+@all:   clx
         jsr @col
+@2:
         lda tx
         clc
         adc #2
@@ -442,6 +459,7 @@ _load_window:
         dec n
         bne @c
         rts
+.segment "CODE"
 
 ; Picture A (tables pic_lo, pic_hi) at _sx, _sy (signed, on the screen): its sprites go to `_satb`
 .export _sx, _sy, _flip
@@ -1125,6 +1143,7 @@ work:   stz flag
         jmp turn_over
 :       jsr places
         jsr stream
+        jsr spin
         lda _brick
         beq :+
         jsr brick_out
@@ -1291,10 +1310,12 @@ cam_col:
         rts
 
 ; One thing a frame: a column comes in, one goes, a row goes or comes; two when a row is about to show
-stream: lda owed                ; the row that comes for one that has gone, before any column
+stream: stz heavy
+        lda owed                ; the row that comes for one that has gone, before any column
         beq :+
         lda owed_row
         stz owed
+        inc heavy
         jsr add_row
         bra @soon
 :       jsr cam_col
@@ -1317,6 +1338,7 @@ stream: lda owed                ; the row that comes for one that has gone, befo
         sta tx
         lda cr+1
         sta tx+1
+        inc heavy
         jsr add_col
         bra @soon
 @old:   lda t1                  ; the first column has left the screen, also the picture still shown:
@@ -1339,7 +1361,6 @@ stream: lda owed                ; the row that comes for one that has gone, befo
         inc cl+1
 @soon:  jsr cam_row             ; does a row have to come in now all the same?
         cmp wt
-        beq @up2
         bcc @up2
         sec
         sbc wt
@@ -1356,15 +1377,21 @@ stream: lda owed                ; the row that comes for one that has gone, befo
         jmp add_row
 @rows:  jsr cam_row
         cmp wt
-        beq @up
-        bcc @up
+        beq @up3
+        bcc @up3
         sec
         sbc wt
         cmp #3
         bcs @down
         rts
+@up3:   jsr @up
+        jsr cam_row             ; the new row is in sight already
+        cmp wt
+        beq @now
+        rts
 @up:    lda wt
         beq @x
+        inc heavy
         clc
         adc #WIN - 1
         jsr drop_row
@@ -1372,6 +1399,7 @@ stream: lda owed                ; the row that comes for one that has gone, befo
         lda wt
         bra @owe
 @down:  lda wt
+        inc heavy
         jsr drop_row
         inc wt
         lda wt
@@ -1401,8 +1429,18 @@ col_ptr:
         rts
 :       lda tx
         and #$FE
-        sta col2
+        clc                     ; which of the different columns it is
+        adc colp
+        sta t0
         lda tx+1
+        adc colp+1
+        sta t0+1
+        lda lv_index
+        map 2
+        lda (t0)
+        sta col2
+        ldy #1
+        lda (t0),y
         sta col2+1
         rts
 
@@ -1452,32 +1490,154 @@ part_ptr:
 
 ; where the index has each 8 rows' words
 parts_init:
+        lda lv_index
+        map 2
         lda lv_index+1
         sta t0
         lda lv_index+2
         ora #$40
         sta t0+1
+        lda (t0)
+        sta spins
+        ldy #1
+        lda (t0),y
+        sta spins+1
+        iny
+        lda (t0),y
+        sta tiles
+        iny
+        lda (t0),y
+        sta tiles+1
+        iny
+        lda (t0),y              ; the different columns * 2
+        sta t1
+        iny
+        lda (t0),y
+        sta t1+1
+        stz spin_t
+        lda #2
+        sta spin_ph
+        jsr spin_next
+        lda t0
+        clc
+        adc #8
+        sta colp
+        lda t0+1
+        adc #0
+        sta colp+1
+        lda lv_w                ; after the 8 bytes and a word a column
+        asl
+        tax
+        lda lv_w+1
+        rol
+        tay
+        txa
+        clc
+        adc #8
+        bcc :+
+        iny
+        clc
+:       adc t0
+        sta t0
+        tya
+        adc t0+1
+        sta t0+1
         clx
 @p:     lda t0
         sta part_lo,x
         clc
-        adc lv_w
+        adc t1
         sta t0
         lda t0+1
         sta part_hi,x
-        adc lv_w+1
-        sta t0+1
-        lda t0
-        clc
-        adc lv_w
-        sta t0
-        lda t0+1
-        adc lv_w+1
+        adc t1+1
         sta t0+1
         inx
         cpx #8
         bne @p
         rts
+
+; The tiles 1 .. `spins` turn: their pictures 2 and 3 lie `spin_add` further. Every SPIN_FRAMES frames the slots with
+; one get the next, a few a frame.
+SPIN_FRAMES = 6
+.segment "CODE"
+spin_next:
+        stz spin_at
+        ldx spin_ph
+        inx
+        cpx #3
+        bcc :+
+        clx
+        stz spin_add
+        stz spin_add+1
+:       stx spin_ph
+        dex
+        bmi @x                  ; 0
+        bne @2
+        lda tiles
+        sta spin_add
+        lda tiles+1
+        sta spin_add+1
+        rts
+@2:     lda spin_add
+        clc
+        adc spins
+        sta spin_add
+        lda spin_add+1
+        adc spins+1
+        sta spin_add+1
+@x:     rts
+
+spin:   lda spins
+        ora spins+1
+        beq @x
+        inc spin_t
+        lda heavy               ; (no time, but not for ever)
+        beq :+
+        lda spin_t
+        cmp #16
+        bcc @x
+:       ldx spin_at
+        beq @wait
+@go:    lda #12                 ; tiles, slots a frame at most
+        ldy #64
+        bit busy                ; (over 63 %)
+        bvs @few
+        lda #32
+        ldy #128
+@few:   sta n
+@s:     lda sref,x
+        beq @n
+        lda spins               ; number <= spins?
+        cmp slo,x
+        lda spins+1
+        sbc shi,x
+        bcc @n
+        lda slo,x
+        sta tw
+        lda shi,x
+        sta thi
+        phy
+        jsr tile_up
+        ply
+        dec n
+        beq @cut
+@n:     inx
+        beq @cut2
+        dey
+        bne @s
+        stx spin_at
+@x:     rts
+@cut:   inx
+@cut2:  stx spin_at
+        rts
+@wait:  lda spin_t
+        cmp #SPIN_FRAMES
+        bcc @x
+        stz spin_t
+        jsr spin_next
+        clx
+        bra @go
 
 ; the map column of level column tx, the cells its tiles are in
 bat_col:
@@ -1754,13 +1914,34 @@ new_slot:
         sta slo,x
         lda thi
         sta shi,x
-        sta t0+1                ; the tile's place: (tile - 1) * 16 from the level's first
-        lda tw
+        jsr tile_up
+        jmp block_up
+
+; tile thi, tw into slot X (planes 2 and 3)
+tile_up:
+        lda thi
+        sta t0+1                ; its place: (tile - 1) * 16 from the level's first
+        lda spins
+        cmp tw
+        lda spins+1
+        sbc thi
+        bcc @same
+        lda spin_add            ; one that turns: as it is now
+        clc
+        adc tw
+        tay
+        lda spin_add+1
+        adc thi
+        sta t0+1
+        tya
+        bra @n
+@same:  lda tw
+@n:     cmp #0
         bne :+
         dec t0+1
 :       dea
         tay
-        asl t0+1                ; (its high part: at most 3)
+        asl t0+1                ; (its high part: at most 15)
         asl t0+1
         asl t0+1
         asl t0+1
@@ -1811,7 +1992,7 @@ new_slot:
         sta a:VDC_HI
         iny
 .endrepeat
-        bra @block
+        rts
 @rev:   phx
 @r:     lda (t0),y
         tax
@@ -1826,7 +2007,10 @@ new_slot:
         cpy #16
         bne @r
         plx
-@block: lda block_lo,x          ; its block gets the piece of background of its cell
+        rts
+
+block_up:
+        lda block_lo,x          ; its block gets the piece of background of its cell
         sta b0
         lda block_hi,x
         sta b0+1
@@ -2070,20 +2254,29 @@ drop_col:
 
 ; row A leaves the window, comes in
 drop_row:
-        jsr row_start
-@c:     jsr bat_col
+        sta ty
+        jsr row_span
         lda ty
         and #63
+        sta ty
         jsr read_at
-        ldx a:VDC_LO
+@c:     ldx a:VDC_LO
         lda a:VDC_HI
         and #$0F
         cmp #>(V_SLOTS >> 4)
         bne :+
         unref
-:       jsr row_next
-        bcc @c
+:       lda bc                  ; the map goes round
+        ina
+        and #63
+        sta bc
+        bne :+
+        lda ty
+        jsr read_at
+:       dec n
+        bne @c
         rts
+ROWBUF = $2150                  ; between the C code's stack and the processor's
 add_row:
         jsr row_start
         tax
@@ -2091,6 +2284,17 @@ add_row:
         sta y6
         lda lv_cells
         map 4
+        jsr row_span
+        ldy #2                  ; the words in the order of the map
+        cla
+        ldx mirror
+        beq :+
+        lda n
+        dea
+        asl
+        ldy #<-2
+:       sta ci
+        sty rstep
         jsr col_ptr
         bra @t
 @c:     lda tx
@@ -2100,15 +2304,55 @@ add_row:
 @t:     jsr bat_col
         jsr fetch
         jsr resolve
-        lda ty
-        and #63
-        jsr map_at
+        ldx ci
         lda out
-        sta a:VDC_LO
+        sta ROWBUF,x
         lda out+1
-        sta a:VDC_HI
+        sta ROWBUF+1,x
+        txa
+        clc
+        adc rstep
+        sta ci
         jsr row_next
         bcc @c
+        jsr row_span
+        lda ty
+        and #63
+        sta ty
+        jsr map_at
+        clx
+@w:     lda ROWBUF,x
+        sta a:VDC_LO
+        inx
+        lda ROWBUF,x
+        sta a:VDC_HI
+        inx
+        lda bc
+        ina
+        and #63
+        sta bc
+        bne :+
+        phx
+        lda ty
+        jsr map_at
+        plx
+:       dec n
+        bne @w
+        rts
+; how many tiles a row of the window has: n; bc: the first one's column in the map
+row_span:
+        lda cr
+        sec
+        sbc cl
+        ina
+        sta n
+        lda cl
+        ldx mirror
+        beq :+
+        lda cr
+:       and #63
+        eor mirror
+        sta bc
         rts
 row_start:
         sta ty

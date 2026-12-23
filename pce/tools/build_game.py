@@ -111,8 +111,14 @@ def add_level(rom, p, songs):
     rom.align(16)
     start = len(rom.data)
     rom.data += d["columns"]
-    index = b""                 # the address in page 2 (a multiple of 8) + how many banks further on
-    for r in p["refs"]:
+    # the tiles that turn, all tiles, how many different columns * 2; which of them each column is, * 2; then for those the
+    # parts of rows 0-7, 8-15, ...: the address in page 2 (a multiple of 8) + how many banks further on
+    columns = list(zip(*(p["refs"][i:i + w] for i in range(0, len(p["refs"]), w))))
+    number = {}
+    which = [number.setdefault(c, len(number)) for c in columns]
+    index = b"".join((2 * v).to_bytes(2, "little") for v in [0, 0, 0, 0] + which)
+    index = p["spin"].to_bytes(2, "little") + p["count"].to_bytes(2, "little") + (2 * len(number)).to_bytes(2, "little") + index[6:]
+    for r in (c[k] for k in range(len(columns[0])) for c in number):
         at = start % PAGE + r
         assert at // PAGE < 8
         index += (0x4000 + at % PAGE + at // PAGE).to_bytes(2, "little")
@@ -276,6 +282,13 @@ def main():
         objs_.append(OUT / f"game_{src.stem}.o")
         subprocess.run([CC65 / "ca65.exe", "-g", "--cpu", "huc6280", "-I", OUT, "-I", PCE / "src", "-l", OUT / f"game_{src.stem}.lst", src, "-o", objs_[-1]], check=True)
     subprocess.run([CC65 / "ld65.exe", "-C", OUT / "game.cfg", *objs_, LIB, "-o", OUT / "game_x.bin", "-m", OUT / "game.map", "-Ln", OUT / "game.lbl"], check=True)
+    # ca65 takes a zero page variable that is used before its line in the file for an absolute one: $00xx, the video chip
+    zp = {l.split()[2][1:] for l in (OUT / "game.lbl").read_text().splitlines() if int(l.split()[1], 16) < 256}
+    for lst in OUT.glob("game_*.lst"):
+        for l in lst.read_text(errors="replace").splitlines():
+            m = re.match(r"[0-9A-F]{6}r \d+ +([0-9A-F]{2}) rr rr +(?:@?\w*:)? *\w{3} +(\w+)", l)
+            if m and m[2] in zp and m[1] not in ("20", "4C"):
+                raise SystemExit(f"{lst.name}: zero page variable used before it is declared: {l.strip()}")
     out = b"".join((OUT / f"game_{i}.bin").read_bytes() for i in range(4)) + rom.data
     size = 1 << 18
     while size < len(out):

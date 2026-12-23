@@ -9,10 +9,12 @@ goes by (engine.s, "slots"), so nothing here depends on the way through the leve
 
 Blob: parts one after the other, each found by its offset (level header, build_game.py):
     columns   the parts: a cell number per row, lowest byte; with more than 256 cells the high bytes follow
-    index     where each column's part for rows 0-7 is, then rows 8-15, ... (build_game.py makes it 2 bytes each)
+    index     which of the different columns each one is; for those, where the part for rows 0-7 is, then rows 8-15, ...
+              (build_game.py)
     cells     8 bytes a cell: its tiles as words (top left, top right, bottom left, bottom right)
     kinds     a byte a cell: its collision, a number in the game's list of kinds
-    tiles     16 bytes a tile (bit planes 2 and 3), from tile 1 on
+    tiles     16 bytes a tile (bit planes 2 and 3), from tile 1 on; the first `spin` turn: their second pictures follow after
+              all tiles, then their third ones
     colours   steps: camera x, how many of the level's different colours change, for each its number * 2 and
               the colour; $FFFF ends
     palettes  for each colour of the background palettes: which of a step's colours, * 2
@@ -102,21 +104,24 @@ def pack(name):
     ids, tiles, word = {}, [], {None: 0, 0: 0}
     for k, n in where.items():
         word[k] = FIXED | n | len(sets) << 12
-    for t in sorted(looks):
+    for t in sorted(looks, key=lambda t: (-len(t), t)):
         f = fixed[t]
         s = next(i for i, s in enumerate(sets) if set(f) - {None} <= set(s))
-        d = C.planes(tuple(0 if r is None else (sets[s].index(r) + 1) * 4 for r in f), 2)
-        if d not in ids:
+        d = tuple(0 if r is None else (sets[s].index(r) + 1) * 4 for r in f)
+        d = tuple(C.planes(d[i:i + 64], 2) for i in range(0, len(d), 64))
+        if d not in ids:                                # (those that turn come first: longest looks)
             tiles.append(d)
             ids[d] = len(tiles)
         word[t] = ids[d] | s << 12 | (0 if see & set(t) else STATIC)
     for t in looks:
-        if 0 < sum(v in see for v in t) <= BARELY:
+        if 0 < sum(v in see for v in t) * 64 / len(t) <= BARELY:
             word[t] |= STATIC
     still = still_tiles(grid, word, {t: sum(v in see for v in t) for t in looks})
     for t in still:
         word[t] |= STATIC
-    if len(tiles) > 1023:
+    spin = sum(len(d) > 1 for d in tiles)
+    turned = [d[f] for f in range(1, A.GO.SPIN_FRAMES) for d in tiles[:spin]]
+    if len(tiles) > 1023 or len(tiles) + len(turned) > 4095:
         raise SystemExit(f"{name}: {len(tiles)} tiles")
 
     cells, columns, index = {(0, 0, 0, 0, (0, 0)): 0}, {}, []
@@ -153,10 +158,10 @@ def pack(name):
         raise SystemExit(f"{name}: {len(kinds)} colours at once")
     obj = b"".join(x.to_bytes(2, "little") + y.to_bytes(2, "little") + bytes([o]) for x, y, o in objects(name)) + b"\xff" * 5
     return dict(
-        name=name, w=w, h=h, wide=wide, refs=refs, sets=sets, steps=steps, grid=grid, word=word, still=len(still), places=len(place),
+        name=name, w=w, h=h, wide=wide, refs=refs, sets=sets, steps=steps, grid=grid, word=word, still=len(still), spin=spin, count=len(tiles), places=len(place),
         kinds=[k[4] for k in cells],
         parts=dict(columns=data, index=b"".join(r.to_bytes(3, "little") for r in refs),
-                   cells=b"".join(v.to_bytes(2, "little") for k in cells for v in k[:4]), tiles=b"".join(tiles),
+                   cells=b"".join(v.to_bytes(2, "little") for k in cells for v in k[:4]), tiles=b"".join([d[0] for d in tiles] + turned),
                    colours=bytes(hues) + b"\xff\xff", palettes=bytes(2 * k for k in place), objects=obj))
 
 

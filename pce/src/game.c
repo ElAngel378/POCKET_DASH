@@ -813,11 +813,12 @@ typedef struct {
 point point_ram;                /* one of them; all are in VRAM, V_FREE */
 #define pt (&point_ram)
 static u8 points;
-static u16 point_x[POINTS], point_y[POINTS];
+static u16 point_x[POINTS], point_y[POINTS], point_last;
 
 static void point_add(void)
 {
     static u8 i;
+    point_last = px;
     if (points == POINTS) {                             /* the oldest makes room */
         for (i = 1; i < POINTS; ++i) {
             v_to = V_FREE + (i << 4);
@@ -846,7 +847,7 @@ static void point_back(void)
 {
     v_to = V_FREE + ((points - 1) << 4);
     vram_point(0);
-    px = pt->px; y_base = pt->y_base; cam_py = pt->cam_py; portal_y = pt->portal_y;
+    point_last = px = pt->px; y_base = pt->y_base; cam_py = pt->cam_py; portal_y = pt->portal_y;
     wy = pt->wy; vel = pt->vel;
     acc_w = pt->acc; drift = pt->drift;
     mode = pt->mode; mini = pt->mini; flipped = pt->flipped; mirrored = pt->mirrored;
@@ -943,6 +944,7 @@ void game_start(void)
     for (i = 0; i < 128; ++i) activated[i] = 0;
     new_song = !practice || attempts == 1;
     if (new_song) beat_start();
+    point_last = 0;
     if (points) {
         point_back();
         camy = cam_py - top_px;
@@ -976,9 +978,10 @@ u8 game_frame(void)
     sfx_tick();
     if (paused) {
         if (pad & PAD_UP && pause_at) --pause_at;
-        if (pad & PAD_DOWN && pause_at < 2) ++pause_at;
+        if (pad & PAD_DOWN && pause_at < 2 + practice) ++pause_at;
         if (pad & (PAD_RUN | PAD_I)) {
             if (pad & PAD_RUN || !pause_at) { paused = 0; music_pause(0); }
+            else if (pause_at == 3) { settings[3] ^= 1; save_store(); }
             else {
                 if (pause_at == 2) record();
                 return pause_at;
@@ -1063,6 +1066,7 @@ u8 game_frame(void)
     }
     cx = px >> 4;
     if (!cached_ok || cx != cached_col) {
+        win_next = cached_ok && cx == cached_col + 1;
         cached_col = cx;
         cached_ok = 1;
         cy = (u8)(y_base >> 4) - (64 - lv_h);
@@ -1072,7 +1076,11 @@ u8 game_frame(void)
     player_update();
     if (noclip && dead) { dead = 0; ++hits; }
     if (dead) { if (!practice) song_stop(); sfx(SFX_CRASH); record(); }
-    else camera();
+    else {
+        camera();
+        /* by itself every 140 pixels, on the ground or as a ship (settings[3]: 1 = not) */
+        if (practice && !settings[3] && px > point_last + 140 && (mode == SHIP || on_ground)) point_add();
+    }
     cam = px > SCREEN_X ? px - SCREEN_X : 0;
     plx = px < SCREEN_X ? px : SCREEN_X;
     camy = cam_py - top_px;

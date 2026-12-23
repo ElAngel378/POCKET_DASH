@@ -50,7 +50,7 @@ def level(name):
     p = L.pack(name)
     grid = p["grid"] + [["edge" if not y else "fill"] * (2 * p["w"]) for y in range(C.GROUND_ROWS + 2)]
     h, w = len(grid), 2 * p["w"]
-    tiled = np.zeros((h * 8, w * 8), bool)
+    tiled, spin = np.zeros((2, h * 8, w * 8), bool)              # spin: what turns is not compared
     pal, obj, solid = np.zeros((h * 8, w * 8), np.int16), np.zeros((h * 8, w * 8), np.int16), np.zeros((h * 8, w * 8), bool)
     g = C.pattern("ground_preview.png", 64, 16)
     ground = {k: np.array(r) + 1 for k, r in {"edge": g[:8], "fill": g[8:], "edge turned": g[7::-1]}.items()}
@@ -64,22 +64,24 @@ def level(name):
                 tiled[at] = True
                 s = p["word"][t] >> 12
                 pal[at] = s
-                obj[at] = np.array([0 if r is None else 4 * (p["sets"][s].index(r) + 1) for r in fixed[t]]).reshape(8, 8)
+                obj[at] = np.array([0 if r is None else 4 * (p["sets"][s].index(r) + 1) for r in fixed[t][:64]]).reshape(8, 8)
+                spin[at] = len(t) > 64
             else:
                 pal[at], solid[at] = len(p["sets"]), True
                 obj[at] = ground[t][:, x % 8 * 8:x % 8 * 8 + 8]
-    return p, pal, obj, solid, tiled, np.array(C.pattern("parallax_preview.png", 64, 48))
+    return p, pal, obj, solid, tiled, spin, np.array(C.pattern("parallax_preview.png", 64, 48))
 
 
 def compare(name, cam, camy, drift, mirror, im):
     """-> (camera x, y, wrong pixels, first wrong line, {9-bit colour: RGB}, the wrong ones)"""
-    p, pal, obj, solid, tiled, back = level(name)
+    p, pal, obj, solid, tiled, spin, back = level(name)
     got = (im[..., 0] << 16 | im[..., 1] << 8 | im[..., 2])[TOP:TOP + VIEW]
     xs = np.arange(256) + cam
     view = np.ix_(np.arange(VIEW) + camy, np.minimum(xs, obj.shape[1] - 1))
-    o, s, pl, tl = obj[view], solid[view], pal[view], tiled[view]
+    o, s, pl, tl, sp = obj[view], solid[view], pal[view], tiled[view], spin[view]
     if mirror:
         o, s, pl, tl = o[:, ::-1], s[:, ::-1], pl[:, ::-1], tl[:, ::-1]
+        sp = sp[:, ::-1]
     b = back[np.ix_((np.arange(VIEW) + camy - camy * 5 // 8) % 48, (np.arange(256) + (-drift if mirror else drift)) % 64)]
     index = o + np.where(s, 0, b)
     steps = p["steps"]
@@ -102,6 +104,7 @@ def compare(name, cam, camy, drift, mirror, im):
                 val, k = np.unique(got[m], return_counts=True)
                 seen[c] = int(val[k.argmax()])
             wrong &= ~(m & (got == seen[c]))
+    wrong &= ~sp
     bad = int(wrong.sum())
     return cam, camy, bad, int(np.argmax(wrong.any(1))) if bad else -1, known, wrong
 

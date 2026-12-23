@@ -39,7 +39,18 @@ def cells(path):
 
 
 def cell_look(parts):
-    """the cell's four 8x8 quarters: 64 roles, None (only background) or a GROUND_ART name"""
+    """the cell's four 8x8 quarters: 64 roles, None (only background) or a GROUND_ART name. One with an object that
+    turns: the roles of its GO.SPIN_FRAMES pictures, one after the other"""
+    look = frame_look(parts, 0)
+    if any(LO.composer().moves(p) for p in parts):
+        more = [frame_look(parts, f) for f in range(1, GO.SPIN_FRAMES)]
+        for q, a in enumerate(zip(look, *more)):
+            if len(set(a)) > 1:
+                look[q] = sum((t or (0,) * 64 for t in a), ())
+    return look
+
+
+def frame_look(parts, frame):
     co = LO.composer()
     out = []
     for q in range(4):
@@ -51,7 +62,7 @@ def cell_look(parts):
             oq = ((cqx * 8 - dx) // 8, (cqy * 8 - dy) // 8)
             if oq not in LO.mask(key, GO.TRANSFORMS[tf]) or key in GO.INVISIBLE or hide and key in GO.GROUND_DECO:
                 continue
-            px = co.quarter(1, key, tf, oq)
+            px = co.quarter(1, key, tf, oq, frame)
             if px == compose.GROUND:
                 ground = GROUND_ART[key][cqy]
                 continue

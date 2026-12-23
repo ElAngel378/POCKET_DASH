@@ -63,6 +63,8 @@ extern u16 beat_at;             /* a song's beats: beat_read gets the pair there
 extern u8 beat_in, beat_d, beat_c, lv_song;
 void beat_read(void);
 
+extern u8 win_next;             /* 1: cx is one more than the last time and cy the same */
+#pragma zpsym("win_next")
 void load_window(void);
 void draw_objects(void);
 void __fastcall__ put_picture(u8 n);
