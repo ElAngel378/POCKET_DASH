@@ -61,7 +61,7 @@ uint8_t end_step(void) {
 #define LIFE 64u
 #define PARTICLES 16u
 static void end_put(int16_t x, int16_t y, uint16_t w) {
-    if (w && x > -8 && x < (int16_t)SCREEN_W && y > -8 - UP && y < 144 && spr_n < SPR_MAX) put(x, y, w);
+    if (w) put(x, y, w);
 }
 // From END_AHEAD px before the camera stops
 void end_particles(void) {

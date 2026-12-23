@@ -23,7 +23,7 @@ def gbc_tools():
 
 def level_names():
     import re
-    return re.findall(r"// (\w+)$", (NG / "gen" / "levels.c").read_text(), re.M)
+    return re.findall(r"// (\w+)$", (NG / "gen" / "levels.c").read_text().split("\n};")[0], re.M)
 
 
 def here(name, n):

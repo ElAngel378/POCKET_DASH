@@ -29,7 +29,7 @@ typedef struct {
 typedef struct { uint8_t kind, k; uint16_t to, from; uint8_t bank, pad; uint16_t n; } WsRec;    // 10 bytes
 typedef struct { uint16_t c; uint8_t r, kind; uint16_t look[2][4]; } WsSwap;    // kind 0: fades, 1: brick
 typedef struct { uint16_t x, y, states, kind; } WsObj;
-typedef struct { uint8_t bank, pad; uint16_t loop, first; } WsSong;    // its notes, from a bank's start; its samples: ws_samples from first on
+typedef struct { uint8_t bank, pad; uint16_t loop, first; } WsSong;    // its frames from `first` on; loop 0xFFFF: it ends
 typedef struct { uint16_t start, end, loop; uint8_t bank, pad; } WsSample;
 typedef struct { uint16_t at, bank; } WsCol;
 typedef struct { uint16_t at; uint8_t bank, pad; } WsIcon;              // its pictures, 128 bytes each: 48 of the cube, 24 of the mini cube

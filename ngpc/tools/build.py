@@ -33,7 +33,7 @@ def run(*cmd, stop=True):
 
 def data(names):
     """the generated files, if what they come from has changed"""
-    src = [f for d, p in ((ROOT / "levels" / "level_data", "*"), (ROOT / "ws" / "tools", "*.py"), (ROOT / "ws" / "art", "*.*"), (NG / "tools", "convert.py"),
+    src = [f for d, p in ((ROOT / "levels" / "level_data", "*"), (ROOT / "ws" / "tools", "*.py"), (ROOT / "ws" / "art", "*.*"), (NG / "tools", "convert.py"), (NG / "tools", "music_ngpc.py"), (NG / "music", "*"),
                           (ROOT / "src", "**/*.c"), (ROOT / "include", "*.h")) for f in d.glob(p) if f.is_file()]
     h = hashlib.sha256(" ".join(names).encode())
     for f in sorted(src):

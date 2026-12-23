@@ -16,6 +16,7 @@ class Emu:
     def __init__(self, rom=NG / "bin" / "POCKETDASH.ngc", sym=NG / "build" / "game.sym"):
         self.m = native.NativeMachine(Path(rom).read_bytes(), bios=BIOS)
         self.m.reset(real_bios=False)
+        self.m.set_timing_silicon()     # (as measured on the console: slower than the core's own)
         self.sym = {n: int(a, 16) for a, n in (l.split() for l in Path(sym).read_text().splitlines())} if Path(sym).exists() else {}
         self.keys = 0
 
@@ -36,7 +37,6 @@ class Emu:
             self.keys = keys
         for _ in range(frames):
             self.m.write(0xB0, bytes([self.keys]))
-            self.m.write(0x6F82, bytes([self.keys]))
             s = self.m.run_frames(1)
         return s
 

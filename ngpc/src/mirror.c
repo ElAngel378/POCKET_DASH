@@ -1,25 +1,27 @@
 // Mirror portals (the GBC's src/fade.c): the view closes like a curtain, sky from both edges to the middle, in 14 frames;
 // with every colour the sky's the mirrored map is drawn; then the colours come back in 8 frames. The curtain is the
-// console's windows: they cut off the level's layer and the sprites, behind them is the sky's layer.
+// console's windows: they cut off the level's layer and the sprites, around them is the sky's colour.
 #include "play.h"
 #include "settings.h"
+#include <string.h>
 
 #define CU_FRAMES 14u
-#define PER_FRAME 6u                    // columns of the mirrored map a frame
+
 
 uint8_t fx, fx_up;
 uint16_t fx_pal[PAL_N] __attribute__((aligned(2)));
 static uint8_t k;
 
+uint16_t mix_rb, mix_g, mix_t;
+void blend(uint16_t *d, const uint16_t *s, uint16_t n);     // (tools/lib.py)
 // n colours, t quarters of the way from the sky's to their own
 static void mix(uint8_t i, uint8_t n, uint16_t sky, uint8_t t) {
-    uint16_t rb = (sky & 0xF0Fu) * (4u - t), g = (sky & 0x0F0u) * (4u - t);
-    const uint16_t *s = lvl_pal + i;
-    uint16_t *d = fx_pal + i;
-    for (; n; n--) {
-        uint16_t c = *s++;
-        *d++ = ((((c & 0xF0Fu) * t + rb) >> 2) & 0xF0Fu) | ((((c & 0x0F0u) * t + g) >> 2) & 0x0F0u);
-    }
+    if (!t) { for (uint16_t *q = fx_pal + i; n; n--) *q++ = sky; return; }
+    if (t == 4u) { memcpy(fx_pal + i, lvl_pal + i, (uint16_t)n << 1); return; }
+    mix_rb = (sky & 0xF0Fu) * (4u - t);
+    mix_g = (sky & 0x0F0u) * (4u - t);
+    mix_t = t;
+    blend(fx_pal + i, lvl_pal + i, n);
 }
 static void colours(uint8_t t, uint8_t which) {
     uint16_t sky = lvl_pal[PAL_SKY];
@@ -40,7 +42,7 @@ void fx_reset(void) {
 static void map_go(void) {              // some columns of the mirrored map
     col_goal = (view >> 4) + AHEAD;
     if (col_goal > L.w) col_goal = L.w;
-    for (uint8_t n = PER_FRAME; n && col_next < col_goal; n--) column_put(col_next++);
+    for (uint8_t n = !k ? 4u : k == 1u ? 3u : 5u; n && col_next < col_goal; n--) column_put(col_next++);
 }
 void fx_cancel(void) {
     if (fx < FX_LOAD) return;
@@ -69,14 +71,14 @@ void fx_frame(void) {
             k = 0;
         } else {
             k++;
-            v_wl = k << 3;
-            v_wr = SCREEN_W - 1u - (k << 3);
+            v_wl = (uint16_t)k * (SCREEN_W / 2u) / CU_FRAMES;
+            v_wr = SCREEN_W - 1u - v_wl;
             return;
         }
     }
     if (fx == FX_LOAD) {
         if (k == 1u) sky_draw();        // (every colour is the sky's now: not seen)
-        else map_go();
+        map_go();
         k++;
         if (k < 3u || col_next < col_goal) return;
         if (L.n_swap) swaps_again();

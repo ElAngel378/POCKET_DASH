@@ -217,6 +217,7 @@ int main(void) {
     REG8(0x8030) = 0;                   // plane 1 in front
     REG8(0x8118) = 0x80;                // behind everything: colour 0
     memset((void *)SPRITES, 0, 256);
+    sound_start();
     menus_run();
     return 0;
 }

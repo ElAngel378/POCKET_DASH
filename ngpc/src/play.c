@@ -85,7 +85,7 @@ uint8_t anim_hi, anim_i, anim_f, anim_tick;
 uint8_t obj_tick, obj_f, coin_tick, coin_f;
 uint8_t act[256], lo_i;                 // touchable objects used; the first not yet left behind
 uint16_t vis_a, vis_b;                  // the same of the objects shown: the player's, decorations
-static uint8_t st_ofs[6];               // byte offset of the state shown, by object kind
+uint8_t st_ofs[6];               // byte offset of the state shown, by object kind
 
 // ---- tiles
 void records_load(void) {
@@ -156,18 +156,7 @@ void swaps_again(void) {
     for (uint8_t i = 0; i < broken_n; i++) swap_brick(i);
 }
 
-void column_put(uint16_t c) {
-    const WsCol __far *v = (const WsCol __far *)ROM0(L.vcol) + c;
-    uint16_t ids[16];
-    BANK1((uint8_t)v->bank);
-    const uint16_t __far *q = (const uint16_t __far *)ROM1(v->at) + (band - L.top);
-    for (uint8_t i = 0; i < 16; i++) ids[i] = *q++;
-    BANK1(L.b_cells);
-    for (uint8_t i = 0; i < 16; i++) {
-        const uint16_t __far *w = ROM1(L.cells + ids[i]);
-        cell_put(map_at(c, band + i), w[0], w[1], w[2], w[3]);
-    }
-}
+// (column_put: tools/lib.py)
 static void row_put(uint8_t r) {
     uint16_t c = (col_next > 16u) ? col_next - 16u : 0;
     for (; c < col_next; c++) {
@@ -214,26 +203,8 @@ static void map_columns_load(uint16_t c) {
 }
 
 // ---- objects
-static uint16_t draw_objects(uint16_t p) {
-    const WsObj __far *o = ROM0(p);
-    uint16_t left = (view > 48u) ? view - 48u : 0, right = view + SCREEN_W + 24u;
-    while (o->x < left) o++;
-    p = FP_OFF(o);
-    for (; o->x < right; o++) {
-        int16_t y = o->y - cam_py - end_sy;
-        if (y < -48 - UP || y > 168) continue;
-        int16_t x = o->x - view - end_sx;
-        const uint16_t __far *q = ROM0(*(const uint16_t __far *)ROM0(o->states + st_ofs[(uint8_t)o->kind]));
-        uint8_t n = (uint8_t)*q++;
-        if (spr_n + n > SPR_MAX) break;
-        for (; n; n--) {
-            uint16_t d = *q++, w = *q++;
-            int16_t sx = x + (int8_t)d, sy = y + (int8_t)(d >> 8);
-            if (sx > -8 && sx < (int16_t)SCREEN_W && sy > -8 - UP && sy < 144) put(sx, sy, w);
-        }
-    }
-    return p;
-}
+uint16_t draw_objects(uint16_t p);      // (tools/lib.py) those from p on that are on the screen; back: the first not yet left behind
+int16_t obj_x, obj_y;                   // the level's place on the screen for it
 
 // coins (sp_draw.c): one the player touches flies up for 40 frames
 uint8_t coins_taken, cf_t[COINS];
@@ -251,12 +222,10 @@ static void coins_fly(void) {
         if (++cf_t[k] >= 40u) { cf_t[k] = 0; continue; }
         int16_t x = cf_x[k] - view, y = (uint8_t)((cf_y[k] >> 8) - cam_py);
         if (y > 144) y -= 256;
-        const uint16_t __far *q = ROM0(*(const uint16_t __far *)ROM0(cf_def[k] + coin_f));
-        for (uint8_t n = (uint8_t)*q++; n && spr_n < SPR_MAX; n--) {
-            uint16_t d = *q++, w = *q++;
-            int16_t sx = x + (int8_t)d, sy = y + (int8_t)(d >> 8);
-            if (sx > -8 && sx < (int16_t)SCREEN_W && sy > -8 - UP && sy < 144) put(sx, sy, w);
-        }
+        const uint8_t __far *q = ROM0(*(const uint16_t __far *)ROM0(cf_def[k] + coin_f));
+        uint8_t n = *q;
+        for (q += 6; n; n--, q += 6)
+            put(x + (int8_t)q[2], y + (int8_t)q[3], (*(const uint16_t __far *)q & 0xC1FFu) | FRONT | (uint16_t)q[4] << 9);
     }
 }
 
@@ -362,12 +331,7 @@ static void player_draw(void) {
 }
 
 // all sprites from n on for the mirrored view
-static void sprites_turn(uint8_t n) {
-    for (uint16_t *s = spr + ((uint16_t)n << 1); n < spr_n; n++, s += 2) {
-        s[0] ^= HFLIP;
-        *(uint8_t *)(s + 1) = (uint8_t)(SCREEN_W - 8u) - *(uint8_t *)(s + 1);
-    }
-}
+void sprites_turn(uint8_t n);           // (tools/lib.py)
 
 void view_set(void) {
     view = (cam_px > PLAYER_X) ? cam_px - PLAYER_X : 0;
@@ -574,8 +538,12 @@ again:
         hud_attempt();
         if (practice) cp_draw();
         coins_fly();
-        vis_a = draw_objects(vis_a);
-        vis_b = draw_objects(vis_b);
+        obj_x = view + end_sx;
+        obj_y = cam_py + end_sy - UP;
+        if (fx != FX_LOAD) {            // (then the view is closed)
+            vis_a = draw_objects(vis_a);
+            vis_b = draw_objects(vis_b);
+        }
         if (max_scroll_px - cam_px <= END_AHEAD) end_particles();
         if (setting_trail && !fx) hud_trail();
         if (view_rev) sprites_turn(hud_n);

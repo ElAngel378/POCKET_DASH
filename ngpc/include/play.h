@@ -44,15 +44,8 @@ extern uint16_t drops;                  // frames shown twice (for the tests)
 // the sprites of this frame as the chip wants them: tile and flips, x, y; their palettes
 extern uint16_t spr[SPR_MAX * 2u];
 extern uint8_t spr_pal[SPR_MAX], spr_n;
-// a sprite's word: a map word's (tile, palette, flips), FRONT: before the level. (No `& 0x...`: the compiler would do it twice)
-static inline void put(int16_t x, int16_t y, uint16_t w) {
-    if (spr_n >= SPR_MAX) { spr_lost++; return; }
-    uint16_t *s = spr + ((uint16_t)spr_n << 1);
-    spr_pal[spr_n] = (uint8_t)(w >> 8) >> 1 & 15u;
-    s[0] = (w & 0xC1FFu) | ((w & FRONT) ? 0x1800u : 0x1000u);
-    s[1] = (uint16_t)(uint8_t)(y + UP) << 8 | (uint8_t)x;
-    spr_n++;
-}
+// a sprite at x, y of the GBC's screen, unless it is outside: a map word (tile, palette, flips), FRONT: before the level (tools/lib.py)
+void put(int16_t x, int16_t y, uint16_t w);
 #define HFLIP 0x8000u
 extern const uint16_t __far fix_words[];
 #define FIX(n) (fix_words[n] | FRONT)
@@ -74,6 +67,7 @@ void mus_go(void);                      // on after mus_stop
 void mus_tick(void);
 void mus_levels(uint8_t *out);          // 4 bars, 0..15
 extern volatile uint8_t mus_out;        // the output runs: mus_tick goes on
+void sound_start(void);                 // the second processor's program
 extern volatile uint8_t sfx_on;         // a recording plays
 #define SFX_ALONE 110u
 #define SFX_OVER 60u                    // over a song, which gets quieter

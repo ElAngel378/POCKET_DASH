@@ -68,7 +68,7 @@ void hud_attempt(void) {
     if (x + (att_n << 3) <= 0 || view_rev) { att_on = 0; return; }
     if (y <= -8 - UP || y >= 144) return;
     for (uint8_t i = 0; i < att_n; i++, x += 8)
-        if (att_t[i] != 255u && x > -8 && x < (int16_t)SCREEN_W) put(x, y, FIX(att_t[i]));
+        if (att_t[i] != 255u) put(x, y, FIX(att_t[i]));
 }
 
 // ---- trail
@@ -136,7 +136,7 @@ void hud_trail(void) {
         p->x -= TRAIL_SPEED;
         int16_t y = p->y - cam_py;
         if (p->x <= -8 || y <= -8 - UP || y >= 144) { p->life = 0; continue; }
-        if (spr_n < SPR_MAX) put(p->x, y, (p->life < 7u) ? DEATH(7) : DEATH(5));
+        put(p->x, y, (p->life < 7u) ? DEATH(7) : DEATH(5));
     }
 }
 
@@ -145,13 +145,13 @@ const int8_t death_shake[6][2] = { {2, 1}, {-2, -1}, {1, -1}, {-1, 1}, {1, 0}, {
 static void death_put(int8_t dx, int8_t dy, uint16_t w) {
     int16_t x = hud_px + 8 + dx, y = hud_py + 8 + dy;
     if (view_rev) x = SCREEN_W - 8 - x;
-    if (x > -8 && x < (int16_t)SCREEN_W && y > -8 - UP && y < 144) put(x, y, w);
+    put(x, y, w);
 }
 void death_burst(int16_t x, int16_t y, uint8_t f) {      // the squares alone, from a disc of LEVEL COMPLETE
     for (uint8_t i = 0; i < 12u; i++) {
         int16_t px = x + particle_trajectories[i][f][0], py = y + particle_trajectories[i][f][1];
         uint8_t t = (f >= 24u) ? 7u : (f >= 13u) ? 5u + (i & 1u) : 3u + (i & 1u);
-        if (px > -8 && px < (int16_t)SCREEN_W && py > -8 - UP && py < 144 && spr_n < SPR_MAX) put(px, py, DEATH(t));
+        put(px, py, DEATH(t));
     }
 }
 void death_sprites(uint8_t f) {
