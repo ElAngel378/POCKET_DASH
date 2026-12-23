@@ -83,6 +83,7 @@ void slot_start_music(void) BANKED {
     uint16_t have = 0, t = (_cpu == CGB_TYPE && !fur_half)
         ? (uint16_t)((uint16_t)fur_tbase << 6) + (fur_tfrac >> 8)
         : (uint16_t)((uint16_t)fur_tbase << 7) + (fur_tfrac >> 7);
+    uint8_t sides = 0xFF;
     disable_interrupts();
     NR51_REG = 0;
     while (frames-- && fur_playing) {
@@ -90,12 +91,13 @@ void slot_start_music(void) BANKED {
         while (have >= t) {
             have -= t;
             fur_tick();
+            if (NR51_REG) { sides = NR51_REG; NR51_REG = 0; }   // (the song sets it too)
             music_ticks++;
             if (fur_end && music_ticks >= fur_end) { fur_playing = 0; break; }
         }
     }
     fur_beats_poll();
-    NR51_REG = 0xFF;
+    NR51_REG = sides;
     TIMA_REG = TMA_REG;
     IF_REG &= ~TIM_IFLAG;
     enable_interrupts();
