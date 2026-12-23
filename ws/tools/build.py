@@ -33,7 +33,7 @@ def run(*cmd):
 
 def data(names):
     """the generated files, if what they come from has changed"""
-    src = [f for d, p in ((ROOT / "levels" / "level_data", "*"), (ROOT / "music" / "Furnace", "*.fur"), (WS / "tools", "*.py"),
+    src = [f for d, p in ((ROOT / "levels" / "level_data", "*"), (ROOT / "music" / "Furnace", "*.fur"), (WS / "music", "*.xm"), (WS / "tools", "*.py"),
                           (ROOT / "src", "**/*.c"), (ROOT / "include", "*.h")) for f in d.glob(p) if f.is_file()]
     h = hashlib.sha256(" ".join(names).encode())
     for f in sorted(src):
@@ -42,7 +42,7 @@ def data(names):
     if stamp.exists() and stamp.read_text() == h.hexdigest():
         return
     GEN.mkdir(parents=True, exist_ok=True)
-    for s, a in (("shared.py", []), ("songs.py", []), ("convert.py", names)):
+    for s, a in (("shared.py", []), ("convert.py", names)):
         run(sys.executable, WS / "tools" / s, *a)
     stamp.write_text(h.hexdigest())
 
@@ -53,7 +53,7 @@ def main():
     flags = ("-D__WONDERFUL__ -D__WONDERFUL_WSWAN__ -march=v30mz -mtune=v30mz -mregparmcall -ffreestanding -mcmodel=medium -msegelf "
              "-mcs-jump-tables -std=gnu11 -Wall -Wno-unknown-pragmas -Wno-comment -Wno-unused-function -O2 -fno-strict-aliasing").split()
     flags += ["-isystem", T / "include", "-I", WS / "compat", "-I", WS / "include", "-I", ROOT / "include"]
-    srcs = sorted((WS / "src").glob("*.c")) + [GEN / "levels.c", GEN / "player.c"]
+    srcs = sorted((WS / "src").glob("*.[cS]")) + [GEN / "levels.c", GEN / "player.c"]
     objs = [BUILD / (f.stem + ".o") for f in srcs]
     with ThreadPoolExecutor(5) as ex:
         list(ex.map(lambda so: run(GCC, *flags, "-c", "-o", so[1], so[0]), zip(srcs, objs)))

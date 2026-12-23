@@ -118,8 +118,8 @@ int main(void) {
     dma(TILES + FIX_AT * 32u, 3, ws_start_addr + 48 * 32, ws_start_len - 48 * 32);
     outportb(0x8F, WAVES >> 6);
     outportw(0x88, 0); outportw(0x8A, 0);
-    outportb(0x90, 0x8F);               // four channels, the fourth is the noise
-    outportb(0x91, 0x09 | WS_SOUND_OUT_CTRL_SPEAKER_VOLUME_100);  // (four full channels still fit)
+    outportb(0x90, 0x88);               // the fourth channel: noise (music.c has the others)
+    outportb(0x91, 0x09 | WS_SOUND_OUT_CTRL_SPEAKER_VOLUME_400);  // (the speaker: 8 bits of left + right, one full channel fits)
     ws_int_set_handler(WS_INT_VBLANK, vbl);
     ws_int_enable(WS_INT_ENABLE_VBLANK);
     ia16_enable_irq();

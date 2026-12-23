@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The converted modules against libopenmpt (ffmpeg): how alike the spectra are, moment by moment. python ws/mixer/check.py [name ...]"""
+"""The converted modules against libopenmpt (ffmpeg): how alike the spectra are, moment by moment. python ws/tools/check_xm.py [name ...]"""
 import subprocess
 import sys
 from concurrent.futures import ProcessPoolExecutor

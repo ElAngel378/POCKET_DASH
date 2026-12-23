@@ -28,10 +28,12 @@ typedef struct {
 typedef struct { uint8_t kind, k; uint16_t to, from; uint8_t bank, pad; uint16_t n; } WsRec;    // 10 bytes
 typedef struct { uint16_t c; uint8_t r, kind; uint16_t look[2][4]; } WsSwap;    // kind 0: fades, 1: brick
 typedef struct { uint16_t x, y, states, kind; } WsObj;
-typedef struct { uint8_t bank, loop_bank; uint16_t first, loop; } WsSong;    // loop 0: it ends
+typedef struct { uint8_t bank, pad; uint16_t loop, first; } WsSong;    // its notes, from a bank's start; its samples: ws_samples from first on
+typedef struct { uint16_t start, end, loop; uint8_t bank, pad; } WsSample;
 typedef struct { uint16_t at, bank; } WsCol;
 extern const WsLevel __far ws_levels[];
 extern const WsSong __far ws_songs[];
+extern const WsSample __far ws_samples[];
 extern const uint8_t ws_level_count, ws_player_bank, ws_start_bank;
 extern const uint8_t ws_end_bank;
 extern const uint16_t ws_end_addr;

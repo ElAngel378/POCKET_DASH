@@ -55,13 +55,15 @@ static inline void dma(uint16_t to, uint8_t seg, uint16_t from, uint16_t n) {
     outportb(0x48, 0x80);
 }
 
-// music (play.c)
-extern volatile uint8_t mus_on;
+// music (music.c)
+extern volatile uint8_t mus_on, mus_again;
 extern volatile uint16_t mus_frame;
 extern uint16_t beat_p, beat_f;
 extern uint8_t beat_c;
 void mus_start(uint8_t song);
 void mus_stop(void);
+void mus_go(void);                      // on after mus_stop
+void mus_tick(void);
 
 void level_start(uint8_t n);
 void death_show(void);

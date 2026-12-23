@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""XM modules for the WonderSwan mixer (ws/mixer/mix.S): plays a module tick by tick as a tracker does, and writes down per tick what each
+"""XM modules for the WonderSwan mixer (ws/src/mix.S): plays a module tick by tick as a tracker does, and writes down per tick what each
 of its 8 channels does (sample started, speed, volume). Samples are resampled so that none is read faster than one value a
 sample out: no whistling from too high notes, and none is unrolled at run time.
 
-song(path) -> Song; Song.render(mode) the exact sound of the mixer, in numpy (check.py compares it with libopenmpt's)."""
+song(path) -> Song; Song.render(mode) the exact sound of the mixer, in numpy (check_xm.py compares it with libopenmpt's)."""
 import struct
 from pathlib import Path
 
@@ -237,7 +237,7 @@ def resample(x, n, ratio):
 
 
 class Song:
-    def __init__(self, path, best=2.0):
+    def __init__(self, path, best=2.0, tempo=1.0):
         m = load(path)
         self.nc = m["nc"]
         ticks, loop, self.unknown = play(m)
@@ -275,7 +275,7 @@ class Song:
         # ticks as the mixer gets them: samples long, [(start or None: (no, offset), step 16.16, volume 0..64)]
         self.ticks, self.loop, err, now = [], loop, 0, [None] * self.nc
         for hz, t in ticks:
-            err += RATE / hz
+            err += RATE / hz / tempo
             n, row = int(round(err)), []
             err -= n
             for c, (st, f, v) in enumerate(t):

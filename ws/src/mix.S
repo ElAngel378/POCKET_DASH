@@ -1,4 +1,4 @@
-// The mixer's inner loops (ws/mixer/main.c). 12000 samples a second: 201 a frame, one a screen line.
+// The mixer's inner loops (ws/src/music.c). 12000 samples a second: 201 a frame, one a screen line.
 	.arch	i186,jumps
 	.code16
 	.intel_syntax noprefix
@@ -76,66 +76,21 @@ clear:
 	pop	di
 	retf
 
-// void out8(const int16_t *src: ax, uint8_t *dst: dx, uint16_t pairs: cx): 8 bits for channel 2
+// void out8(const int16_t *src: ax, uint8_t *dst: dx, uint16_t pairs: cx): twice the sums, the upper 8 bits
 	.global out8
 out8:
 	push	si
 	push	di
 	mov	si, ax
 	mov	di, dx
-1:	mov	al, [si + 1]
-	mov	ah, [si + 3]
-	mov	[di], ax
+1:	mov	ax, [si]
+	mov	dx, [si + 2]
+	add	ax, ax
+	add	dx, dx
+	mov	dl, ah
+	mov	[di], dx
 	add	si, 4
 	add	di, 2
-	dec	cx
-	jnz	1b
-	pop	di
-	pop	si
-	retf
-
-// void out4(const int16_t *src: ax, uint8_t *dst: dx, uint16_t pairs: cx): 4 bits, a waveform
-	.global out4
-out4:
-	push	si
-	push	di
-	mov	si, ax
-	mov	di, dx
-1:	mov	al, [si + 1]
-	mov	ah, [si + 3]
-	shr	al, 4
-	and	ah, 0xF0
-	or	al, ah
-	mov	[di], al
-	add	si, 4
-	inc	di
-	dec	cx
-	jnz	1b
-	pop	di
-	pop	si
-	retf
-
-// void out44(const int16_t *src: ax, uint8_t *dst: dx, uint16_t pairs: cx): 8 bits in two waveforms: the upper 4 into channel 1's (volume 15),
-// the lower 4 into channel 3's (volume 1)
-	.global out44
-out44:
-	push	si
-	push	di
-	mov	si, ax
-	mov	di, dx
-1:	mov	al, [si + 1]
-	mov	ah, [si + 3]
-	mov	bx, ax
-	shr	al, 4
-	and	ah, 0xF0
-	or	al, ah
-	mov	[di], al
-	and	bl, 0x0F
-	shl	bh, 4
-	or	bl, bh
-	mov	[di + 32], bl
-	add	si, 4
-	inc	di
 	dec	cx
 	jnz	1b
 	pop	di

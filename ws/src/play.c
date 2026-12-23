@@ -25,69 +25,18 @@ uint16_t drops;
 uint16_t *spr = (uint16_t *)SPR_TAB0;
 uint8_t spr_n;
 
-// ---- music: one frame of it each vblank (ws/tools/songs.py)
-volatile uint8_t mus_on;
-volatile uint16_t mus_frame;
-static volatile uint8_t mus_again;
-static uint8_t mus_bank, mus_first;
-static uint16_t mus_p;
-static WsSong song;
-
-static void mus_tick(void) {
-    uint8_t bank = inportb(0xC3);
-    BANK1(mus_bank);
-    mus_frame++;
-    const uint8_t __far *q = ROM1(mus_p);
-    uint8_t n = *q++;
-    if (n == 253) {
-        BANK1(++mus_bank);
-        q = ROM1(0);
-        n = *q++;
-    }
-    if (n >= 254) {
-        if (n == 254) { mus_stop(); BANK1(bank); return; }
-        BANK1(mus_bank = song.loop_bank);
-        q = ROM1(song.loop);
-        mus_frame = 0;
-        mus_again = 1;
-        n = *q++;
-    }
-    for (; n; n--) {
-        uint8_t a = *q++, v = *q++;
-        if (a < 0xC0) { outportb(a, v); continue; }
-        const uint16_t __far *w = ROM1(6 + (((uint16_t)((a & 0x3C) >> 2) << 8 | v) << 4));
-        uint16_t *t = (uint16_t *)(WAVES + ((a & 3) << 4));
-        if (mus_bank != mus_first) BANK1(mus_first);
-        for (uint8_t i = 8; i; i--) *t++ = *w++;
-        if (mus_bank != mus_first) BANK1(mus_bank);
-    }
-    mus_p = FP_OFF(q);
-    BANK1(bank);
-}
-void mus_stop(void) {
-    mus_on = 0;
-    outportw(0x88, 0);
-    outportw(0x8A, 0);
-}
-void mus_start(uint8_t n) {
-    mus_stop();
-    song = ws_songs[n];
-    mus_bank = mus_first = song.bank;
-    mus_p = song.first;
-    mus_frame = 0;
-    mus_again = 1;
-    mus_on = 1;
-}
-
+static uint8_t vb_work;                 // the level's frame: also colours and tiles
+static void vblank_tiles(void);
 __attribute__((assume_ss_data, interrupt)) void __far vbl(void) {
     if (go) {
         outportb(0x10, v_x1); outportb(0x11, v_y1);
         outportb(0x12, v_x2); outportb(0x13, v_y2);
+        if (vb_work) vblank_tiles();
         go = 0;
     }
     vbl_n++;
     ws_int_ack(WS_INT_ACK_VBLANK);
-    if (mus_on) mus_tick();
+    if (mus_on) mus_tick();             // (the frame's end: up to 90 lines)
 }
 
 static uint8_t fur_beats_poll(void);
@@ -429,13 +378,38 @@ uint8_t buttons(void) {                 // as the Game Boy's: up jumps too, and 
 }
 
 static void pause(void) {
-    outportb(0x90, 0);
     uint8_t on = mus_on;
-    mus_on = 0;
+    mus_stop();
     while (buttons() & J_START) ia16_halt();
     while (!(buttons() & J_START)) ia16_halt();
-    mus_on = on;
-    outportb(0x90, 0x8F);
+    if (on) mus_go();
+    seen = vbl_n;
+}
+
+// Colours and tiles for the frame shown now, before the music takes its time
+extern uint16_t pl_shown;
+static void vblank_tiles(void) {
+    uint8_t bank = inportb(0xC3);
+    if (pal_on) { pal_on = 0; dma(PALETTES, 2, pal_q + 2, 32); }
+    if (pl_id != pl_shown) {
+        pl_shown = pl_id;
+        BANK1(ws_player_bank);
+        dma(TILES, 3, pl_id << 7, 128);
+    }
+    // a step of the animated tiles: a sixth of them a frame, like the GBC (a step every 6 frames)
+    for (uint8_t k = (uint8_t)(anim_hi + 5u) / 6u; k && anim_i < anim_hi; k--, anim_i++) {
+        struct AnimTile *a = anim_tab + anim_i;
+        if (!a->to) continue;
+        BANK1(a->bank);
+        dma(a->to, 3, a->from + ((uint16_t)anim_f << 5), 32);
+    }
+    if (++anim_tick >= 6u && anim_i >= anim_hi) {
+        anim_tick = 0;
+        anim_i = 0;
+        if (++anim_f >= 3u) anim_f = 0;
+        while (anim_hi && !anim_tab[anim_hi - 1].to) anim_hi--;
+    }
+    BANK1(bank);
 }
 
 void play(uint8_t n) {
@@ -538,26 +512,8 @@ void play(uint8_t n) {
         if (setting_trail) hud_trail();
         if (view_rev) sprites_turn(hud_n);
 
+        vb_work = 1;
         frame_show();
-        // (in the vblank)
-        if (pal_on) { pal_on = 0; dma(PALETTES, 2, pal_q + 2, 32); }
-        if (pl_id != pl_shown) {
-            pl_shown = pl_id;
-            BANK1(ws_player_bank);
-            dma(TILES, 3, pl_id << 7, 128);
-        }
-        // a step of the animated tiles: a sixth of them a frame, like the GBC (a step every 6 frames)
-        for (uint8_t k = (uint8_t)(anim_hi + 5u) / 6u; k && anim_i < anim_hi; k--, anim_i++) {
-            struct AnimTile *a = anim_tab + anim_i;
-            if (!a->to) continue;
-            BANK1(a->bank);
-            dma(a->to, 3, a->from + ((uint16_t)anim_f << 5), 32);
-        }
-        if (++anim_tick >= 6u && anim_i >= anim_hi) {
-            anim_tick = 0;
-            anim_i = 0;
-            if (++anim_f >= 3u) anim_f = 0;
-            while (anim_hi && !anim_tab[anim_hi - 1].to) anim_hi--;
-        }
+        vb_work = 0;
     }
 }

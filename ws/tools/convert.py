@@ -24,6 +24,7 @@ import bg_stream as BS
 import build_bg_tiles as BG
 import gbc_sprites as GS
 import gbc_tiles as GT
+import music
 
 OUT = ROOT / "ws" / "gen"
 SPEED = 714
@@ -870,12 +871,14 @@ def main():
         for r, s in ex.map(one_level, names):
             print(s, end="", flush=True)
             levels.append(r)
-    songs = json.loads((OUT / "songs.json").read_text()) if (OUT / "songs.json").exists() else {}
-    songs = {n: v for n, v in songs.items() if n in {L["song"] for L in levels}}
+    songs = {n: music.song(n) for n in dict.fromkeys(L["song"] for L in levels if L["song"])}
+    for n in [n for n, v in songs.items() if v is None]:
+        print("no music for " + n)
+        del songs[n]
     img = player_images()
     # the player's pictures and each song: a bank from its start on
     fixed = {}
-    for key, d in [("player", img)] + [("song " + n, (OUT / ("song_%s.bin" % n)).read_bytes()) for n in songs]:
+    for key, d in [("player", img)] + [("song " + n, v["notes"]) for n, v in songs.items()]:
         fixed[key] = len(pool.banks)
         for k in range(0, len(d), BANK):
             pool.banks.append(bytearray(d[k:k + BANK] + bytes(len(d) & 1)))      # (even addresses only: the console's fast copy)
@@ -888,6 +891,9 @@ def main():
             if d:
                 pool.add(d)
     ends = pool.add(end_particles())
+    for v in songs.values():
+        for y, _, _ in v["samples"]:
+            pool.add(y)
     pool.place()
     out = []
     for L in levels:
@@ -913,7 +919,14 @@ def main():
     t += "const uint8_t ws_player_bank = %d, ws_start_bank = %d;\nconst uint16_t ws_start_addr = %d, ws_start_len = %d;\n" % (fixed["player"], sb, sa, len(start))
     t += "const uint8_t ws_end_bank = %d;\nconst uint16_t ws_end_addr = %d;\n" % pool.at[ends]
     t += "const uint16_t __far ws_spr_pal[16] = { %s };\n" % ", ".join("0x%03X" % v for v in sprite_palette())
-    t += "const WsSong __far ws_songs[] = {\n%s};\n" % "".join("    { %d, %d, %d, %d },  // %s\n" % (fixed["song " + n], songs[n][2] + fixed["song " + n], *songs[n][:2], n) for n in songs or [])
+    smp, sng = [], []
+    for n, v in songs.items():
+        sng.append("    { %d, 0, %d, %d },  // %s\n" % (fixed["song " + n], v["loop"], len(smp), n))
+        for y, end, loop in v["samples"]:
+            k, a = pool.at[y]
+            smp.append("    { %d, %d, %d, %d, 0 },\n" % (a, a + end, loop, k))
+        print(v["text"])
+    t += "const WsSong __far ws_songs[] = {\n%s};\nconst WsSample __far ws_samples[] = {\n%s};\n" % ("".join(sng) or "{ 0 }", "".join(smp) or "{ 0 }")
     (OUT / "levels.c").write_text(t, newline="\n")
     (OUT / "data.bin").write_bytes(b"".join(bytes(b).ljust(BANK, b"\xff") for b in pool.banks))
     print("%d levels: %d banks, %.1f MB" % (len(levels), len(pool.banks), len(pool.banks) / 16))
