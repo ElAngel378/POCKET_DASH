@@ -42,7 +42,7 @@ class Link:
         self.init = []
         for u in us:
             for n, sec, d, rel in u.data:
-                if "rodata" in sec or "const" in sec:
+                if "farrodata" in sec:            # (the rest of the constants: near ones, read in the RAM)
                     self.place(self.name(u, n), d)
                     self.fix += [(self.sym[self.name(u, n)] - ROM + o, k, s, u) for o, k, s in rel]
                 else:

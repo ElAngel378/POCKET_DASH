@@ -20,8 +20,8 @@ R8 = dict(al="a", ah="w", bl="l", bh="h", cl="c", ch="b", dl="e", dh="d")
 W3 = ["wa", "bc", "de", "hl", "ix", "iy", "iz", "sp"]
 CC = dict(je="z", jne="nz", jc="c", jnc="nc", jb="c", jae="nc", jbe="ule", ja="ugt", jl="lt", jge="ge", jle="le", jg="gt", js="mi", jns="pl", jz="z", jnz="nz")
 SEGQ = dict(es="qwa1", ds="qbc1")
-SETS = set("cmp add sub and or xor test neg shl shr sar sbb adc inc dec rcl rcr rol ror cmc mul imul div idiv aam".split())
-KEEP = set("mov push pop lea xchg cwd cbw not leave enter lds les xlat lahf nop".split())
+SETS = set("cmp add sub and or xor test neg shl shr sar sbb adc inc dec rcl rcr rol ror cmc mul imul div idiv aam raw".split())
+KEEP = set("mov push pop lea xchg cwd cbw not leave enter cld lds les xlat lahf nop".split())
 
 
 class Err(Exception):
@@ -51,6 +51,9 @@ class Unit:
                 else:
                     items = [n, sec, bytearray(), []]
                     self.data.append(items)
+                continue
+            if l.lstrip().startswith("@@"):         # an instruction of this processor (inline assembly)
+                cur[1].append(("raw", l.strip()[2:].strip()))
                 continue
             op, _, a = l.strip().partition("\t")
             if " " in op and not a:
@@ -253,45 +256,34 @@ class Fn:
             d = "<%s%+d>" % (n, int(k) + plus)
         else:
             d += plus
+        small = isinstance(d, int) and -0x100 < d < 0x100
         if near:
             if not base:
                 return "(0x%x)" % (d & 0xFFFF)
-            if len(base) == 1:
+            if len(base) == 1 and (small or isinstance(d, str) or 0 < d < 0x8000):
                 return "(x%s)" % base[0] if d == 0 else "(x%s+%s)" % (base[0], d)
-            self.two(base)
-            if d == 0:
-                return "(x%s+%s)" % tuple(base)
-            q = "de1"
-            self.t("ld rde1,%s" % base[0])
-            self.t("ld qde1,0")
+            q = "de1"                   # (its upper half is always 0)
         else:
             q = "wa1" if seg == "es" else "bc1"
             if not base:
                 self.t("ld r%s,0x%x" % (q, d & 0xFFFF))
                 return "(x%s)" % q
-            self.t("ld r%s,%s" % (q, base[0]))
-            if len(base) == 1:
-                if isinstance(d, str) or not -0x100 < d < 0x100:      # (over the 16 bits: goes round)
-                    if self.live(self.i) and self.l[self.i][0] in KEEP:
-                        raise Err("flags")
-                    self.t("add r%s,%s" % (q, d if isinstance(d, str) else "0x%x" % (d & 0xFFFF)))
-                    return "(x%s)" % q
-                return "(x%s)" % q if d == 0 else "(x%s+%s)" % (q, d)
-            if d == 0:
-                return "(x%s+%s)" % (q, base[1])
-        if isinstance(d, str) or abs(d) > 24:
-            if self.live(self.i) and self.l[self.i][0] in KEEP:
-                raise Err("flags")
-            self.t("add r%s,%s" % (q, d if isinstance(d, str) else "0x%x" % (d & 0xFFFF)))
-        else:
-            while d:
-                k = min(8, abs(d))
-                self.t("%s %d,r%s" % ("inc" if d > 0 else "dec", k, q))
-                d -= k if d > 0 else -k
-        return "(x%s+%s)" % (q, base[1])
-
-    def two(self, base):
-        pass
+        # a sum of 16 bits, as the 8086 has it: here an index would be signed, and nothing goes round at 64 KB
+        self.t("ld r%s,%s" % (q, base[0]))
+        rest = base[1:] + ([] if small else [d if isinstance(d, str) else "0x%x" % (d & 0xFFFF)])
+        op = self.l[self.i][0]
+        keep = rest and (op in KEEP and self.live(self.i) or op in ("adc", "sbb", "rcl", "rcr"))
+        if keep:
+            self.t("ex f,f'")
+        for x in rest:
+            if x in W3:                 # (only this bank's registers can be added to)
+                self.t("add %s,%s" % (base[0], x))
+                self.t("ex %s,r%s" % (base[0], q))
+            else:
+                self.t("add r%s,%s" % (q, x))
+        if keep:
+            self.t("ex f,f'")
+        return "(x%s%+d)" % (q, d) if small and d else "(x%s)" % q
 
     def one(self, op, a):
         L, i = self.l, self.i
@@ -300,6 +292,11 @@ class Fn:
             self.out.append(("label", a))
             return
         if op == "case":
+            return
+        if op == "cld":
+            return
+        if op == "raw":
+            self.t(a)
             return
         o = split(a)
         if op in CC:
@@ -397,14 +394,16 @@ class Fn:
             if self.live(i):
                 self.t("or a,a")
             return
-        if op == "xlat":
-            self.t("ld rhl1,wa")
+        if op == "xlat":                # al = [bx + al]
+            seg = self.mem(a)[0] if a else None
+            self.t("ld rh1,w")
             self.t("ld w,0")
-            if self.near[i]:
-                self.t("ld a,(xhl+wa)")
+            if seg in ("ds", "es") or seg is None and not self.near[i]:
+                q = "wa1" if seg == "es" else "bc1"
+                self.t("ld r%s,hl" % q)
+                self.t("ld a,(x%s+wa)" % q)
             else:
-                self.t("ld rbc1,hl")
-                self.t("ld a,(xbc1+wa)")
+                self.t("ld a,(xhl+wa)")
             self.t("ld w,rh1")
             return
         if op == "rep":
