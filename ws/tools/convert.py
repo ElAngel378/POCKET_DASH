@@ -31,6 +31,7 @@ import gbc_sprites as GS
 import gbc_tiles as GT
 import looks
 import music
+import shades
 
 OUT = ROOT / "ws" / "gen"
 SPEED = 714
@@ -48,7 +49,8 @@ FRAME_RATE = 12000 / 201        # ws/src/main.c: 201 lines a frame
 # The background's palette, the same in every level: 0 see-through, 15 the sky (the backdrop's)
 PAL = [None, "D", "K", "O", "G", "A", "P1", "P2", "W", "G18", "G9", "A2", "M", "Q", None, "S"]
 # The sprites' (1..3 the player's colours: its pictures need no baking)
-SPR = [None, "sSEC", "sPRI", "sK", "sW", "sGRN", "sCY", "sOR", "sGO", "sPK", "sRD", "sOR2", "sCY2", "sLB"]
+# 6..9: shades of his colours (shades.py OWN, start.c); the objects have palettes of their own
+SPR = [None, "sSEC", "sPRI", "sK", "sW", "sGRN", None, None, None, None, "sLB", None, None, None]
 
 ART = BS.Art()
 SRC = GS.Sources()
@@ -185,7 +187,7 @@ def keep_shades(w):
 
 
 def colour_track(level, objs, end_x):
-    """[(camera x, 16 colours)]"""
+    """[(camera x, 16 colours, the ground's 16)]"""
     lc = (ROOT / "src" / "level_colours.c").read_text()
     a = lc.index("%s_colours[]" % level)
     table = [(int(c, 16), int(n, 16)) for c, n in
@@ -209,7 +211,7 @@ def colour_track(level, objs, end_x):
         o[PAL.index("P1")], o[PAL.index("P2")] = (ws_colour(shade(d["S"] & 0x7FFF, k)) for k in (4, 5))
         w, o = list(keep_shades(w)), keep_shades(o)
         w[0], w[14] = o[PAL.index("P1")], o[PAL.index("P2")]
-        return (tuple(w),)
+        return (tuple(w), shades.ground_colours(*(d[n] & 0x7FFF for n in ("G", "G18", "G9")), ws_colour, darker))
     out = [(0,) + words()]
     fp, cam, k, frame, setup = 0, 0, 0, 0, 0
     while cam < end_x + 480:                # (the level's end: the camera stands, the fades go on)
@@ -274,7 +276,7 @@ GND_LOOK = {2: 0, 6: 0, 1: 1, 5: 1, 136: 2, 137: 2}
 class Background:
     def __init__(self, name, cols, novel):
         art = ROOT / "levels" / "chr_data" / "game_art"
-        ground = [bake(p, 4) for p in GT.gb_tiles((art / "menu_ground_tiles.bin").read_bytes())]
+        ground = [p for p in GT.gb_tiles((art / "menu_ground_tiles.bin").read_bytes())]
         saws = GT.gb_tiles((art / "saw_anim_tiles.bin").read_bytes())[:3 * BG.SAW_TILES]
         big = any(m in BG.BIG_SAW_PARTS and m not in novel for c in cols for m in c)
         base = {}
@@ -314,7 +316,8 @@ class Background:
                 k = GND_LOOK[m]
                 a, b = GND_TOP[tx:tx + 2], GND_BOT[tx:tx + 2]
                 ids = (b + b, b + a, a + b)[k]
-                return [((ground[t],), 0, 2 if k == 1 else 0) for t in ids]
+                deep = m in (136, 137)          # (the ground itself; the others: blocks of it)
+                return [((shades.ground(ground[t], (i >> 1) * 8, not deep),), shades.GROUND_PAL, 2 if k == 1 else 0) for i, t in enumerate(ids)]
             return [(q[0], q[1], 0) if q else (("sky",), 0, 0)
                     for i, q in enumerate(look(m, c))]
         # cells[c][r]: 4 x (frames, palette group, flips) with r 0..64 (64: the ground row)
@@ -470,8 +473,8 @@ def end_particles():
 
 
 def mapword(t, fl=0, pal=0):
-    """a screen's map word: tile, palette, flips (1: across, 2: upside down)"""
-    return t & 511 | pal << 9 | (t >> 9) << 13 | fl << 14
+    """a screen's map word: tile, palette, flips (1: across, 2: upside down; from 16 on: the palette)"""
+    return t & 511 | (pal | fl >> 4) << 9 | (t >> 9) << 13 | (fl & 3) << 14
 
 
 def convert(name):
@@ -559,29 +562,41 @@ def convert(name):
         tiles_s.append(tuple(px))
         return tile_s[tuple(px)], 0
 
-    def split(s):
-        """[(dx, dy, key)] -> [(dx, dy, tile, flips)]: 8 x 8, what lies at one place as one"""
-        at = {}
-        for dx, dy, k in s:
-            at.setdefault((dx, dy), []).append(k)
+    def split(s, o):
+        """[(dx, dy, key)] -> [(dx, dy, tile, flips and palette)]: 8 x 8, shaded (shades.py)"""
+        pic = {}
+        for dx, dy, key in reversed(s):
+            for y, r in enumerate(GS.pair_pixels(GBVRAM, key)):
+                pic.update({(dx + x, dy + y): (v, key[2]) for x, v in enumerate(r) if v})
+        if not pic:
+            return []
+        own = o in deco_ids
+        if own:
+            pic = shades.deco(pic, deco_ids[o])
+        elif o in COINS:
+            pic = shades.coin(pic)
+        elif o in ORBS:
+            pic = shades.orb(pic)
+        elif o < 38 and SRC.anim_kind[o]:
+            pic = shades.pad(pic)
+        else:
+            if o in (O["OBJ_MIRROR_PORTAL"], O["OBJ_MIRROR_EXIT"]):
+                pic = {k: (3 if v > 1 and o == O["OBJ_MIRROR_EXIT"] else min(v, 2), p) for k, (v, p) in pic.items()}
+            pic = shades.portal(pic)
         out = []
-        for (dx, dy), keys in at.items():
-            px = [0] * 128
-            for key in reversed(keys):
-                k = [spr_index(key[2], v) for r in GS.pair_pixels(GBVRAM, key) for v in r]
-                px = [a or b for a, b in zip(k, px)]
-            for h in (0, 1):
-                t = sprite_tile(px[h * 64:h * 64 + 64])
-                if t:
-                    out.append((dx, dy + 8 * h, *t))
+        for dx, dy, px, pal in shades.cut(pic, own):
+            t, f = sprite_tile(px)
+            out.append((dx, dy, t, f | pal << 4))
         return out
+    COINS = [O["OBJ_COIN1"], O["OBJ_COIN2"], O["OBJ_COIN3"]]
+    ORBS = [O["OBJ_ORB_YELLOW"], O["OBJ_ORB_BLUE"], O["OBJ_ORB_PINK"]]
     shown = []
     for x, y, o in sorted(objs, key=lambda t: t[0]):
         if o >= 128 or o == O["OBJ_LEVEL_END"]:
             continue
         v = views(o)
         if v:
-            shown.append((x, y, v[0], [split(s) for s in v[1]], o))
+            shown.append((x, y, v[0], [split(s, o) for s in v[1]], o))
     # by camera column (the camera is at the player's x): on the screen from x - 176 - 8 to x + 48 + 32
     use = {}
     for x, y, kind, st, o in shown:
@@ -619,14 +634,14 @@ def convert(name):
     for c, col in enumerate(bg.cells):
         out = []
         for r in range(top, ROWS + 1):
-            q4 = tuple(tile_of(frames, fl) for frames, _, fl in col[r])
+            q4 = tuple(tile_of(frames, fl | g << 4) for frames, g, fl in col[r])
             for t, _ in q4:
                 use.setdefault(t, set()).add(c)
             out.append(q4)
         cellt.append(out)
     swapt = []
     for c, r, kind, q in bg.swaps:
-        q4 = [tile_of(frames, fl) for frames, _, fl in q]
+        q4 = [tile_of(frames, fl | g << 4) for frames, g, fl in q]
         for t, _ in q4:
             use.setdefault(t, set()).add(c)
         swapt.append((c, r, kind, q4))
@@ -935,7 +950,9 @@ def level_data(L, pool, base):
         d.extend(struct.pack("<%dH" % len(ptrs), *[at["defs"] + p for p in ptrs]))
     for name, part in zip(("obj", "deco"), L["inst"]):
         put(name, b"".join(struct.pack("<HHHH", x, y, ptr[key], key[0]) for x, y, key in part) + struct.pack("<4H", 0x7000, 0, 0, 0))
-    put("pal", b"".join(struct.pack("<17H", x, *p) for x, p in L["pal"]) + struct.pack("<17H", 0xFFFF, *[0] * 16))
+    grounds = list(dict.fromkeys(g for _, _, g in L["pal"]))
+    put("ground", b"".join(struct.pack("<16H", *g) for g in grounds))
+    put("pal", b"".join(struct.pack("<18H", x, *p, at["ground"] + 32 * grounds.index(g)) for x, p, g in L["pal"]) + struct.pack("<18H", 0xFFFF, *[0] * 17))
     return bytes(d), at
 
 
@@ -1005,6 +1022,7 @@ def main():
     t += "const uint8_t ws_player_bank = %d, ws_start_bank = %d;\nconst uint16_t ws_start_addr = %d, ws_start_len = %d;\n" % (fixed["player"], sb, sa, len(start))
     t += "const uint8_t ws_end_bank = %d;\nconst uint16_t ws_end_addr = %d;\n" % pool.at[ends]
     t += "const uint16_t __far ws_spr_pal[16] = { %s };\n" % ", ".join("0x%03X" % v for v in sprite_palette())
+    t += "const uint16_t __far ws_obj_pal[48] = { %s };\n" % ", ".join("0x%03X" % v for v in shades.colours())
     smp, sng = [], []
     for n, v in songs.items():
         sng.append("    { %d, 0, %d, %d },  // %s\n" % (fixed["song " + n], v["loop"], len(smp), n))

@@ -189,8 +189,8 @@ void cp_take(void) {
     view_rev = player.reversed;
     cam_col = cam_px >> 4;
     while (cam_px >= pal_next) {
-        pal_q += 34;
-        pal_next = *(const uint16_t __far *)ROM0(pal_q + 34);
+        pal_q += PAL_STEP;
+        pal_next = *(const uint16_t __far *)ROM0(pal_q + PAL_STEP);
     }
     uint16_t v = (cam_px > PLAYER_X) ? (cam_px - PLAYER_X) >> 4 : 0;
     const WsSwap __far *s = ROM0(L.swaps);

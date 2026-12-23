@@ -10,6 +10,9 @@ Like the Game Gear version: the game is the Game Boy Color's, and only what talk
 - **Level, colours, objects**: converted from the GBC's own data when building. Nothing is converted while playing.
 - **Music**: Geometry Dash Advance's 8-channel songs (`ws/music`), real samples mixed by the processor at 12 kHz, up to 43% of a frame. Tempo and
   start are set to the level's (`ws/tools/tempo.py`). Headphones get the Color's 16-bit output, the speaker channel 2.
+- **Shades**: portals, orbs, pads, coins, decorations and the ground have more shades than on the GBC, after Geometry Dash Advance
+  (`ws/tools/shades.py`; its orb and chain are in `ws/art`, MIT licence there). Shapes, places and hitboxes are the GBC's. The console's 16 palettes make
+  room: the ground has one, the objects three, and the decorations use shades of the icon's colours.
 - **Menus**: the GBC's menu sources, compiled as they are but for a few places `ws/tools/menusrc.py` changes; `ws/src/gbc.c` shows what they
   write into the Game Boy's video memory. Left out: DMG LOOK and MUSIC FIX (settings of the Game Boy), the voice in the menu song (`MENU.xm` has none).
 - **Saves**: the GBC's save manager in the cartridge's 8 KB of battery RAM.
@@ -29,6 +32,7 @@ Like the Game Gear version: the game is the Game Boy Color's, and only what talk
 | `ws/src/start.c`, `hud.c`, `end.c` | level start and crash; percent, ATTEMPT, trail, death effect; the end wall |
 | `ws/src/over.c`, `finish.c` | pause and practice; NEW BEST, LEVEL COMPLETE, saving a run |
 | `ws/src/menus.c`, `gbc.c`, `ws/menu` | which screen comes next; the GBC's screen for the menus |
+| `ws/tools/shades.py` | the shades after Geometry Dash Advance |
 | `ws/tools/looks.py` | icons, buttons, the art over a level, sound effects |
 | `ws/tools/convert.py` | levels: tiles, map, sprites, colours, logic |
 | `ws/tools/music.py`, `xm.py` | songs: the modules played tick by tick, samples, loudness |

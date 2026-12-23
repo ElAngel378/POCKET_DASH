@@ -23,7 +23,7 @@ typedef struct {
     uint16_t swaps;         // cells with a second look, by column
     uint16_t vcol, mcol;    // by column: address, bank of its cells (from row `top` on, x 8), of its collision ids (row 0)
     uint16_t obj, deco;     // what is drawn, by x: what the player uses, decorations
-    uint16_t pal;           // colour steps: camera x, 16 colours
+    uint16_t pal;           // colour steps (PAL_STEP bytes): camera x, 16 colours, where the ground's 16 are
 } WsLevel;
 typedef struct { uint8_t kind, k; uint16_t to, from; uint8_t bank, pad; uint16_t n; } WsRec;    // 10 bytes
 typedef struct { uint16_t c; uint8_t r, kind; uint16_t look[2][4]; } WsSwap;    // kind 0: fades, 1: brick
@@ -47,7 +47,8 @@ extern const uint8_t ws_level_count, ws_player_bank, ws_start_bank;
 extern const uint8_t ws_end_bank;
 extern const uint16_t ws_end_addr;
 extern const uint16_t ws_start_addr, ws_start_len;
-extern const uint16_t __far ws_spr_pal[16];
+extern const uint16_t __far ws_spr_pal[16];             // the player's
+extern const uint16_t __far ws_obj_pal[48];             // the objects' three
 
 #define SCREEN_W 224u
 #define PLAYER_X 48u                    // the player's place on the screen (the GBC's 32 of 160)
@@ -67,6 +68,7 @@ extern const uint16_t __far ws_spr_pal[16];
 #define MAP1     0x2000u                // screen 1: the moving background
 #define MAP2     0x2800u                // screen 2: the level
 #define TILES    0x4000u
+#define PAL_STEP 36u
 #define PALETTES 0xFE00u
 #define ROM0(a) ((const void __far *)MK_FP(0x2000, (uint16_t)(a)))
 #define ROM1(a) ((const void __far *)MK_FP(0x3000, (uint16_t)(a)))

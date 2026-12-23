@@ -411,14 +411,23 @@ uint8_t level_joypad(void) {
 
 // Colours and tiles for the frame shown now, before the music takes its time
 extern uint16_t pl_shown;
+void pal_put(const uint16_t *s, uint8_t which) {
+    if (which & 1u) {
+        dma(PALETTES, 0, (uint16_t)s, 32);
+        dma(PALETTES + 2u * 32u, 0, (uint16_t)(s + 32), 32);
+    }
+    if (which & 2u) {
+        dma(PALETTES + 256, 0, (uint16_t)(s + 16), 32);
+        dma(PALETTES + 256 + 3u * 32u, 0, (uint16_t)(s + 48), 96);
+    }
+}
 static void vblank_tiles(void) {
     uint8_t bank = inportb(0xC3);
     if (fx_up) {
-        if (fx_up & 1u) dma(PALETTES, 0, (uint16_t)fx_pal, 32);
-        if (fx_up & 2u) dma(PALETTES + 256, 0, (uint16_t)(fx_pal + 16), 32);
+        pal_put(fx_pal, fx_up);
         fx_up = 0;
     }
-    if (pal_on && fx < FX_LOAD) { pal_on = 0; dma(PALETTES, 0, (uint16_t)lvl_pal, 32); }
+    if (pal_on && fx < FX_LOAD) { pal_on = 0; pal_put(lvl_pal, 1); }
     if (pl_id != pl_shown) {
         pl_shown = pl_id;
         uint8_t id = (uint8_t)pl_id;
@@ -543,8 +552,8 @@ again:
         if (L.n_swap) swaps_update();
         uint8_t pal = 0;
         while (pal_x >= pal_next) {
-            pal_q += 34;
-            pal_next = *(const uint16_t __far *)ROM0(pal_q + 34);
+            pal_q += PAL_STEP;
+            pal_next = *(const uint16_t __far *)ROM0(pal_q + PAL_STEP);
             pal = 1;
         }
         if (pal) { pal_take(); pal_on = 1; }

@@ -94,7 +94,7 @@ void swaps_again(void);
 
 // mirror.c: the mirror portals' curtain
 extern uint8_t fx, fx_up;               // state; colours ready in fx_pal (1: background, 2: sprites)
-extern uint16_t fx_pal[32];
+extern uint16_t fx_pal[96];             // (as lvl_pal)
 #define FX_IDLE 0
 #define FX_CLOSE 1u
 #define FX_LOAD 2u                      // closed, one colour: the mirrored map is drawn
@@ -139,12 +139,13 @@ uint8_t level_complete(void);           // 1: again
 void death_burst(int16_t x, int16_t y, uint8_t f);
 
 // start.c: the player's look
-extern uint16_t lvl_pal[32];            // the colours of the level's map and sprites
+extern uint16_t lvl_pal[96];            // the colours of the level's: map, player, ground, the objects' three palettes
 extern uint8_t pl_bank;                 // the cube's pictures
 extern uint16_t pl_at;
 void pal_take(void);                    // those at pal_q, with the player's and what the settings change
 extern uint8_t entering, jump_off;
 uint8_t level_joypad(void);
+void pal_put(const uint16_t *s, uint8_t which);   // lvl_pal or fx_pal to the screen. 1: map, ground; 2: sprites
 
 // hud.c
 extern uint16_t attempt_count;

@@ -15,7 +15,7 @@ extern uint8_t seen, turn_was;
 uint8_t level_pick, entering;           // entering: the level comes out of the dark
 
 // ---- the player's look: its icon's pictures, its colours in the level's
-uint16_t lvl_pal[32] __attribute__((aligned(2)));
+uint16_t lvl_pal[96] __attribute__((aligned(2)));
 uint8_t pl_bank;
 uint16_t pl_at;
 static uint8_t look_rgb[2][3];          // primary, secondary: 5 bits red, green, blue
@@ -35,6 +35,10 @@ void pal_take(void) {
     lvl_pal[11] = accent(look_rgb[1], sky);
     if (!setting_bg_shades) { lvl_pal[6] = lvl_pal[0]; lvl_pal[7] = lvl_pal[14]; }     // BG MODE B
     lvl_pal[0] = lvl_pal[14] = 0;
+    dma((uint16_t)(lvl_pal + 32), 2, *(const uint16_t __far *)ROM0(pal_q + 34), 32);
+}
+static uint16_t part(uint16_t c, uint8_t t) {      // t quarters of it
+    return (((c & 0xF0Fu) * t >> 2) & 0xF0Fu) | (((c & 0x0F0u) * t >> 2) & 0x0F0u);
 }
 static void look_take(void) {
     look_new();
@@ -45,6 +49,11 @@ static void look_take(void) {
         q[0] = c & 31u; q[1] = c >> 5 & 31u; q[2] = c >> 10 & 31u;
         lvl_pal[18u - i] = (uint16_t)(q[0] >> 1) << 8 | (q[1] >> 1) << 4 | q[2] >> 1;
     }
+    // the decorations' shades of them (shades.py OWN): 2 at 3/4 and at half, 1 at 3/4, 2 lighter
+    uint16_t two = lvl_pal[18], one = lvl_pal[17];
+    lvl_pal[22] = part(two, 3); lvl_pal[23] = part(two, 2); lvl_pal[24] = part(one, 3);
+    lvl_pal[25] = two + ((0xFFFu - two) >> 1 & 0x777u);
+    for (uint8_t i = 0; i < 48u; i++) lvl_pal[48u + i] = ws_obj_pal[i];
     pl_bank = ws_icons[look_icon].bank;
     pl_at = ws_icons[look_icon].at;
 }
@@ -92,7 +101,7 @@ void level_start(void) {
     rec_goal = *(const uint16_t __far *)ROM0(L.recn);
     cam_col = 0;
     pal_q = L.pal;
-    pal_next = *(const uint16_t __far *)ROM0(pal_q + 34);
+    pal_next = *(const uint16_t __far *)ROM0(pal_q + PAL_STEP);
     pal_on = 0;
     if (cp) {
         cp_take();
@@ -101,7 +110,7 @@ void level_start(void) {
         turn_was = player.gravity_flipped | view_rev << 1;
     }
     pal_take();
-    dma(PALETTES, 0, (uint16_t)lvl_pal, 32);
+    pal_put(lvl_pal, 3);
     view_set();
     records_load();
     screen_draw();
