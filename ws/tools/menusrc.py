@@ -20,6 +20,8 @@ SUBS = {
                      ('#include "furplayer.h"\n', "#define fur_copy_banked(d, s, n, b) memcpy(d, s, n)\n")],
     "state_level_select.c": [("        set_bkg_attributes(0, 0, 20, 18, list_attr);\n", "        set_bkg_attributes(0, 0, 20, 18, list_attr);\n        ws_wide(0);\n")],
     "state_settings.c": [
+        # (gcc calls through a table in the ROM with ds still there: the pointer comes from RAM)
+        ("            item->on_change(*item->val_ptr);\n", "            void (* volatile change)(uint8_t) = item->on_change;\n            change(*item->val_ptr);\n"),
         ('    { "MUSIC FIX",    SETTING_TYPE_TOGGLE, &setting_music_fix,        0, 1, toggle_labels, on_music_fix, 0 },\n', ""),
         ("    sound_init();\n", ""),
         ('&ui_bg_mode,               0, 3,', '&ui_bg_mode,               0, 1,'),
