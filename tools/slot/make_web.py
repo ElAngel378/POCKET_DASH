@@ -21,8 +21,9 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 GFX = ROOT / "levels" / "chr_data"
 EDITOR = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT.parent / "pocketdash-editor"
 OUT = EDITOR / "pocketdash"
+BG_MODE_A = {"border": 177, "body": 215, "shadow": 136}   # the sky as the game starts (src/famidash_bg.c SH_*; level_colours has B's)
 KIT = ROOT / "temp_slot" / "slot_kit.zip"
-SYMBOLS = ("cam_px", "cam_py", "player", "attempt_count", "current_state")   # what the editor reads while playing
+SYMBOLS = ("setting_music_fix", "fur_zalt", "bg_gdma_shown", "cam_px", "cam_py", "player", "attempt_count", "current_state")   # what the editor reads while playing
 SHEET_W = 512
 
 
@@ -78,7 +79,7 @@ def main():
     symbols = dict(line.split()[:2] for line in (KIT.parent / "symbols.txt").read_text().splitlines() if line.strip())
     where, names = art()
     (OUT / "game.json").write_text(json.dumps({
-        "tiles": where, "names": names, "levels": levels(), "shades": level_colours.SHADES,
+        "tiles": where, "names": names, "levels": levels(), "shades": {**level_colours.SHADES, **BG_MODE_A},
         "songs": [s for s in (KIT.parent / "songs.txt").read_text(encoding="utf-8").splitlines() if s.strip()],
         "symbols": {s: int(symbols[s], 16) & 0xFFFF for s in SYMBOLS}}), encoding="utf-8")
     print("%s: %.1f MB" % (OUT, sum(f.stat().st_size for f in OUT.rglob("*") if f.is_file()) / 1e6))
