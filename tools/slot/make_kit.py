@@ -44,6 +44,100 @@ def copy_project(tree):
                                               ("menuloop", "menu", "menutheme", "songtemplate", "splash")), encoding="utf-8")
 
 
+START_POS = """// The editor's start position (tools/slot/make_kit.py): written into the ROM by the editor, all 0 without one
+#pragma bank 255
+#include <gb/gb.h>
+#include <gb/cgb.h>
+#include "player.h"
+#include "slot_start.h"
+
+volatile const SlotStart slot_start = { 0 };
+
+extern uint16_t cam_py, cam_portal_y;
+extern uint8_t mt_band;
+extern volatile uint16_t music_ticks;
+extern uint16_t fur_end;
+extern volatile uint8_t fur_playing;
+extern uint8_t fur_half, fur_tbase;
+extern uint16_t fur_tfrac;
+void fur_tick(void);
+uint8_t fur_beats_poll(void) BANKED;
+
+void slot_start_place(void) BANKED {
+    if (!slot_start.on) return;
+    cam_py = slot_start.cam_py;
+    cam_portal_y = slot_start.portal_y;
+    mt_band = slot_start.band;
+    player.y_base = slot_start.y_base;
+    player.world_y.w = (uint16_t)slot_start.y << 8;
+    player.mode = slot_start.mode;
+    player.gravity_flipped = slot_start.gravity;
+    player.mini = slot_start.mini;
+}
+
+// The song from that place on: its ticks without waiting, as many as the way there takes (main.c
+// music_tick_time, MUSIC_FRAME). NR51 is 0 meanwhile: the editor sees it and doesn't show the wait
+void slot_start_music(void) BANKED {
+    uint16_t frames = slot_start.frames;
+    if (!frames) return;
+    uint16_t have = 0, t = (_cpu == CGB_TYPE && !fur_half)
+        ? (uint16_t)((uint16_t)fur_tbase << 6) + (fur_tfrac >> 8)
+        : (uint16_t)((uint16_t)fur_tbase << 7) + (fur_tfrac >> 7);
+    disable_interrupts();
+    NR51_REG = 0;
+    while (frames-- && fur_playing) {
+        have += 8778u;
+        while (have >= t) {
+            have -= t;
+            fur_tick();
+            music_ticks++;
+            if (fur_end && music_ticks >= fur_end) { fur_playing = 0; break; }
+        }
+    }
+    fur_beats_poll();
+    NR51_REG = 0xFF;
+    TIMA_REG = TMA_REG;
+    IF_REG &= ~TIM_IFLAG;
+    enable_interrupts();
+}
+"""
+START_POS_H = """#ifndef SLOT_START_H
+#define SLOT_START_H
+#include <stdint.h>
+#include <gbdk/platform.h>
+typedef struct {
+    uint8_t on;
+    uint16_t frames;      // of music before it
+    uint16_t cam_py, portal_y, y_base;
+    uint8_t y, mode, gravity, mini;
+    uint8_t band;         // the map row the background's 16 start with (gameplay.c band_for_cam)
+} SlotStart;
+extern volatile const SlotStart slot_start;
+void slot_start_place(void) BANKED;
+void slot_start_music(void) BANKED;
+#endif
+"""
+
+
+def add_start_pos(tree):
+    """The start position, in the slot's copy of the game only"""
+    (tree / "src" / "slot_start.c").write_text(START_POS, encoding="utf-8", newline="\n")
+    (tree / "include" / "slot_start.h").write_text(START_POS_H, encoding="utf-8", newline="\n")
+
+    def edit(name, *changes):
+        text = (tree / "src" / name).read_text(encoding="utf-8")
+        for old, new, times in changes:
+            assert text.count(old) == times, "%s: %r is there %d times" % (name, old, text.count(old))
+            text = text.replace(old, new)
+        (tree / "src" / name).write_text(text, encoding="utf-8", newline="\n")
+    edit("gameplay.c",
+         ("\nstatic uint8_t band_for_cam(", '\n#include "slot_start.h"\nstatic uint8_t band_for_cam(', 1),
+         ("\n    player.y_base = Y_BASE_MAX;\n", "\n    player.y_base = Y_BASE_MAX;\n    slot_start_place();\n", 2),
+         ("if (music_play_level_fur(idx)) {\n", "if (music_play_level_fur(idx)) {\n            slot_start_music();\n", 2))
+    # what the sprites show now: the editor draws the others the same way
+    edit("sp_draw.c", *(("\nstatic uint8_t %s;" % v, "\nuint8_t %s;" % v, 1) for v in ("deco_set", "obj_anim_f", "coin_frame_ctr")))
+
+
 def main():
     level = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "levels" / "chr_data" / "tmx" / "stereomadness.tmx"
     tree = (Path(sys.argv[2]) if len(sys.argv) > 2 else ROOT / "temp_slot").resolve()
@@ -54,6 +148,7 @@ def main():
     tree.mkdir(parents=True, exist_ok=True)
     copy_project(tree)
     G.generate(tree, level)
+    add_start_pos(tree)
     # the level's song: in music_select.c only (the header is in the biggest files too: another
     # song would compile them all again)
     header, p = tree / "include" / "furnace_songs.h", tree / "src" / "music_select.c"
