@@ -12,6 +12,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools"))
 import build_sprite_tiles as B
+from PIL import Image
 
 FX, FY = 1, 2                   # turned left to right, upside down
 BASE = 160                      # include/famidash_sprites.h FAMIDASH_SPRITE_TILE_BASE
@@ -159,7 +160,7 @@ def decorations():
         xs, ys, ts, ps = ([v.strip() for v in s.split(",")] for s in (xs, ys, ts, ps))
         found[name] = [(int(xs[i]), int(ys[i]), d[ts[i]] // 2, (FX if "FLIPX" in ps[i] else 0) | (FY if "FLIPY" in ps[i] else 0))
                        for i in range(int(n))]
-    return {int(i): found[n] for i, n in re.findall(r"\[(\d+)\] = &(\w+)", t)}
+    return {int(i): (found[n], n) for i, n in re.findall(r"\[(\d+)\] = &(\w+)", t)}
 
 
 def deco_sets():
@@ -178,9 +179,121 @@ def deco_sets():
              ("DT_ROD3", "DT_SHAPES_SMALL", 254, "DT_GDP_SMALL"))]
 
 
+# ---------------------------------------------------------------- shades
+# After Geometry Dash Advance (MIT licence, art/GDA-LICENSE.txt): the Game Boy's pictures use colours 1-3 of a palette,
+# here come more. WHITE: outlines; for colours 2 and 3 a lighter and a darker one. The first palette is the player's
+# (icon_paint in icon.c sets it): colour 2 at 3/4 and at half, colour 1 at 3/4, colour 2 lighter
+WHITE, LIGHT, DARK = 4, {2: 5, 3: 7}, {2: 6, 3: 8}
+MID_2, HALF_2, MID_1, LIGHT_2 = 5, 6, 7, 8
+GDA = {"green": ((88, 255, 96), (0, 248, 56), (0, 200, 0)), "cyan": ((112, 248, 248), (56, 208, 248), (0, 176, 248)),
+       "yellow": ((248, 248, 152), (248, 240, 72), (248, 200, 40)), "orange": ((248, 216, 80), (248, 168, 0), (248, 96, 0)),
+       "pink": ((248, 160, 248), (248, 112, 248), (248, 32, 248)), "red": ((248, 136, 112), (248, 72, 40), (248, 0, 0)),
+       "white": ((255, 255, 255), (255, 255, 255), (190, 200, 235)), "blue": ((215, 235, 255), (180, 215, 255), (130, 170, 230)),
+       "turquoise": ((0, 248, 248), (0, 224, 208), (0, 200, 176)), "gold": ((255, 160, 40), (225, 120, 10), (180, 80, 0))}
+SHADES = {1: ("green", "white"), 2: ("cyan", "cyan"), 3: ("gold", "yellow"), 4: ("pink", "pink"), 5: ("red", "red"),
+          6: ("orange", "turquoise"), 7: ("blue", "white")}
+
+TURQUOISE = 15                  # one more palette
+
+
+def near(x, y):
+    return (x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)
+
+
+def shaded_portal(pic):
+    """light above, dark below, a white line around the outside; as large as before + at most 1 pixel a side"""
+    main = {k: v for k, v in pic.items() if v[0] in (2, 3)}
+    xs, ys = [x for x, _ in pic], [y for _, y in pic]
+    x0, x1, y0, y1 = min(xs) - 1, max(xs) + 1, min(ys) - 1, max(ys) + 1
+    todo, outside = [(x0, y0)], set()
+    while todo:                                         # what is around it, not what is seen through it
+        k = todo.pop()
+        if k not in outside and k not in main and x0 <= k[0] <= x1 and y0 <= k[1] <= y1:
+            outside.add(k)
+            todo += near(*k)
+    if x1 - x0 + 1 > -(-(x1 - x0 - 1) // 16) * 16:      # (would need one more sprite)
+        outside = {k for k in outside if x0 < k[0] < x1}
+    if y1 - y0 + 1 > -(-(y1 - y0 - 1) // 16) * 16:
+        outside = {k for k in outside if y0 < k[1] < y1}
+    big = [y for _, y in main]
+    top, high = min(big), max(big) - min(big) + 1
+    out = dict(pic)
+    for (x, y), (v, p) in main.items():
+        d = (y - top) * 3 / high
+        out[x, y] = (LIGHT[v] if d < .9 else DARK[v] if d >= 2.1 else v), p
+    pal = next(iter(main.values()))[1]
+    for k in outside:
+        if any(n in main for n in near(*k)):
+            out[k] = WHITE, pal
+    return out
+
+
+def art(name):
+    im = Image.open(REPO / "pce/art" / f"{name}.png").convert("L")
+    return {(x, y): im.getpixel((x, y)) for y in range(im.height) for x in range(im.width) if im.getpixel((x, y))}
+
+
+def shaded_orb(pic):
+    """the glowing ball in its white ring (the sparks stay)"""
+    v, p = max(pic.values(), key=list(pic.values()).count)
+    out = dict(pic)
+    for (x, y), c in art("gda_orb").items():
+        if 2 <= x < 14 and 2 <= y < 14:                 # (the ring around it is the level's)
+            out[x, y] = {255: WHITE, 85: v, 170: LIGHT[v]}[c], p
+    return out
+
+
+def shaded_pad(pic):
+    """the middle glows"""
+    out = dict(pic)
+    for (x, y), (v, p) in pic.items():
+        if v in LIGHT and 4 <= x < 12 and all((n, y) in pic for n in range(4, 12)):
+            out[x, y] = LIGHT[v], p
+    return out
+
+
+def shaded_coin(pic):
+    """light from above on the left"""
+    out = dict(pic)
+    for (x, y), (v, p) in pic.items():
+        if v in LIGHT:
+            d = x + y
+            out[x, y] = (LIGHT[v] if d < 11 else DARK[v] if d > 19 else v), p
+    return out
+
+
+def shaded_deco(pic, name):
+    if "chain" in name:                                 # Geometry Dash Advance's, fading towards its far end
+        a, foot, up = art("gda_chain"), max(y for _, y in pic), name.endswith("up")
+        head = min(y for _, y in pic)
+        return {(x, head + 31 - y if up else foot - 31 + y): (2 if c > 200 else MID_2 if c > 120 else HALF_2, 0) for (x, y), c in a.items()}
+    out = dict(pic)
+    if "spike" in name or "cloud" in name:              # darker towards the foot
+        up = name[-1] in "24"
+        ys = [y for _, y in pic]
+        for (x, y), (v, p) in pic.items():
+            d = y - min(ys) if up else max(ys) - y
+            if v == 2 and (d < 4 or d < 7 and (x + y) & 1):
+                out[x, y] = MID_2, p
+        return out
+    for (x, y), (v, p) in pic.items():
+        if v == 1 and (x, y + 1) not in pic:            # the shapes: a darker lower edge
+            out[x, y] = MID_1, p
+        elif v == 2 and all(pic.get(n, (0,))[0] == 2 for n in near(x, y)):
+            out[x, y] = LIGHT_2, p                      # the balls glow
+    return out
+
+
 # how an object's picture is chosen (game.c): the picture number, then
 STILL, SPIN4, COIN, PULSE, RING = range(5)      # RING: this one before the player, the next one behind
 ANIM_TILES = {10: 234, 12: 234, 13: 234, 14: 234, 20: 234, 21: 234, 11: 238, 5: 238, 6: 242, 37: 246, 4: 246}
+
+
+def halves(sheet, pic, x):
+    """a portal's half before the player, then the one behind"""
+    a = sheet.add({k: v for k, v in pic.items() if x(k[0])})
+    sheet.add({k: v for k, v in pic.items() if not x(k[0])})
+    return RING, a
 
 
 def objects(sheet):
@@ -191,33 +304,29 @@ def objects(sheet):
         if i in ANIM_TILES:
             l, r = items
             tiles = [(0, BASE + l[2]), (0, BASE + r[2]), (1, ANIM_TILES[i]), (1, ANIM_TILES[i] + 2)]
-            n = [sheet.add(picture([(l[0], l[1], *tiles[f], *l[3:]), (r[0], r[1], *tiles[(f + 1) % 4], *r[3:])])) for f in range(4)]
+            shade = shaded_orb if i in (5, 6, 11) else shaded_pad
+            n = [sheet.add(shade(picture([(l[0], l[1], *tiles[f], *l[3:]), (r[0], r[1], *tiles[(f + 1) % 4], *r[3:])]))) for f in range(4)]
             out[i] = SPIN4, n[0]
         elif i in (0, 1, 2, 3, 8, 9):
-            front = lambda x: x >= 8
-            a = sheet.add(picture([t for t in gb(items) if front(t[0])]))
-            sheet.add(picture([t for t in gb(items) if not front(t[0])]))
-            out[i] = RING, a
+            out[i] = halves(sheet, shaded_portal(picture(gb(items))), lambda x: x >= 8)
         else:
-            out[i] = STILL, sheet.add(picture(gb(items)))
+            out[i] = STILL, sheet.add(shaded_portal(picture(gb(items))))
     A, C = 126, 248                                     # mini / growth portal (sp_draw.c draw_oam_mini_portal)
     for i, pal, right in ((24, 4, 0), (25, 1, 8)):
         its = [(x + right, y, 0, t, pal, f) for x, y, t, f in
                ((0, 0, A, 0), (8, 0, C, 0), (-8, 16, C + 2, 0), (0, 16, C + 4, 0), (8, 16, C + 6, 0), (0, 32, A, FY), (8, 32, C, FY))]
-        a = sheet.add(picture([t for t in its if t[0] - right == 8]))
-        sheet.add(picture([t for t in its if t[0] - right != 8]))
-        out[i] = RING, a
+        out[i] = halves(sheet, shaded_portal(picture(its)), lambda x: x >= right + 8)
     for pal in (3, 7):                                  # coins: gold, and grey if they are saved already
         for f, (l, r, x) in enumerate(((0, 1, 0), (2, 3, 0), (4, 5, 0), (6, None, 4), (7, 8, 0), (9, 10, 0))):
-            n = sheet.add(picture([(x, 0, 1, 200 + 2 * l, pal, 0)] + ([(8, 0, 1, 200 + 2 * r, pal, 0)] if r is not None else [])))
+            n = sheet.add(shaded_coin(picture([(x, 0, 1, 200 + 2 * l, pal, 0)] + ([(8, 0, 1, 200 + 2 * r, pal, 0)] if r is not None else []))))
             if not f and pal == 3:
                 out[7] = out[26] = out[27] = COIN, n
-    for i, t in ((126, 48), (121, 64)):                 # mirror portals
-        out[i] = STILL, sheet.add(picture([(8 * k, 16 * row, 0, BASE + t + 2 * k + (8 if row == 1 else 0), 6, FY if row == 2 else 0)
-                                           for row in range(3) for k in range(4)]))
+    for i, t, pal in ((126, 48, 6), (121, 64, TURQUOISE)):  # mirror portals: the same shape in two palettes
+        pic = picture([(8 * k, 16 * row, 0, BASE + t + 2 * k + (8 if row == 1 else 0), pal, FY if row == 2 else 0) for row in range(3) for k in range(4)])
+        out[i] = STILL, sheet.add(shaded_portal({k: (min(v, 2), p) for k, (v, p) in pic.items()}))
     sets = deco_sets()
-    for i, items in decorations().items():
-        n = [sheet.add(picture([(x, y, 1, s[d], 0, f) for x, y, d, f in items])) for s in sets]
+    for i, (items, name) in decorations().items():
+        n = [sheet.add(shaded_deco(picture([(x, y, 1, s[d], 0, f) for x, y, d, f in items]), name)) for s in sets]
         out[i] = PULSE, n[0]
     return out
 
@@ -268,15 +377,28 @@ def icons():
     return out, half, minis, c_array("src/graphics/mini_cube_icons.c", "mini_of_icon")
 
 
+def nine(r, g, b):
+    q = lambda v: int(v * 7 / 255 + .5)
+    return q(g) << 6 | q(r) << 3 | q(b)
+
+
+def turquoise():
+    light, main, dark = (nine(*c) for c in GDA["turquoise"])
+    return [0, 0, main, main, 511, light, dark] + [0] * 9
+
+
 def colours():
     """the 8 sprite palettes as 9-bit colours, 16 each"""
     t = (REPO / "src/graphics/gbc_palettes.c").read_text()
     t = t[t.index("gbc_sprite_palettes[32]"):]
     c = [tuple(map(int, m)) for m in re.findall(r"RGB8\((\d+),\s*(\d+),\s*(\d+)\)", t)[:32]]
-    q = lambda v: int(v * 7 / 255 + .5)
     out = []
     for p in range(8):
-        out += [q(g) << 6 | q(r) << 3 | q(b) for r, g, b in c[4 * p:4 * p + 4]] + [0] * 12
+        a = c[4 * p:4 * p + 4]
+        if p:
+            two, three = (GDA[n] for n in SHADES[p])
+            a = [a[0], a[1], two[1], three[1], (255, 255, 255), two[0], two[2], three[0], three[2]]
+        out += [nine(*v) for v in a] + [0] * (16 - len(a))
     return out
 
 
@@ -285,7 +407,7 @@ if __name__ == "__main__":
     o = objects(s)
     print(len(s.pictures), "pictures", len(s.patterns), "patterns", max(map(len, s.pictures)), "pieces at most", len(player()), "player frames")
     from PIL import Image
-    pal = colours()
+    pal = colours() + [0] * 112 + turquoise()
     im = Image.new("RGB", (64 * 16, 64 * 12), (60, 60, 120))
     for n, p in enumerate(s.pictures):
         for x, y, k, c, turn in p:

@@ -42,11 +42,23 @@ columns and rows come near the screen. Where slots run short, a tile gets a stil
 Tiles that turn come first in a level; pictures 2 and 3 follow after all tiles. `spin` puts the next picture into their
 slots, some a frame.
 
+## Shades
+
+The console has 8 steps a channel, so shades that are close on the Game Boy Color can round to the same colour and the
+picture between them disappears. `darker()` in level_compile.py keeps the rounded colour if it is clearly darker than the
+one above it (13 % of the brightness), else it takes the nearest in the same hue that is. `tools/shown.bin`: the 512
+colours as Mesen shows them. A black sky stays black.
+
+The ground (five shades, dithered, one tile row each) and the sprites (`shaded_*` in sprites.py) are shaded after Geometry
+Dash Advance; orb and chain are its own art (`art/gda_*.png`, MIT licence in `art/GDA-LICENSE.txt`). Sprite colours 1-3 are
+the Game Boy's, 4 white, 5-8 lighter and darker ones; palette 0 follows the icon's colours (`icon_paint`). Palette 15:
+the turquoise mirror portal, so that both share their patterns. Thorns stay flat: a tile has room for 3 roles.
+
 ## Room (all of it is tight)
 
-- Card: 1014 of 1024 KB. RAM: 3 bytes free (menus keep variables in `activated`, menu.c `M()`), zero page 35. The C stack is at $2140 downwards, the processor's
+- Card: 1014 of 1024 KB. Sprite patterns: up to $7F00 of $8000 in VRAM (4 free). RAM: 5 bytes free (menus keep variables in `activated`, menu.c `M()`), zero page 35. The C stack is at $2140 downwards, the processor's
   at $21FF downwards, `ROWBUF` at $2150-$219F between them.
-- Bank at $E000 (always there): about 45 bytes. Game code at $8000: 1.3 KB; menus: 4.5 KB; page 6 (tables): 1.2 KB.
+- Bank at $E000 (always there): about 45 bytes. Game code at $8000: 1.3 KB; menus: 4.5 KB; page 6 (tables): 1 KB.
 - 16 background palettes, one of them the ground's. 16 sprites on a line, the rest of a line is not drawn.
 - ca65 takes a zero page variable used before its line for an absolute address, which is the video chip.
   build_game.py stops at that.

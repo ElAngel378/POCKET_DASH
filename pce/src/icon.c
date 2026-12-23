@@ -70,16 +70,30 @@ void icon_up(void)
     }
 }
 
-/* the first sprite palette's */
+/* (no RAM left for more variables: those of the copies, which are done by now) */
+#define c v_from
+#define d v_to
+#define part v_len
+#define VCE_SET(v) { *(volatile u8 *)0x0404 = (v); *(volatile u8 *)0x0405 = (v) >> 8; }
+
+/* the first sprite palette's: the icon's colours, and their shades for the decorations (tools/sprites.py) */
 void icon_paint(void)
 {
-    static u16 c;
     *(volatile u8 *)0x0402 = 1;
     *(volatile u8 *)0x0403 = 1;
-    c = icon_colours[settings[2] ^ 1];
-    *(volatile u8 *)0x0404 = c;
-    *(volatile u8 *)0x0405 = c >> 8;
+    d = icon_colours[settings[2] ^ 1];
+    VCE_SET(d);
     c = icon_colours[settings[1]];
-    *(volatile u8 *)0x0404 = c;
-    *(volatile u8 *)0x0405 = c >> 8;
+    VCE_SET(c);
+    *(volatile u8 *)0x0402 = 5;         /* colour 2 at 3/4 and at half, colour 1 at 3/4, colour 2 lighter */
+    part = c - ((c >> 2) & 0x49);
+    if (part == c) part = (c >> 1) & 0xDB;
+    VCE_SET(part);
+    part = (c >> 1) & 0xDB;
+    VCE_SET(part);
+    part = d - ((d >> 2) & 0x49);
+    if (part == d) part = (d >> 1) & 0xDB;
+    VCE_SET(part);
+    part = c + (((511 ^ c) >> 1) & 0xDB);
+    VCE_SET(part);
 }

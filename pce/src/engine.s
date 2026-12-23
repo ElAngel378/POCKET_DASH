@@ -1725,11 +1725,14 @@ fetch:  lda ty
         lda (ce),y
         sta tw+1
         rts
-@ground:
-        beq @edge
-        lda #8                  ; the fill, or the edge
-        bra :+
-@edge:  cla
+@ground:                        ; its row (0-5) * 8; carry is set
+        sbc lv_rows
+        asl
+        asl
+        asl
+        cmp #48                 ; (below them: the last one)
+        bcc :+
+        lda #40
 :       sta tw
         lda lv_gpal
         ora #$04

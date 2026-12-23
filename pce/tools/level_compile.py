@@ -20,7 +20,8 @@ Column (8 px): loads, then the map.
 """
 import sys
 from collections import Counter
-from itertools import accumulate
+from functools import lru_cache
+from itertools import accumulate, product
 from pathlib import Path
 
 from PIL import Image
@@ -40,6 +41,7 @@ V_SKY = V_SLOTS + SLOTS * 16
 V_GROUND = V_SKY + 48 * 16
 BLANKING, PIECE = (36 + GROUND_ROWS * 8) * 455, 133  # cycles: from the ground's first line to the next picture (about), one tile's refresh
 SHADE = {"border": 177 / 256, "body": 215 / 256}        # BG SHADES = GDA's, as the game starts with
+GROUND_SHADES = (1, .8, .62, .46, .32)
 PLAYER, PLAYER2 = (123, 255, 0), (0, 255, 255)
 ART = A.REPO / "levels/chr_data/game_art"
 BG_TRIGGER, GROUND_TRIGGER = 256, 257
@@ -72,20 +74,60 @@ def role_colours(role, back, sky):
     return [white if role == "white" else (0, 0, 0)] * 4
 
 
+def nine(c):
+    """-> red, green, blue of 0-7 each, what the console has"""
+    return tuple(min(7, max(0, int(v * 7 / 255 + .5))) for v in c)
+
+
+SHOWN = (Path(__file__).parent / "shown.bin").read_bytes()   # red, green, blue of the 512 colours on a television (Mesen's)
+
+
+def shown(c):
+    i = 3 * (c[1] << 6 | c[0] << 3 | c[2])
+    return SHOWN[i:i + 3]
+
+
+@lru_cache(None)
+def darker(top, above, f, plain):
+    """the colour (0-7 each) for `f` of `top`: `plain`, unless it can hardly be told from `above`; then the nearest in
+    its hue that can. Only 8 steps a channel: rounded one by one, two shades often become the same colour and the
+    picture between them is gone"""
+    light = lambda c: .3 * shown(c)[0] + .59 * shown(c)[1] + .11 * shown(c)[2]
+    tint = lambda c: [v / (sum(shown(c)) + 30) for v in shown(c)]
+    step = max(.13 * light(top), 3)
+    clear = lambda c: light(above) - light(c) >= step
+    if clear(plain):
+        return plain
+    want, hue = [v * f for v in shown(top)], tint(top)
+    under = [c for c in product(*(range(v + 1) for v in above)) if c != above] or [above]
+    return min([c for c in under if clear(c)] or under, key=lambda c: sum((a - b) ** 2 for a, b in zip(shown(c), want)) / (light(top) + 10) ** 2
+               + 12 * sum((a - b) ** 2 for a, b in zip(tint(c), hue)))
+
+
+def full(c):
+    return tuple(v * 255 / 7 for v in c)
+
+
 def palettes(sets, sky, ground):
     """background palettes as 9-bit PC Engine colours: one per set of roles, then the ground's"""
-    back = [sky, mix((0, 0, 0), sky, SHADE["border"]), mix((0, 0, 0), sky, SHADE["body"])]
-    back.append(back[2])
+    part = lambda c, f: nine([v * f for v in c])
+    top = nine(sky)
+    body = darker(top, top, SHADE["body"], part(sky, SHADE["body"]))
+    back = [full(c) for c in (top, darker(top, body, SHADE["border"], part(sky, SHADE["border"])), body, body)]
     out = []
     for s in sets:
         p = list(back)
         for r in s:
-            p += role_colours(r, back, sky)
+            c = role_colours(r, back, sky)
+            if r in ("dark", "mid sky"):                # darker than what is behind them, also after rounding
+                c = [full(darker(nine(b), nine(b), .75, nine(v))) if nine(b) == nine(v) else v for b, v in zip(back, c)]
+            p += c
         out.append(p + [(0, 0, 0)] * (16 - len(p)))
-    grid9 = 92 / 256 if LC.is_dark(sum(round(v) << s for v, s in zip(ground, (16, 8, 0)))) else 41 / 256
-    out.append([sky, (255, 255, 255), ground] + [mix((0, 0, 0), ground, f) for f in (159 / 256, grid9)] + [(0, 0, 0)] * 11)
-    q = lambda v: min(7, int(v * 7 / 255 + .5))
-    return tuple(q(c[1]) << 6 | q(c[0]) << 3 | q(c[2]) for p in out for c in p)
+    g = [nine(ground)]                                  # five shades, each darker than the last (ground_tiles)
+    for f in GROUND_SHADES[1:]:
+        g.append(darker(g[0], g[-1], f, part(ground, f)))
+    out.append([sky, (255, 255, 255)] + [full(c) for c in g] + [(0, 0, 0)] * 9)
+    return tuple(b[1] << 6 | b[0] << 3 | b[2] for p in out for b in map(nine, p))
 
 
 def colour_steps(name, sets, last):
@@ -161,15 +203,27 @@ def planes(px, lo):
 
 
 def ground_tiles(turned=False):
-    """VRAM tiles: the edge, the fill, the edge turned upside down, 8 of each; or their mirror image"""
+    """VRAM tiles, 8 of each: the ground's 6 rows (the edge first), getting darker downwards in dithered steps like
+    Geometry Dash Advance's; the edge turned upside down and the plain fill, for blocks; or their mirror image"""
     g = pattern("ground_preview.png", 64, 16)
-    rows = {"edge": g[:8], "fill": g[8:], "edge turned": g[7::-1]}
+
+    def shade(v, x, y):                                 # y: from the first row under the white line
+        if not v:
+            return 1
+        k = 0 if y < 10 else (x + y) & 1 if y < 18 else 1 if y < 28 else 1 + ((x + y) & 1) if y < 36 else 2
+        return 2 + (v - 1 + k if v > 1 else k > 1)
+    rows = {"edge": [[shade(v, x, y - 1) for x, v in enumerate(r)] for y, r in enumerate(g[:8])]}
+    for n in range(1, GROUND_ROWS):
+        rows["fill" if n == 1 else n] = [[shade(v, x, n * 8 + y - 1) for x, v in enumerate(r)] for y, r in enumerate(g[8:])]
+    rows["edge turned"] = [[shade(v, x, 0) for x, v in enumerate(r)] for r in g[7::-1]]
+    rows["plain"] = [[shade(v, x, 20) for x, v in enumerate(r)] for r in g[8:]]
     data = bytearray()
     for r in rows.values():
         for i in range(8):
-            px = [r[y][63 - i * 8 - x if turned else i * 8 + x] + 1 for y in range(8) for x in range(8)]
+            px = [r[y][63 - i * 8 - x if turned else i * 8 + x] for y in range(8) for x in range(8)]
             data += planes(px, 0) + planes(px, 2)
-    return bytes(data), {k: n * 8 for n, k in enumerate(rows)}
+    where = {k: n * 8 for n, k in enumerate(rows)}
+    return bytes(data), where | {"fill": where["plain"]}
 
 
 def back_strips():

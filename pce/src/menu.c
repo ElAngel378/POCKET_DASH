@@ -313,9 +313,9 @@ static void select_draw(void)
     }
     fx_pal = 0x80 | SP_WHITE;
     if (count > 1) {
-        sx = -2 - b; sy = 118; block32(S_ARROW); sy += 32; block32(S_ARROW + 1);
+        sx = 16; sy = 134; block32(S_ARROW);
         fx_flip = 0x08;
-        sx = 226 + b; sy = 118; block32(S_ARROW); sy += 32; block32(S_ARROW + 1);
+        sx = 208; sy = 134; block32(S_ARROW);
         fx_flip = 0;
     }
 }

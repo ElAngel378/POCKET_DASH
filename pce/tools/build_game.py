@@ -20,7 +20,7 @@ from build_jukebox import CC65, OUT, PAGE, PCE, SONGS, byte_lines, pack_songs
 
 NAME = "POCKETDASH"
 LIB = CC65.parent / "LIB/nes.lib"               # cc65's own C runtime (multiply, stack ...), nothing of the console
-V_SLOTS, V_SKY, V_GROUND, V_SATB = 0x1000, 0x2000, 0x2300, 0x2500
+V_SLOTS, V_SKY, V_GROUND, V_SATB = 0x1000, 0x2000, 0x2300, 0x2700
 V_SPRITES = 0x2800
 GAME_BANK, MENU_BANK, DATA_BANK, FIRST = 1, 3, 5, 6
 C_STACK = 0x2140              # (under it: the processor's own, $2140-$21FF)

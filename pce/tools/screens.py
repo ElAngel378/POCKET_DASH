@@ -90,7 +90,7 @@ def fx_colours():
     """sprite palettes 8-11: the particles and text (the game's palettes 0 and 7 stay as they are), LEVEL COMPLETE, discs, text not chosen"""
     return ([0, rgb(20, 48, 6), rgb(176, 226, 64), rgb(104, 178, 28)] + [0] * 12
             + [0, rgb(255, 255, 255), rgb(255, 240, 140), rgb(170, 236, 255)] + [0] * 12
-            + [0, rgb(0, 0, 0), rgb(90, 90, 110), rgb(140, 140, 160)] + [0] * 12 + [0] * 16 * 5)
+            + [0, rgb(0, 0, 0), rgb(90, 90, 110), rgb(140, 140, 160)] + [0] * 12 + [0] * 16 * 4 + S.turquoise())
 
 
 # ---------------------------------------------------------------- the menus
@@ -224,7 +224,7 @@ def menu(info, songs):
         sprite("S_" + n.upper(), indexed(art(n), but))
     arrow = Image.open(ART / "left.png").convert("RGB")
     ar = [[c if (c := rgb(*arrow.getpixel((x, y)))) in plain else None for x in range(8)] for y in range(32)]
-    sprite("S_ARROW", double(indexed(ar, plain)))
+    sprite("S_ARROW", indexed(ar, plain))
     m = ["bbbbbbb", "bwwwwwb", "bwwwwwb", ".bwwwb.", ".bwwwb.", "..bwb..", "...b..."]
     m = [[{".": 0, "b": 2, "w": 1}[c] for c in r] for r in m]
     sprite("S_MARK", double(m))
