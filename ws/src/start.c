@@ -182,8 +182,8 @@ void level_screen(void) {
     memset((void *)PALETTES, 0, 512);
     for (uint8_t i = 0; i < 16; i++) ((uint16_t *)(PALETTES + 256 + 32))[i] = ws_spr_pal[i];   // (HUD_PAL)
     BANK1(ws_start_bank);
-    dma(TILES + SKY_AT * 32u, 3, ws_start_addr, 48 * 32);
-    dma(TILES + FIX_AT * 32u, 3, ws_start_addr + 48 * 32, ws_start_len - 48 * 32);
+    dma(TILES + SKY_AT * 32u, 3, ws_start_addr, SKY_N * 32u);
+    dma(TILES + FIX_AT * 32u, 3, ws_start_addr + SKY_N * 32u, ws_start_len - SKY_N * 32u);
 }
 
 __attribute__((assume_ss_data, interrupt)) void __far vbl(void);

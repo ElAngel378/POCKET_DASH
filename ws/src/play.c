@@ -184,15 +184,9 @@ void screen_draw(void) {
     sky_draw();
 }
 void sky_draw(void) {
-    uint16_t *m = (uint16_t *)MAP1;     // the pattern: 8 x 6 tiles
-    uint16_t w = 0x2000u | (view_rev ? 0x4000u : 0);
-    for (uint8_t y = 0; y < 6; y++) {
-        uint16_t t = ((SKY_AT + y * 8u) & 511u) | w;
-        for (uint8_t x = 0; x < 8; x++) { m[x] = t + (view_rev ? 7u - x : x); }
-        dma((uint16_t)(m + 8), 0, (uint16_t)m, 48);     // (the copy goes upwards: over and over)
-        m += 32;
-    }
-    dma((uint16_t)m, 0, MAP1, 26 * 64);
+    BANK1(ws_sky_bank);
+    uint16_t from = ws_sky_addr + (view_rev ? 2048u : 0);
+    for (uint16_t i = 0; i < 2048u; i += 512u) dma(MAP1 + i, 3, from + i, 512);
 }
 
 static void map_columns_load(uint16_t c) {
@@ -371,9 +365,13 @@ void view_set(void) {
     int16_t sx = view_rev ? -end_sx : end_sx;
     v_x2 = (view_rev ? 48u - (uint8_t)view : (uint8_t)view) + sx;
     v_y2 = (uint8_t)cam_py + end_sy;
-    if (setting_parallax_enabled) v_x1 = (view_rev ? -(uint8_t)sky_drift : (uint8_t)sky_drift) + sx;
-    else v_x1 = v_x2;                   // (SHOW BG: it stays with the level)
-    v_y1 = (uint8_t)((cam_py + 16u) % 48u) + end_sy + 48u;
+    if (setting_parallax_enabled) {
+        v_x1 = (view_rev ? 32u - (uint8_t)sky_drift : (uint8_t)sky_drift) + sx;
+        v_y1 = (uint8_t)(34u + (cam_py >> 5)) + end_sy;    // (as in Geometry Dash Advance)
+    } else {                            // (SHOW BG: it stays with the level)
+        v_x1 = v_x2;
+        v_y1 = v_y2;
+    }
 }
 
 // The sprites and the scroll values are ready: shown from the next frame on. Returns in that frame's vblank

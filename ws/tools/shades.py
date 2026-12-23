@@ -158,28 +158,60 @@ def cut(pic, own):
 
 # ---------------------------------------------------------------- the ground, a palette of its own: 1 white, then how deep below the line
 GROUND_PAL = 2
-FACE, LINE, EDGE = (1, .93, .86, .79, .72, .65), (1, .89, .78, .67), (1, .89, .78, .67)
 
 
-def ground(px, y0, flat=False):
-    """a tile of the Game Boy's ground (0 the line, 1 the squares, 2 and 3 their edges), its first row y0 below the ground's top"""
-    out = []
-    for i, v in enumerate(px):
-        d = 0 if flat else max(0, y0 + (i >> 3) - 1)
-        out.append(1 if v == 0 else 2 + min(5, d * 6 // 15) if v == 1 else (8 if v == 2 else 12) + min(3, d * 4 // 15))
-    return tuple(out)
+def pixels(name):
+    im = Image.open(ART / name)
+    return np.frombuffer(im.tobytes(), np.uint8).reshape(im.height, im.width)
 
 
-def ground_colours(g, l, e, small, darker):
-    """16 words from the ground's three colours (5 bits a channel), small: -> 0RGB"""
-    part = lambda c, f: small(sum(int((c >> s & 31) * f + .5) << s for s in (0, 5, 10)))
-    face = [part(g, f) for f in FACE]
-    line = [part(l, f) for f in LINE]
-    edge = [part(e, f) for f in EDGE]
-    for i, k in enumerate((0, 2, 3, 5)):                # the lines stay visible
-        line[i] = darker(face[k], face[k], .8, line[i])
-        edge[i] = darker(face[k], line[i], .6, edge[i])
-    return (0, 0xFFF, *face, *line, *edge)
+def tiles8(a):
+    """the 8 x 8 tiles of a picture, row by row"""
+    return [tuple(map(int, a[y:y + 8, x:x + 8].reshape(64))) for y in range(0, a.shape[0], 8) for x in range(0, a.shape[1], 8)]
+
+
+@functools.lru_cache(None)
+def ground_cells():
+    """GDA's ground: a square of 64 x 64 that gets darker downwards. [row][column] of 4 x 4 cells, each 4 tiles;
+    a fifth row for all that is deeper"""
+    a = pixels("gda_ground.png")
+    t = tiles8(np.concatenate([a, np.repeat(a[56:57], 16, 0)]))
+    return [[tuple(t[(r * 2 + k) * 8 + c * 2 + i] for k in (0, 1) for i in (0, 1)) for c in range(4)] for r in range(5)]
+
+
+def ground(c, r, over):
+    """a cell of the ground, r cells below its top; over: hanging from above, upside down. -> 4 x (frames, group, flips)"""
+    t = ground_cells()[min(r, 4)][c & 3]
+    return [((t[i ^ 2] if over else t[i],), GROUND_PAL, 2 if over else 0) for i in range(4)]
+
+
+def ground_colours(g, small, darker):
+    """16 words from the ground's colour (5 bits a channel), small: -> 0RGB: ever darker, black, the line (GDA's src/color.c)"""
+    face = []
+    for k in range(6):
+        w = small(sum(int((g >> s & 31) * (1 - k * 5 / 31) + .5) << s for s in (0, 5, 10)))
+        face.append(darker(face[-1], face[-1], .8, w) if k else w)      # (they stay different)
+    return (0, *face, 0, 0xFFF, *[0] * 7)
+
+
+def squares():
+    """GDA's background: (its different tiles, 32 x 32 map words without the first tile's place: tile, flips << 14), mirrored too"""
+    a, out, at, maps = pixels("gda_squares.png"), [], {}, []
+    for rev in (False, True):
+        m = []
+        for t in tiles8(a[:, ::-1] if rev else a):
+            q = np.array(t, np.uint8).reshape(8, 8)
+            for fl in range(4):
+                k = tuple(map(int, FLIP[fl](q).reshape(64)))
+                if k in at:
+                    break
+            else:
+                fl, k = 0, t
+                at[t] = len(out)
+                out.append(t)
+            m.append(at[k] | fl << 14)
+        maps.append(m)
+    return out, maps
 
 
 # ---------------------------------------------------------------- the map: blocks, spikes, thorns, saws, bushes. Palette MAP_PAL:

@@ -21,7 +21,7 @@ static uint16_t tk_next, tk_n;          // the next one to look at, taken so far
 void tiles_scan(void) {
     memset(USED, 0, 512);
     for (uint16_t *m = (uint16_t *)MAP2; m < (uint16_t *)(MAP2 + 0x800u); m++) if (!(*m & 0x2000u)) USED[*m & 511u] = 1;
-    memset(USED + FIX_AT, 1, ws_start_len / 32u - 48u);
+    memset(USED + FIX_AT, 1, ws_start_len / 32u - SKY_N);
     USED[0] = 1;
     tk_next = 0; tk_n = 0;
 }
