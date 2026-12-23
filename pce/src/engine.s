@@ -1,4 +1,4 @@
-; The game's engine: levels scroll by with the background moving behind every object. See pce/LEVEL.md.
+; The game's engine: levels scroll by with the background moving behind every object. See pce/GAME.md.
 ;
 ; Tiles: bit planes 0 and 1 hold the background behind an object and are rewritten every frame (`pass`),
 ; planes 2 and 3 the object. A SLOT is such a tile in VRAM: one object tile at one place of the 8 x 6 tile

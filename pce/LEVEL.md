@@ -1,4 +1,6 @@
-# PC Engine level engine (scrolling test)
+# PC Engine level engine: the first scrolling test (PDLEVEL.pce)
+
+The game itself has a newer engine: see GAME.md.
 
     python pce/tools/build_level.py [level]     # pce/bin/PDLEVEL.pce, Stereo Madness if none is given
     python pce/tools/check_level.py             # whole level in Mesen, every pixel against the level (--wave: moving up and down)

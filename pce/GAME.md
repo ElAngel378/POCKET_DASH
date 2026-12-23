@@ -1,0 +1,70 @@
+# Pocket Dash for the PC Engine
+
+    python pce/tools/build_game.py [level ...]        # pce/bin/POCKETDASH.pce, a 1 MB card (all levels that have a song)
+
+Everything shown, heard and played comes from the Game Boy version in this repository: levels, collisions, objects,
+physics, icons, menus, songs (`pce/music_smooth`, see MUSIC.md). The compiler and assembler are cc65's, with its small
+C library (`CC65`, `LIB` in the build tools).
+
+## Buttons
+
+| | menus | level |
+| --- | --- | --- |
+| I or up | choose | jump, fly |
+| II | back | practice: set a checkpoint |
+| SELECT | level select: practice mode | practice: take the last checkpoint away (or down) |
+| RUN | choose | pause |
+
+In practice mode checkpoints also come by themselves every 140 pixels (pause menu: AUTO POINTS).
+
+## Where things are
+
+| | |
+| --- | --- |
+| `src/engine.s` | picture, columns and rows, tiles that turn, sprites, interrupts; the start of the file explains one frame |
+| `src/game.c` | player, objects, camera, checkpoints: the Game Boy's numbers |
+| `src/effects.c` | percent, attempts, beat, crash, level end, pause |
+| `src/menu.c`, `icon.c` | main menu, icons, level select |
+| `src/save.c` | records and settings in the backup memory, entry POCKETDASH |
+| `src/sfx.c`, `music.s` | sounds (channels 3 and 5), songs |
+| `tools/level_art.py`, `level_pack.py` | what every 8 x 8 tile of a level means; a level's data |
+| `tools/sprites.py`, `screens.py` | objects, player, icons; effects and menus |
+
+## How the background shows through
+
+A tile has four bit planes. Planes 0 and 1 hold the piece of moving background behind it, planes 2 and 3 the object
+(nothing or 3 roles), so a colour is `role * 4 + background`. Each frame only planes 0 and 1 of the tiles in use are
+rewritten. "Dark" has a darker colour for each background colour, so blocks are see-through.
+
+An object tile at one place of the 8 x 6 tile background pattern is a **slot** (256). The console gives them out as
+columns and rows come near the screen. Where slots run short, a tile gets a still background.
+
+Tiles that turn come first in a level; pictures 2 and 3 follow after all tiles. `spin` puts the next picture into their
+slots, some a frame.
+
+## Room (all of it is tight)
+
+- Card: 1022 of 1024 KB. RAM: about 10 bytes free, zero page 35. The C stack is at $2140 downwards, the processor's
+  at $21FF downwards, `ROWBUF` at $2150-$219F between them.
+- Bank at $E000 (always there): about 80 bytes. Game code at $8000: 1.3 KB; menus: 8 KB; page 6 (tables): 1.2 KB.
+- 16 background palettes, one of them the ground's. 16 sprites on a line, the rest of a line is not drawn.
+- ca65 takes a zero page variable used before its line for an absolute address, which is the video chip.
+  build_game.py stops at that.
+- cc65's `/ 2` rounds negative numbers down: `halve()`.
+
+## Checks (Mesen without a window)
+
+    python pce/tools/check_physics.py --seeds 1       # every level, frame by frame against the Game Boy ROM, random presses, no dying
+    python pce/tools/check_screen.py                  # pictures against the level's data, dropped frames, CPU
+    python pce/tools/look.py clubstep 500 60          # a sheet of pictures
+    python pce/tools/play.py 600 --at 60,400 --press 120-124:i
+
+`PCE_BUILD=folder` lets them use a copy of a build (game.lbl, levels.txt, POCKETDASH.pce).
+check_screen counts as wrong: broken bricks, colours in the middle of a change, and the top rows of the picture, which
+can show the background a frame old in crowded places when the camera moves fast. What turns is not compared.
+
+## Not there
+
+- Fading blocks (Clubstep 66 cells, Electroman 2): shown solid. They need two more palettes than Clubstep has left.
+- Music test, statistics, stats pages, credits, settings menu, trail, random look, the "SIUMMM" voice.
+- Never tried on a real console. The layout of the backup memory agrees with Mesen's, not checked with other games.
