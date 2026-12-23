@@ -1,35 +1,39 @@
-"""Packs the web page: web/ with the ROM kit, the level art and the game's levels, in web_site/.
+"""Packs the game for the web level editor (PocketTile, a fork of Nerdboy's FamiTile): the ROM kit, the
+level art and the game's levels, in the editor's pocketdash/ folder.
 
-    python tools/slot/make_web.py            (needs tools/slot/make_kit.py first)
-    python tools/slot/make_web.py --serve    and opens it at http://localhost:8765
+    python tools/slot/make_web.py [editor's folder]     (needs tools/slot/make_kit.py first)
+
+The editor's folder: ../pocketdash-editor when not given.
 """
 import gzip
-import http.server
 import json
-import re
 import shutil
 import sys
-import webbrowser
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from PIL import Image
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import level_colours
+
 ROOT = Path(__file__).resolve().parent.parent.parent
 GFX = ROOT / "levels" / "chr_data"
-OUT = ROOT / "web_site"
+EDITOR = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT.parent / "pocketdash-editor"
+OUT = EDITOR / "pocketdash"
 KIT = ROOT / "temp_slot" / "slot_kit.zip"
-PORT = 8765
+SYMBOLS = ("cam_px", "cam_py", "player", "attempt_count", "current_state")   # what the editor reads while playing
 SHEET_W = 512
 
 
 def art():
-    """Both tilesets' pictures on one sheet, and where each is: {tileset: {tile: [x, y, w, h]}}"""
-    pictures = []
+    """Both tilesets' pictures on one sheet, and where each is: {tileset: {tile: [x, y, w, h]}}, and their names"""
+    pictures, names = [], {"gd_objects": {}, "sprites": {}}
     for name in ("gd_objects", "sprites"):
         path = GFX / "objects" / (name + ".tsx")
         for t in ET.parse(path).getroot().findall("tile"):
             pictures.append((name, int(t.get("id")), Image.open(path.parent / t.find("image").get("source")).convert("RGBA")))
+            names[name][t.get("id")] = next((p.get("value") for p in t.findall("properties/property") if p.get("name") == "name"), t.get("type") or t.get("class"))
     pictures.sort(key=lambda p: (-p[2].height, p[0], p[1]))
     where, x, y, row = {"gd_objects": {}, "sprites": {}}, 0, 0, 0
     for name, tile, im in pictures:
@@ -41,7 +45,7 @@ def art():
     for name, tile, im in pictures:
         sheet.paste(im, tuple(where[name][tile][:2]))
     sheet.save(OUT / "tiles.png")
-    return where
+    return where, names
 
 
 def levels():
@@ -59,40 +63,25 @@ def levels():
     return [{"file": s, "title": t, "group": ("New", "Main levels", "Extra levels", "Test levels")[g]} for g, _, t, s in sorted(out)]
 
 
-def serve():
-    class Handler(http.server.SimpleHTTPRequestHandler):
-        def __init__(self, *a):
-            super().__init__(*a, directory=str(OUT))
-
-        def end_headers(self):
-            self.send_header("Cache-Control", "no-store")
-            super().end_headers()
-
-        def log_message(self, *a):
-            pass
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-    print("Pocket Dash page: http://localhost:%d   (Ctrl+C stops it)" % PORT, flush=True)
-    if "--no-open" not in sys.argv:
-        webbrowser.open("http://localhost:%d" % PORT)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        pass
-
-
 def main():
     if not KIT.exists():
         sys.exit("No kit yet: run  python tools/slot/make_kit.py  first.")
+    if not (EDITOR / "script.js").exists():
+        sys.exit("%s is not the editor's folder." % EDITOR)
     if OUT.exists():
         shutil.rmtree(OUT)
-    shutil.copytree(ROOT / "web", OUT)
+    OUT.mkdir()
     shutil.copyfile(KIT, OUT / "slot_kit.zip")
     shutil.copyfile(ROOT / "tools" / "slot" / "slot_patch.py", OUT / "slot_patch.py")
-    rows = int(re.search(r"^ROWS_BELOW = (\d+)", (ROOT / "tools" / "gd_objects.py").read_text(encoding="utf-8"), re.M).group(1))
-    (OUT / "game.json").write_text(json.dumps({"tiles": art(), "levels": levels(), "rowsBelow": rows}), encoding="utf-8")
-    print("web_site: %.1f MB" % (sum(f.stat().st_size for f in OUT.rglob("*") if f.is_file()) / 1e6))
-    if "--serve" in sys.argv:
-        serve()
+    shutil.copyfile(GFX / "game_art" / "parallax_preview.png", OUT / "sky.png")
+    shutil.copyfile(GFX / "game_art" / "ground_preview.png", OUT / "ground.png")
+    symbols = dict(line.split()[:2] for line in (KIT.parent / "symbols.txt").read_text().splitlines() if line.strip())
+    where, names = art()
+    (OUT / "game.json").write_text(json.dumps({
+        "tiles": where, "names": names, "levels": levels(), "shades": level_colours.SHADES,
+        "songs": [s for s in (KIT.parent / "songs.txt").read_text(encoding="utf-8").splitlines() if s.strip()],
+        "symbols": {s: int(symbols[s], 16) & 0xFFFF for s in SYMBOLS}}), encoding="utf-8")
+    print("%s: %.1f MB" % (OUT, sum(f.stat().st_size for f in OUT.rglob("*") if f.is_file()) / 1e6))
 
 
 if __name__ == "__main__":
