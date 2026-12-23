@@ -14,6 +14,7 @@ Usage: python ws/tools/convert.py [level ...]      (default: every level of the 
 import hashlib
 import json
 import pickle
+import functools
 import re
 import struct
 import sys
@@ -22,6 +23,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "ws" / "tools"), str(ROOT / "tools")]
+import numpy as np
+
 import bg_stream as BS
 import build_bg_tiles as BG
 import gbc_sprites as GS
@@ -145,6 +148,41 @@ def derived(cur):
     return out
 
 
+@functools.lru_cache(None)
+def darker(top, above, f, plain):
+    """0RGB for `f` of `top`: `plain`, unless it can hardly be told from `above`; then the nearest in its hue that can.
+    Only 16 steps a channel (GBC: 32): rounded one by one, two shades often become the same colour and the picture
+    between them is gone. As in the PC Engine version (there 8 steps)"""
+    ch = lambda c: np.array([(c >> s & 15) * 17. for s in (8, 4, 0)])
+    weight = np.array([.3, .59, .11])
+    t, a = ch(top), ch(above)
+    light = float(t @ weight)
+    step = max(.08 * light, 1.5)
+    if not above:
+        return 0
+    if a @ weight - ch(plain) @ weight >= step:
+        return plain
+    c = np.stack(np.meshgrid(*(np.arange(int(v) // 17 + 1) for v in a), indexing="ij"), -1).reshape(-1, 3)[:-1] * 17.
+    ok = a @ weight - c @ weight >= step
+    c = c[ok] if ok.any() else c
+    tint = lambda v: v / (v.sum(-1, keepdims=True) + 30)
+    far = ((c - t * f) ** 2).sum(1) / (light + 10) ** 2 + 12 * ((tint(c) - tint(t)) ** 2).sum(1)
+    b = (c[far.argmin()] / 17).astype(int)
+    return int(b[0]) << 8 | int(b[1]) << 4 | int(b[2])
+
+
+def keep_shades(w):
+    """16 colours: the background's and the ground's shades stay different, each darker than the last"""
+    w = list(w)
+    for names, k in ((("S", "P2", "P1"), (None, "BODY", "BORDER")), (("G", "G18", "G9"), (None, "G18", "G9D"))):
+        at = [PAL.index(n) for n in names]
+        for i in (1, 2):
+            w[at[i]] = darker(w[at[0]], w[at[i - 1]], SHADES[SH[k[i]]][31] / 31, w[at[i]])
+    s, d = PAL.index("S"), PAL.index("D")
+    w[d] = darker(w[s], w[s], SHADES[SH["DARKER"]][31] / 31, w[d])
+    return tuple(w)
+
+
 def colour_track(level, objs, end_x):
     """[(camera x, 16 colours)]"""
     lc = (ROOT / "src" / "level_colours.c").read_text()
@@ -164,7 +202,7 @@ def colour_track(level, objs, end_x):
 
     def words():
         d = derived(cur)
-        return (tuple(ws_colour(d[s] & 0x7FFF) if s and d[s] != 0x8000 else 0 for s in PAL),)
+        return (keep_shades(ws_colour(d[s] & 0x7FFF) if s and d[s] != 0x8000 else 0 for s in PAL),)
     out = [(0,) + words()]
     fp, cam, k, frame, setup = 0, 0, 0, 0, 0
     while cam < end_x + 480:                # (the level's end: the camera stands, the fades go on)
@@ -315,7 +353,6 @@ def intervals(uses, before, after, gap):
 def close_sky(cells, wall):
     """The sky's colour is see-through only where it is open sky: enclosed in an object (the lines inside big blocks, the end
     wall, from column `wall` on), or in lines of 1 or 2 pixels (between bricks, in grids), it stays that colour, as on the GBC. Changes cells[column][row], 4 (frames, group, flips) each"""
-    import numpy as np
     w, h = len(cells), len(cells[0])
     free = np.zeros((h * 16, w * 16), bool)         # the sky's colour
     seen = np.zeros_like(free)                      # ... open
