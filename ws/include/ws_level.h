@@ -53,7 +53,8 @@ extern const uint16_t __far ws_spr_pal[16];             // the player's
 extern const uint16_t __far ws_obj_pal[48];             // the objects' three
 
 #define SCREEN_W 224u
-#define PLAYER_X 48u                    // the player's place on the screen (the GBC's 32 of 160)
+#define PLAYER_X 64u                    // the player's place on the screen (the GBC: 32 of 160). convert.py has it too
+#define WALL_X (PLAYER_X + 112)         // the end wall's edge, once the camera stands
 #define MIRROR_X (SCREEN_W - PLAYER_X - 16u)
 #define SKY_N 87u                       // the background's tiles, the last ones
 #define SKY_AT (1024u - SKY_N)

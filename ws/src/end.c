@@ -4,7 +4,6 @@
 #include "settings.h"
 #define PULL_FRAMES 60u
 #define SHAKE_FRAMES 108u
-#define TARGET_X (SCREEN_W - 64)        // the wall's edge
 #define TARGET_Y 64
 uint8_t end_st;
 int16_t end_x, end_y, end_sx, end_sy;
@@ -33,7 +32,7 @@ uint8_t end_step(void) {
         uint16_t t = (uint16_t)((uint32_t)end_f * end_f * 256u / (PULL_FRAMES * PULL_FRAMES));
         if (t > 255u) t = 255u;
         uint16_t t2 = (t * t) >> 8;
-        end_x = PLAYER_X + (int16_t)(((uint32_t)(t - t2) * end_y0 + (uint32_t)t2 * (TARGET_X - PLAYER_X + 32u)) >> 8);
+        end_x = PLAYER_X + (int16_t)(((uint32_t)(t - t2) * end_y0 + (uint32_t)t2 * (WALL_X - PLAYER_X + 32u)) >> 8);
         end_y = (int16_t)(((uint32_t)(256u - t) * end_y0 + (uint32_t)t2 * TARGET_Y) >> 8);
         player.anim_timer += 10;
         if (player.anim_timer >= 21) {
@@ -77,7 +76,7 @@ void end_particles(void) {
             n = (n > first) ? n - first : 0;
         }
     } else if (end_st && end_f >= 30u) step += end_f & 1u;
-    int16_t gy = 1024 - cam_py, x = TARGET_X + off - end_sx - 8;
+    int16_t gy = 1024 - cam_py, x = WALL_X + off - end_sx - 8;
     if (gy > 144) gy = 144;
     gy -= end_sy;
     // the glow, from the ground up

@@ -35,8 +35,10 @@ import shades
 
 OUT = ROOT / "ws" / "gen"
 SPEED = 714
-PLAYER_X = 48            # the player's place on the screen (ws/include/ws_level.h)
-VIEW_AHEAD = 13          # columns loaded past the camera's: 224 - 48 pixels and two more
+PLAYER_X = 64            # the player's place on the screen (ws/include/ws_level.h)
+SCREEN_W = 224
+VIEW_AHEAD = (SCREEN_W - PLAYER_X) // 16 + 2     # columns loaded past the camera's
+AT_START = 16            # columns drawn at the start, before the picture moves
 LIVE = 17                # columns a background tile keeps its place, from its loading
 PLAYER_TILES = 4
 COL_BREAKABLE = 0x16     # include/collision.h
@@ -613,7 +615,9 @@ def convert(name):
         v = views(o)
         if v:
             shown.append((x, y, v[0], [split(s, o) for s in v[1]], o))
-    # by camera column (the camera is at the player's x): on the screen from x - 176 - 8 to x + 48 + 32
+    # by camera column (the camera is at the player's x): on the screen from x - (SCREEN_W - PLAYER_X) - 8 to x + PLAYER_X + 32
+    # (until the camera is at PLAYER_X the picture stands)
+    came = lambda x: 0 if x < SCREEN_W + 24 else (x - (SCREEN_W - PLAYER_X) - 8) // 16
     use = {}
     for x, y, kind, st, o in shown:
         for s in st:
@@ -623,7 +627,7 @@ def convert(name):
     for t, xs in use.items():
         iv = []
         for x in sorted(xs):
-            a, b = (x - 184) // 16 - 2, (x + 80) // 16 + 1
+            a, b = came(x) - 2, (x + PLAYER_X + 32) // 16 + 1
             if iv and a <= iv[-1][1] + 2:
                 iv[-1][1] = max(iv[-1][1], b)
             else:
@@ -691,7 +695,7 @@ def convert(name):
         if fr[0] == "sky":
             continue
         for a, b, s in pl:
-            col = max(a - VIEW_AHEAD, 0)
+            col = 0 if a < AT_START else a - VIEW_AHEAD
             ups.setdefault(col, []).append((1 if len(fr) == 1 else 3, s, b"".join(tile_bytes(f) for f in fr), b))
     for t, pl in place_s.items():
         for a, b, s in pl:
@@ -747,7 +751,7 @@ def convert(name):
         return items_at[b]
     inst = [[], []]                          # what the player uses first (32 sprites a line), then decorations
     for x, y, kind, st, o in shown:
-        cx = max((x - 184) // 16, 0)
+        cx = came(x)
         ptrs = [items([(dx, dy, at(place_s[t], cx), f) for dx, dy, t, f in s]) for s in st]
         if len(set(ptrs)) == 1:
             kind, ptrs = 0, ptrs[:1]

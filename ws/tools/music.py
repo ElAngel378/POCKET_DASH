@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "ws" / "gen"
 MODULES = dict(stereomadness="STEREOMA", backontrack="BACKOT", polargeist="POLAR", dryout="DRY", baseafterbase="BASEAB", cantletgo="CANTLG",
                jumper="JUMPER", timemachine="TIME", cycles="CYCLES", xstep="XSTEP", clutterfunk="CLTRFNK", toe="TOE", electromanadventures="ELECTRO",
-               clubstep="CLUBSTEP", electrodynamix="DYNAMIX", hexagonforce="HEXAGON", ultimate="ULTIMATE", menuloop="MENU", stayinsideme="PRACTICE")
+               clubstep="CLUBSTEP", electrodynamix="DYNAMIX", hexagonforce="HEXAGON", ultimate="ULTIMATE", menuloop="MENU_GDA", stayinsideme="PRACTICE")
 # how much faster than written, ms later than the Game Boy's song at the start
 TEMPO = dict(BACKOT=(1.0071, 0), POLAR=(1.0063, -10), DRY=(1.0069, 0), BASEAB=(1.0019, 0), CANTLG=(1.0116, 10),
              JUMPER=(1.0099, -10), TIME=(1.0036, -170), CYCLES=(1.0093, 0), XSTEP=(1.0076, 0), CLTRFNK=(1.0089, 10), TOE=(1.0077, 40),

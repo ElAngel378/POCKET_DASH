@@ -15,10 +15,10 @@ Like the Game Gear version: the game is the Game Boy Color's, and only what talk
   their place in its levels), the rest is shaded by rule. The background is its squares, 256 x 256, moving up and down slowly too; the ground is
   its fading squares; both are in the title, credits and help screens too. Shapes, places and hitboxes are the GBC's. The console's 16 palettes make room: map 1, ground 1, objects 3.
 - **Menus**: the GBC's menu sources, compiled as they are but for a few places `ws/tools/menusrc.py` changes; `ws/src/gbc.c` shows what they
-  write into the Game Boy's video memory. Left out: DMG LOOK and MUSIC FIX (settings of the Game Boy), the voice in the menu song (`MENU.xm` has none).
+  write into the Game Boy's video memory. Left out: DMG LOOK and MUSIC FIX (settings of the Game Boy), the voice in the menu song (GDA's has none).
 - **Saves**: the GBC's save manager in the cartridge's 8 KB of battery RAM.
 - **Sound effects**: play, quit and level complete are the GBC's samples, a ninth voice of the mixer; the crash is the console's noise channel.
-- **Picture**: 224 pixels of the level's width instead of 160. The background moves in a layer of its own, so it also runs behind
+- **Picture**: 224 pixels of the level's width instead of 160. The player stands at 64 (`PLAYER_X` in `ws_level.h` and `convert.py`). The background moves in a layer of its own, so it also runs behind
   decorations. 59.7 frames a second, as on the Game Boy (201 lines a frame).
 
 ## Building

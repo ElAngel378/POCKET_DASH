@@ -137,7 +137,8 @@ static void swaps_update(void) {
     for (uint8_t i = 0; broken_todo; i++) {
         if (broken_todo & (1u << i)) { broken_todo &= ~(1u << i); swap_brick(i); }
     }
-    uint16_t in = view + (view_rev ? SCREEN_W - 160u + 102u : 144u), out = view + (view_rev ? SCREEN_W - 160u + 17u : 59u);
+    // (as far from the player as on the GBC, there and mirrored)
+    uint16_t at = view + PLAYER_X, in = at + (view_rev ? 70u : 96u), out = at + 11u - (view_rev ? 26u : 0);
     for (; swap_b < L.n_swap && (SWAPS[swap_b].c << 4) < in; swap_b++) if (!SWAPS[swap_b].kind) swap_put(SWAPS + swap_b, 1);
     for (; swap_a < swap_b && (SWAPS[swap_a].c << 4) < out; swap_a++) if (!SWAPS[swap_a].kind) swap_put(SWAPS + swap_a, 0);
 }
@@ -342,13 +343,14 @@ static void player_draw(void) {
         x--;
     }
     pl_id = id | (uint16_t)g << 8;
-    // (behind the end wall in the pull; the cube is never mirrored: the mirrored view turns it the other way)
-    uint16_t w = end_st ? 0 : FRONT;
+    // (the cube is never mirrored: the mirrored view turns it the other way)
+    uint16_t w = FRONT;
     uint8_t swap = (view_rev && player.mode == MODE_CUBE && !player.mini) ? 2u : 0;
     if (view_rev && player.mode == MODE_CUBE) w |= 0x4000u;
     for (uint8_t i = 0; i < 4; i++) {
         int16_t sx = x + ((i & 2) << 2), sy = y + ((i & 1) << 3);
-        if (sy < 144) put(sx, sy, w | (i ^ swap));
+        // (in the pull each half goes behind the end wall once it touches it)
+        if (sy < 144) put(sx, sy, ((end_st && sx > (int16_t)WALL_X - 8) ? w & (uint16_t)~FRONT : w) | (i ^ swap));
     }
 }
 
