@@ -672,6 +672,8 @@ def picture(key, art, opal):
     colours = ((0, 0, 0, 0),) + PALETTES.get(opal.get(key, 0), PALETTES[0])
     recolour = GO.CGB_RECOLOUR.get(key, {})            # as the game draws it on CGB
     for (qx, qy), px in art[(key, tf)].items():
+        if set(px) == {3} and opal.get(key, 0) == 0:   # the black fill: CGB has a black tile for it (BG.BLACK_FILL_SLOT)
+            px = (2,) * 64
         for i, v in enumerate(px):
             placed.putpixel((qx * 8 + i % 8, qy * 8 + i // 8), colours[recolour.get(v, v)])
     for q in mask(key, fl) - set(art[(key, tf)]):      # never seen (always covered): grey hatching
