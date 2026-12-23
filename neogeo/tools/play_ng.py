@@ -2,7 +2,7 @@
 """Runs the cartridge in MAME without a window. run(frames, lua, shots) -> (printed lines, {frame: picture})
 
 In the Lua: r(a), w(a), sw(a), l(a) read 8, 16, signed 16, 32 bits of the 68000's memory, set(a, v), setw(a, v) write; f is the frame;
-$name is a variable's or function's address; press(t): the buttons held, {a = true}; every(), if there, is called every frame.
+$name is a variable's or function's address; press(t): the buttons held, {a = true}. Levels only, unless menus; every(), if there, is called every frame.
 As a program: python neogeo/tools/play_ng.py frames[,frame ...] [out.png] - a sheet of pictures, level by itself, player that never dies."""
 import os
 import re
@@ -35,9 +35,11 @@ end end
 function press(t) for k, fd in pairs(fields) do fd:set_value(t[k] and 1 or 0) end end
 local scr = mc.screens[":screen"]
 local shots = {%s}
+local levels = %s
 taps = {}
 %s
 sub = emu.add_machine_frame_notifier(function() f = f + 1
+  if levels then set($test_mode, 1) end
   if every then every(f) end
   if shots[f] then scr:snapshot(string.format("%%06d.png", f)) end
   if f >= %d then mc:exit() end end)
@@ -58,14 +60,15 @@ def level_names():
     return (NG / "gen" / "levels.txt").read_text().split()
 
 
-def run(frames, lua="", shots=(), timeout=400, wav=None):
+def run(frames, lua="", shots=(), timeout=400, wav=None, menus=False):
     sy = symbols()
-    lua = re.sub(r"\$(\w+)", lambda m: str(sy[m[1]]), lua)
+    names = lambda t: re.sub(r"\$(\w+)", lambda m: str(sy[m[1]]), t)
+    lua = names(lua)
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp)
         for f in (NG / "bin" / "pocketdash.zip", NG / "bin" / "neogeo.xml", KIT / "share/ngdevkit/neogeo.zip", KIT / "share/ngdevkit/aes.zip"):
             shutil.copy(f, t)
-        (t / "t.lua").write_text(LUA % (",".join("[%d]=true" % n for n in shots), lua, frames))
+        (t / "t.lua").write_text(names(LUA) % (",".join("[%d]=true" % n for n in shots), "false" if menus else "true", lua, frames))
         cmd = [MAME, "aes", "-cart", "pocketdash", "-rompath", ".", "-hashpath", ".", "-cfg_directory", "cfg", "-nvram_directory", "nv", "-snapshot_directory", "snap", "-snapsize", "320x224",
                "-video", "none", "-nothrottle", "-skip_gameinfo", "-noreadconfig", "-autoboot_delay", "0", "-autoboot_script", "t.lua"]
         cmd += ["-wavwrite", str(wav), "-sound", "none"] if wav else ["-sound", "none"]

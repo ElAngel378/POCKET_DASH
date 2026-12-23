@@ -14,7 +14,8 @@ cmd_jmptable::
         jp      crash
         jp      complete
         jp      quit
-        .rept   8
+        jp      play
+        .rept   7
         jp      snd_command_unused
         .endm
         song_commands
@@ -30,6 +31,9 @@ complete:
         jp      snd_adpcm_a_play
 quit:
         ld      ix, #sample_quit
+        jp      snd_adpcm_a_play
+play:
+        ld      ix, #sample_play
         jp      snd_adpcm_a_play
         song_functions
         sample_tables

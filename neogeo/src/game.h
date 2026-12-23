@@ -6,19 +6,7 @@
 #include "player.h"
 #include "collision.h"
 
-// ---- the console
-#define VRAM_ADDR (*(volatile uint16_t *)0x3C0000)
-#define VRAM_DATA (*(volatile uint16_t *)0x3C0002)
-#define VRAM_STEP (*(volatile uint16_t *)0x3C0004)
-#define SOUND     (*(volatile uint8_t *)0x320000)
-#define JOY_1     (*(volatile uint8_t *)0x300000)       // 0: pressed. Up, down, left, right, A, B, C, D
-#define JOY_START (*(volatile uint8_t *)0x380000)       // start, select
-#define PALETTES  ((volatile uint16_t *)0x400000)
-#define BACKDROP  PALETTES[4095]
-#define SCB2 0x8000u                    // sizes
-#define SCB3 0x8200u                    // y, height
-#define SCB4 0x8400u                    // x
-#define FIXMAP 0x7000u
+#include "hw.h"
 
 // ---- the picture: 320 x 224. The Game Boy's 144 lines are its lines 40 .. 183: all the game's own y are the Game Boy's
 #define SCREEN_W 320
@@ -85,7 +73,6 @@ extern uint16_t drops;
 void play(uint8_t n);
 void frame_show(void);
 void pal_take(void);
-void wait_vbl(void);
 uint8_t joy_read(void);
 
 // this frame's sprites: the first is in front of the others
@@ -118,11 +105,4 @@ void end_start(void);
 void end_particles(void);
 uint8_t end_step(void);                 // 0: over
 
-// sound (sound.s): commands of the sound processor
-#define SND_STOP 4u
-#define SND_CRASH 5u
-#define SND_COMPLETE 6u
-#define SND_QUIT 7u
-#define SND_SONG 16u                    // + the song's number, from 1
-void snd(uint8_t c);
 #endif

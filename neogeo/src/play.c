@@ -4,6 +4,7 @@
 // goes round (512 lines), so a column is written once, when it comes in at the right. Everything else is in two lots of
 // sprites that take turns: this frame's are written while the last ones show, and the vertical blank swaps them.
 #include "game.h"
+#include "gbc.h"
 #include "bg_stream.h"
 #include "music_beats.h"
 #include "cube_icon_frames.h"
@@ -21,7 +22,7 @@ extern uint8_t player_draw_dy;
 const Level *L;
 volatile uint16_t vbl_n, mus_frame;
 volatile uint8_t go;
-static volatile uint8_t mus_on;
+uint8_t mus_on;
 uint16_t drops, drops_last;             // frames shown twice: in this level, in the last one (the tests)
 volatile uint16_t level_no;
 
@@ -92,7 +93,15 @@ void rom_callback_VBlank(void) {
     if (mus_on) mus_frame++;
     static uint8_t sent;
     extern uint8_t snd_q[8], snd_w;     // one command a frame: the sound processor needs its time
-    if (sent != snd_w) { SOUND = snd_q[sent & 7u]; sent++; }
+    static uint8_t playing;
+    if (playing && !mus_on) { SOUND = SND_STOP; playing = 0; }
+    else if (sent != snd_w) {
+        uint8_t c = snd_q[sent++ & 7u];
+        SOUND = c;
+        if (c >= SND_SONG) playing = 1;
+    }
+    if (sfx_on) sfx_on--;
+    if (gbc_on) { gbc_vblank(); return; }
     if (!go) return;
     volatile uint16_t *d = &VRAM_DATA;
     VRAM_STEP = 1;
@@ -594,8 +603,7 @@ static void music_start(void) {
     mus_on = 1;
     snd(SND_SONG + L->song - 1u);
 }
-static void music_stop(void) {
-    if (mus_on) snd(SND_STOP);
+void music_stop(void) {
     mus_on = 0;
 }
 
@@ -665,6 +673,7 @@ volatile uint16_t frame_mark;           // written before each player_update (th
 
 void play(uint8_t n) {
     attempt_count = 0;
+    level_no = n;
     own_colours();
     spr_colours();
     level_start(n);
@@ -757,6 +766,7 @@ void play(uint8_t n) {
     }
 }
 
+volatile uint8_t test_mode;
 int main(void) {
     VRAM_STEP = 1;
     VRAM_ADDR = SCB2;                   // full size
@@ -768,10 +778,11 @@ int main(void) {
     snd(3);                             // (nullsound: start again)
     for (uint8_t i = 0; i < 30u; i++) wait_vbl();       // (the sound processor starts again)
     level_no = 0;
-    for (;;) {
+    while (test_mode) {                 // (tools/play_ng.py: levels only, one after the other)
         play(level_no);
         level_no = (level_no + 1u >= LEVELS) ? 0 : level_no + 1u;
     }
+    menus_run();
 }
 
 // (int has 16 bits here, 32 in the C library's)

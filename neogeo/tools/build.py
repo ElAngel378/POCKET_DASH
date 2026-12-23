@@ -34,7 +34,8 @@ def data(names):
     """the generated files, if what they come from has changed"""
     src = [f for d, p in ((ROOT / "levels" / "level_data", "*"), (ROOT / "music" / "Furnace", "*.fur"), (ROOT / "ws" / "music", "*.xm"), (ROOT / "ws" / "art", "*.*"),
                           *[(ROOT / "ws" / "tools", n + ".py") for n in ("shared", "convert", "shades", "music", "xm", "gbc_tiles", "gbc_sprites")],
-                          *[(NG / "tools", n + ".py") for n in ("convert", "music", "shared")],
+                          *[(NG / "tools", n + ".py") for n in ("convert", "music", "shared", "menusrc")],
+                          *[(ROOT / "ws" / "tools", n + ".py") for n in ("menusrc", "looks", "gen_title_buttons")], *[(NG / "art", "*.bin")],
                           (ROOT / "src", "**/*.c"), (ROOT / "include", "*.h")) for f in d.glob(p) if f.is_file()]
     h = hashlib.sha256(" ".join(names).encode())
     for f in sorted(src):
@@ -42,7 +43,7 @@ def data(names):
     stamp = GEN / "stamp.txt"
     if stamp.exists() and stamp.read_text() == h.hexdigest():
         return
-    for s, a in (("shared.py", []), ("convert.py", names), ("music.py", [])):
+    for s, a in (("shared.py", []), ("convert.py", names), ("music.py", []), ("menusrc.py", [])):
         run(sys.executable, NG / "tools" / s, *a)
     stamp.write_text(h.hexdigest())
 
@@ -56,9 +57,13 @@ def main():
              "-Wno-unknown-pragmas -Wno-comment -Wno-unused-function -Wno-main").split()
     flags += ["-I", GEN, "-I", ROOT / "ws" / "compat", "-I", SRC, "-I", ROOT / "include"]
     srcs = sorted(SRC.glob("*.c")) + [GEN / "player.c", GEN / "data.s", GEN / "cols__bank.s", SRC / "header.s"]
+    # the Game Boy's menu files: its own compiler's habits, no warnings of them
+    menu = ["-include", ROOT / "ws" / "menu" / "menu.h", "-I", NG / "menu", "-I", ROOT / "ws" / "menu", "-I", ROOT / "src", "-I", ROOT / "src" / "graphics", "-Wno-unused", "-Wno-pointer-sign", "-Wno-missing-braces"]
+    own = {f: menu for f in [*sorted((GEN / "menu").glob("*.c")), SRC / "gbc.c", SRC / "menus.c"]}
+    srcs += sorted((GEN / "menu").glob("*.c")) + [GEN / "menuart.s"]
     objs = [BUILD / (f.stem + ".o") for f in srcs]
     with ThreadPoolExecutor(5) as ex:
-        if any(list(ex.map(lambda so: run(GCC, *flags, "-c", "-o", so[1], so[0], stop=False), zip(srcs, objs)))):
+        if any(list(ex.map(lambda so: run(GCC, *own.get(so[0], []), *flags, "-c", "-o", so[1], so[0], stop=False), zip(srcs, objs)))):
             sys.exit("not compiled")
     elf, lib = BUILD / "game.elf", M68 / "lib"
     run(GCC, "-m68000", "-nostdlib", "-o", elf, lib / "ngdevkit-crt0.o", lib / "ngdevkit-crti.o", *objs, "-T", lib / "ngdevkit.ld", "-L", lib, "-lngdevkit", "-lgcc", "-lc", "-lgcc", lib / "ngdevkit-crtn.o")
@@ -81,7 +86,7 @@ def main():
     run(z / "sdldz80.exe", "-b", "DATA=0xf800", "-m", "-w", "-i", BUILD / "sound.ihx", Z80 / "lib" / "nullsound.lib", BUILD / "sound.rel")
     run(z / "sdobjcopy.exe", "-I", "ihex", "-O", "binary", BUILD / "sound.ihx", BUILD / "m.bin", "--pad-to", 131072)
     # ------------ tiles, samples; nothing uses the text layer
-    t = (GEN / "tiles.bin").read_bytes()
+    t = (GEN / "tiles.bin").read_bytes() + (GEN / "tiles_menu.bin").read_bytes()
     size = MB
     while size * 2 < len(t):
         size *= 2
