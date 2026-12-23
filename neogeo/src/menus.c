@@ -8,7 +8,7 @@
 
 extern const uint8_t NUM_MAIN_LEVELS;
 uint8_t selected, redraw;
-uint8_t save_ram[2048];
+uint8_t save_ram[2048] __attribute__((aligned(4)));
 GameState current_state = STATE_INTRO;
 void play(uint8_t n);
 

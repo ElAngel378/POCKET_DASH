@@ -178,6 +178,7 @@ static const Corner corners[] = {
     { 7, 19, 15, 1, 3, 10, 5 }, { 3, 17, 17, 2, 1, 10, 5 }, { 4, 18, 17, 1, 1, 10, 5 },
     { 6, 1, 1, 2, 2, -10, -5 }, { 1, 0, 0, 3, 3, -10, -5 }, { 2, 17, 1, 2, 2, 10, -5 } };
 static uint8_t card_was;                // the card's rows are in their own columns
+static uint8_t ground_first;            // the ground's tiles in the title's map
 static uint16_t line[COLS];
 static void row_line(int8_t r) {        // screen row r (the Game Boy's: -5 .. 22) -> its 40 cells
     uint8_t in = r >= 0 && r < 18, my = (uint8_t)((r < 0) ? 0 : (r > 17) ? 17 : r) + (SCY_REG >> 3);
@@ -185,7 +186,8 @@ static void row_line(int8_t r) {        // screen row r (the Game Boy's: -5 .. 2
     uint16_t far = m[26];
     uint8_t sx = SCX_REG >> 3;
     for (uint8_t i = 0; i < COLS; i++) line[i] = (in && i >= 6u && i < 34u) ? m[(uint8_t)(i - 10u + sx) & 31u] : far;
-    if (title && (r < 0 || r >= 15)) for (uint8_t i = 0; i < COLS; i++) line[i] = CLEAR;
+    if (title && (r < 0 || r >= 15)) for (uint8_t i = 0; i < COLS; i++)
+        if (r < 0 || r > 17 || i < 10u || i >= 30u || (uint8_t)((uint8_t)line[i] - ground_first) < 24u) line[i] = CLEAR;     // (its ground is behind)
     if (!wide) return;
     uint8_t bit = 1u << (wide - 1u);
     for (const Corner *c = corners; c < corners + sizeof(corners) / sizeof(corners[0]); c++) {
@@ -320,11 +322,13 @@ void gbc_vblank(void) {
     volatile uint16_t *d = &VRAM_DATA;
     VRAM_STEP = 1;
     VRAM_ADDR = SCB3 + S_SKY;
-    uint16_t v = f_title ? Y_WORD(0, 13) : 0;
-    for (uint8_t i = 32; i; i--) *d = v;
+    // (96 sprites a line, also those beside the picture: what is not seen has no height)
+#define SEEN(x) ((uint16_t)((x) + 15u & 511u) < 335u)
+    uint16_t v = f_title ? Y_WORD(0, 10) : 0;
+    for (uint8_t i = 0; i < 32u; i++) *d = SEEN((i << 4) + f_sky) ? v : 0;
     v = f_title ? Y_WORD(EDGE_Y + 120, 4) : 0;
-    for (uint8_t i = 32; i; i--) *d = v;
-    for (uint8_t i = COLS; i; i--) *d = f_map_y;
+    for (uint8_t i = 0; i < 32u; i++) *d = SEEN((i << 4) + f_ground) ? v : 0;
+    for (uint8_t i = 0; i < COLS; i++) *d = (f_title && (i < 10u || i >= 30u)) ? 0 : f_map_y;
     v = f_card_on ? Y_WORD(EDGE_Y + 32, 6) : 0;
     for (uint8_t i = COLS; i; i--) *d = v;
     VRAM_ADDR = SCB4 + S_SKY;
@@ -420,7 +424,7 @@ void ws_title(uint8_t on) {
     for (uint8_t i = 0; i < 5u; i++) big_pal[i] = c[i];
     dirty_bg = 0xFFFFFFFFul;
 }
-void ws_ground_tiles(uint8_t first) { (void)first; }
+void ws_ground_tiles(uint8_t first) { ground_first = first; }
 void ws_runner(uint8_t bank, uint16_t at, int16_t x, uint8_t y) {
     run_word = bank ? ng_icons[bank - 1u][at >> 7] : ng_player[at >> 7];
     run_x = x; ws_run_y = y;
@@ -492,6 +496,8 @@ void gbc_enter(void) {                  // the console's sprites for the menus
         VRAM_DATA = ((i >= S_MAP && i < S_BTN) || i >= S_WIN) ? HALF : 0x0FFFu;
     VRAM_ADDR = SCB4 + S_MAP;
     for (uint8_t i = 0; i < COLS; i++) VRAM_DATA = (uint16_t)i << 10;
+    VRAM_ADDR = SCB4 + S_WIN;
+    for (uint8_t i = 0; i < WIN_COLS; i++) VRAM_DATA = (uint16_t)(EDGE_X - 32 + (i << 3)) << 7;
     for (uint8_t i = 0; i < 32u; i++) {
         VRAM_ADDR = (uint16_t)(S_SKY + i) << 6;
         for (uint8_t r = 0; r < 16u; r++) vram_long(ng_sky[0][i & 15u][r]);
@@ -514,6 +520,7 @@ void gbc_enter(void) {                  // the console's sprites for the menus
     SCX_REG = SCY_REG = VBK_REG = 0;
     ws_slide = 0;
     fade_hold = 0;
+    for (uint8_t y = 0; y < 32u; y++) for (uint8_t x = 0; x < 32u; x++) map_win[y][x] = CLEAR;
     dirty_bg = dirty_win = 0xFFFFFFFFul;
     for (uint8_t i = 0; i < 40u; i++) shadow_OAM[i].y = shadow_OAM[i].x = 0;
     fade_set_black();

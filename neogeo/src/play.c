@@ -13,7 +13,7 @@
 // ---- state the game's own files expect
 Player player;
 uint8_t collision_columns[32];
-uint8_t scratch_buf[256];               // the level's collision types (col_tab)
+uint8_t scratch_buf[256] __attribute__((aligned(4)));               // the level's collision types (col_tab)
 uint8_t saw_on, debug_mode, mirror_instant;
 uint16_t cam_portal_y;
 static uint16_t level_map_h = 64;
