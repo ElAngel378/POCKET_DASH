@@ -133,6 +133,7 @@ void level_start(void) {
     if (entering) { colours_save(); colours_show(0); }
     go = 1;                             // (the scroll values)
     while (go) ia16_halt();
+    outportb(0x01, 0x0F);
     outportb(0x00, v_ctl);
     if (entering) { entering = 0; level_fade(1); }
     if (!keep && setting_music_enabled) {

@@ -17,10 +17,12 @@
 
 #define SPR_TILES 0x4000u
 #define WIN_MAP   0x6000u
-#define T_SKY     320u                  // (tile numbers of bank 0)
-#define T_CLEAR   368u
+#define T_CLEAR   368u                  // (tile numbers of bank 0)
 #define T_RUN     372u
 #define T_BUTTONS 376u
+#define T_SKY     414u                  // GDA's background: its different tiles (looks.py)
+#define T_SKY_N   87u
+#define TITLE_SKY (ws_title_addr + ((uint16_t)ws_button_n << 5))        // in the ROM: its tiles, its map, the ground's tiles
 #define BG_TILES  0x8000u
 #define BANK_1    0x2000u
 #define EDGE      32                    // the Game Boy's screen starts here
@@ -156,6 +158,16 @@ static void pal_make(void) {
         pal_ram[((uint16_t)(i >> 2) << 4) + 4u + (i & 3u)] = ws_col(now_bkg[i]);
         pal_ram[128u + ((uint16_t)(i >> 2) << 4) + (i & 3u)] = ws_col(now_spr[i]);
     }
+    // the ground's, from the sky's (palette 4's own colours are the box's while that slides in): 3/4 of it, ever darker downwards
+    // (GDA's src/color.c), black, the line
+    static const uint16_t deep[6] = { 192, 161, 130, 99, 68, 37 };
+    uint16_t g = now_bkg[12], *q = pal_ram + 4u * 16u + 8u;
+    for (uint8_t i = 0; i < 6u; i++) {
+        uint16_t d = deep[i];
+        *q++ = ws_col(((g & 31u) * d + 128u) >> 8 | (((g >> 5 & 31u) * d + 128u) >> 8) << 5 | (((g >> 10 & 31u) * d + 128u) >> 8) << 10);
+    }
+    *q++ = 0;
+    *q = ws_col(dim(0x7FFF, pal_lv));
     for (uint8_t i = 0; i < 5u; i++) pal_ram[132u + i] = ws_col(dim(big_pal[i], pal_lv));
     __asm__ volatile ("" ::: "memory");
     pal_new = 1;
@@ -320,13 +332,17 @@ void ws_title(uint8_t on) {
     memset((void *)(SPR_TILES + T_CLEAR * 32u), 0, 32);
     uint8_t bank = inportb(0xC3);
     BANK1(ws_title_bank);
-    tiles_put(SPR_TILES + T_SKY * 32u, ROM1(ws_title_addr), 48, 0xFF);
-    dma(SPR_TILES + T_BUTTONS * 32u, 3, ws_title_addr + 768u, (uint16_t)ws_button_n << 5);
+    dma(SPR_TILES + T_BUTTONS * 32u, 3, ws_title_addr, (uint16_t)ws_button_n << 5);
+    dma(SPR_TILES + T_SKY * 32u, 3, TITLE_SKY, T_SKY_N * 32u);
+    dma(MAP1, 3, TITLE_SKY + T_SKY_N * 32u, 2048);
     BANK1(bank);
-    uint16_t *m = (uint16_t *)MAP1;
-    static const uint8_t ty0[3] = { 0, 16, 32 };
-    for (uint8_t y = 0; y < 32u; y++) for (uint8_t x = 0; x < 32u; x++)
-        *m++ = (T_SKY + ty0[(y >> 1) % 3u] + ((y & 1u) << 3) + (x & 7u)) | 3u << 9;
+}
+// GDA's ground: 3 rows of 8 tiles from background tile `first` on
+void ws_ground_tiles(uint8_t first) {
+    uint8_t bank = inportb(0xC3);
+    BANK1(ws_title_bank);
+    dma(BG_TILES + ((uint16_t)first << 5), 3, TITLE_SKY + T_SKY_N * 32u + 2048u, 24u * 32u);
+    BANK1(bank);
 }
 void ws_runner(uint8_t bank, uint16_t at, int16_t x, uint8_t y) {
     uint8_t b = inportb(0xC3);

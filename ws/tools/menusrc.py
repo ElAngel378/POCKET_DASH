@@ -50,6 +50,7 @@ SUBS = {
     "state_intro.c": [('"`DEMAKE FOR THE",\n    "`GAME BOY AND",\n    "`GAME BOY COLOR",', '"`DEMAKE FOR THE",\n    "`WONDERSWAN COLOR",\n    "",')],
     "look.c": [("    famidash_set_bg_accent(p[2], p[1]);   // the background decorations too\n", "")],
     "state_menu.c": [
+        ("(uint8_t)(-(int8_t)sky_scx) & 63u;", "(uint8_t)-sky_scx;", 2), ("(uint8_t)(-(int8_t)(frame_counter >> 1)) & 63u;", "(uint8_t)-(uint8_t)(frame_counter >> 1);", 2),     # (GDA's background: 256 px)
         ("#define GROUND_ROW ", "#undef GROUND_ROW\n#define GROUND_ROW "),
         ('#include "title_buttons.h"\n', '#include "title.h"\n'), ('#include "bg_parallax.h"\n', ""),
         ("static uint8_t tb_cgb_place(uint8_t slot) __nonbanked;\n", ""), ("        slot = tb_cgb_place(slot);\n", ""),
@@ -77,17 +78,19 @@ SUBS = {
 CUTS = {
     "state_menu.c": [
         ("static void menu_load_bg_gfx(void) __nonbanked {", "// The ground is a flat strip", """static void menu_load_bg_gfx(void) {
-    for (uint8_t i = 0; i < GROUND_TILE_COUNT * 16; i++) ground_src[i] = menu_ground_tiles[i];
     set_bkg_data(LOGO_TILE_START, LOGO_TILE_COUNT, logo_tiles);
 }
+
+"""),
+        ("static void build_ground_variants(void) {", "// phase = screen x of the first pillar", """static void build_ground_variants(void) { ws_ground_tiles(GROUND_TILE_BASE); }
 
 """),
         ("static void draw_ground(uint8_t phase) {", "// Music / settings button art", """static void draw_ground(uint8_t phase) {
     ws_ground = phase;
     if (!fade_hold) return;
-    uint8_t row[32];                    // the whole map once, a pillar every 64 px: it scrolls by itself
+    uint8_t row[32];                    // the whole map once, it scrolls by itself
     for (uint8_t k = 0; k < GROUND_ROWS; k++) {
-        for (uint8_t x = 0; x < 32u; x++) row[x] = (x & 7u) ? GROUND_UNIFORM(k) : GROUND_LEFT(k, 0);
+        for (uint8_t x = 0; x < 32u; x++) row[x] = GROUND_TILE_BASE + (k << 3) + (x & 7u);
         set_bkg_tiles(0, (uint8_t)(GROUND_ROW + k), 32, 1, row);
     }
 }

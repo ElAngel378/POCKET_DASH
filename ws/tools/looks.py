@@ -11,6 +11,7 @@ import numpy as np
 
 import gbc_tiles as GT
 import gen_title_buttons as TB
+import shades
 
 ROOT = Path(__file__).resolve().parents[2]
 G = ROOT / "src" / "graphics"
@@ -44,9 +45,18 @@ def icons():
     return out
 
 
+T_SKY, T_SKY_N = 414, 87       # ws/src/gbc.c
+
+
 def title():
-    """-> the sky's 48 tiles as they are and the buttons' (colours 4..8 of the first sprite palette), [(x, y, tile)]"""
-    sky = hexes(read("bg_parallax_data_0.c").split("// Phase 0")[1].split("}")[0])[:768]
+    """-> the buttons' tiles (colours 4..8 of the first sprite palette), then GDA's background: its tiles (in the GBC's colours
+    for the sky: 4 sky, 5 border, 6 body), its map; and the 3 rows of its ground, 8 tiles each (colours 8..15). [(x, y, tile)] of the buttons"""
+    sq, maps = shades.squares()
+    assert len(sq) == T_SKY_N and T_SKY + T_SKY_N <= 512
+    sky = b"".join(tile([(4, 4, 6, 5)[v] for v in t]) for t in sq)
+    sky += b"".join((m + T_SKY | 3 << 9).to_bytes(2, "little") for m in maps[0])
+    cells = shades.ground_cells()
+    sky += b"".join(tile([v + 7 for v in cells[k >> 1][c >> 1][(k & 1) * 2 + (c & 1)]]) for k in range(3) for c in range(8))
     px, d, at = {}, b"", []
     for n in TB.GRIDS:
         px.update({p: 4 + "123cy".index(c) for p, c in TB.grid_px(n).items()})
@@ -61,7 +71,7 @@ def title():
             at.append((x, y, len(d) // 32))
             d += tile(t)
             x += 8
-    return sky + d, at
+    return d + sky, at
 
 
 CURSOR = ("00077000", "00711700", "07111170", "71111117", "71111117", "77777777")

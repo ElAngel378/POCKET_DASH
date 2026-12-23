@@ -113,6 +113,7 @@ uint16_t far_len(const char *s);
 void ws_wide(uint8_t page);             // a page's corners and buttons go out to the wider screen's edges (1: the level card, 2: the icons)
 void ws_row(uint8_t y);                 // the row's first cell on in the outer columns
 void ws_clear(uint8_t x, uint8_t y, uint8_t w, uint8_t h);      // see-through: the sky's layer shows
+void ws_ground_tiles(uint8_t first);    // GDA's ground, 3 rows of 8
 void ws_title(uint8_t on);              // the sky's layer, the ground's own scroll; 2: with the big buttons
 extern uint8_t ws_sky, ws_ground, ws_run_y;
 void ws_runner(uint8_t bank, uint16_t at, int16_t x, uint8_t y);

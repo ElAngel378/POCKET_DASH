@@ -13,7 +13,7 @@ Like the Game Gear version: the game is the Game Boy Color's, and only what talk
 - **Shades**: everything in a level has more shades than on the GBC, after Geometry Dash Advance (`ws/tools/shades.py`; its art in
   `ws/art`, MIT licence there). Blocks, spikes, thorns and bushes are its pieces where it has the same one (`gda_pairs.py` finds them by
   their place in its levels), the rest is shaded by rule. The background is its squares, 256 x 256, moving up and down slowly too; the ground is
-  its fading squares. Shapes, places and hitboxes are the GBC's. The console's 16 palettes make room: map 1, ground 1, objects 3.
+  its fading squares; both are in the title, credits and help screens too. Shapes, places and hitboxes are the GBC's. The console's 16 palettes make room: map 1, ground 1, objects 3.
 - **Menus**: the GBC's menu sources, compiled as they are but for a few places `ws/tools/menusrc.py` changes; `ws/src/gbc.c` shows what they
   write into the Game Boy's video memory. Left out: DMG LOOK and MUSIC FIX (settings of the Game Boy), the voice in the menu song (`MENU.xm` has none).
 - **Saves**: the GBC's save manager in the cartridge's 8 KB of battery RAM.
@@ -43,6 +43,7 @@ Like the Game Gear version: the game is the Game Boy Color's, and only what talk
 | `ws/tools/speed.py` | dropped frames |
 | `ws/tools/check_xm.py`, `check_mixer.py` | the songs against libopenmpt; the sound through whole levels against the song, and its distance from what plays |
 | `ws/tools/check_output.py` | what comes out of the headphones |
+| `ws/tools/check_edge.py` | no tile gets another picture while it is still shown at the left edge |
 | `ws/tools/check_map.py`, `check_colours.py` | every map cell on the screen against the level; the sky's colour against the GBC |
 
 The menu sources are compiled with `-fno-ivopts`: without it GCC reads their ROM tables from RAM. The art over a level borrows tiles the map

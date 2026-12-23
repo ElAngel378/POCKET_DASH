@@ -455,6 +455,8 @@ static void vblank_tiles(void) {
     BANK1(bank);
 }
 
+// dark before a level: about as long as the Game Boy Color takes to load one
+#define ENTER_FRAMES 38u
 void play(uint8_t n) {
     uint8_t prev = 0xFF;
     attempt_count = 0;
@@ -462,7 +464,12 @@ void play(uint8_t n) {
     practice = cp_n = 0;
 again:
     entering = 1;
-    level_screen();
+    outportb(0x01, 0);                  // black until the level comes out of the dark
+    {
+        uint8_t t = vbl_n;
+        level_screen();
+        while ((uint8_t)(vbl_n - t) < ENTER_FRAMES) ia16_halt();
+    }
     level_start();
     for (;;) {
         uint8_t joy = level_joypad(), down = joy & (uint8_t)~prev;
@@ -502,6 +509,8 @@ again:
             }
         }
         player.world_x = cam_px;
+        // (what the level needs from here on waits for the next frame: until then the last picture shows the places it takes)
+        if (rec_i != rec_goal) records_load();
         uint16_t cc = cam_px >> 4;
         if (cc != cam_col) {
             cam_col = cc;
@@ -535,16 +544,16 @@ again:
             }
             update_camera_y();
         }
+        uint16_t shown = view;
         view_set();
 
-        // tiles and map of what comes next
+        // the map of what comes next
         fx_frame();
-        if (rec_i != rec_goal) records_load();
         {
             uint8_t t = cam_py >> 4, b = (cam_py + 145u) >> 4;
             if (t < band + 1u && band > L.top) row_put(--band);
             else if (b > band + 14u && band < 49u) { band++; row_put(band + 15u); }
-            col_goal = (view >> 4) + 16u;
+            col_goal = (shown >> 4) + 16u;
             if (col_goal > L.w) col_goal = L.w;
             if (fx != FX_LOAD) while (col_next < col_goal) { column_put(col_next); col_next++; }
         }
