@@ -29,6 +29,7 @@ import bg_stream as BS
 import build_bg_tiles as BG
 import gbc_sprites as GS
 import gbc_tiles as GT
+import looks
 import music
 
 OUT = ROOT / "ws" / "gen"
@@ -202,7 +203,13 @@ def colour_track(level, objs, end_x):
 
     def words():
         d = derived(cur)
-        return (keep_shades(ws_colour(d[s] & 0x7FFF) if s and d[s] != 0x8000 else 0 for s in PAL),)
+        w = [ws_colour(d[s] & 0x7FFF) if s and d[s] != 0x8000 else 0 for s in PAL]
+        # BG MODE B's shades of the background (the GBC's old ones), in the two places nothing shows
+        o = list(w)
+        o[PAL.index("P1")], o[PAL.index("P2")] = (ws_colour(shade(d["S"] & 0x7FFF, k)) for k in (4, 5))
+        w, o = list(keep_shades(w)), keep_shades(o)
+        w[0], w[14] = o[PAL.index("P1")], o[PAL.index("P2")]
+        return (tuple(w),)
     out = [(0,) + words()]
     fp, cam, k, frame, setup = 0, 0, 0, 0, 0
     while cam < end_x + 480:                # (the level's end: the camera stands, the fades go on)
@@ -943,7 +950,14 @@ def main():
         for r, s in ex.map(level_kept, names):
             print(s, end="", flush=True)
             levels.append(r)
-    songs = {n: music.song(n) for n in dict.fromkeys(L["song"] for L in levels if L["song"])}
+    # the Game Boy's songs by number, for its menus' code: the levels' first, then the menus' and the rest
+    fur = (ROOT / "include" / "furnace_songs.h").read_text()
+    ids = [n.lower() for n, v in re.findall(r"#define FUR_(\w+) (\d+)\n", fur)[2:]]
+    titles = re.findall(r'"([^"]+)"', re.search(r"FUR_SONG_NAMES \{(.*?)\}", fur)[1])
+    assert ids[0] == "menuloop" and len(ids) == len(titles)
+    want = list(dict.fromkeys([L["song"] for L in levels if L["song"]] + [n for n in ids if n in music.MODULES]))
+    with ProcessPoolExecutor(5) as ex:
+        songs = dict(zip(want, ex.map(music.song, want)))
     for n in [n for n, v in songs.items() if v is None]:
         print("no music for " + n)
         del songs[n]
@@ -999,6 +1013,12 @@ def main():
             smp.append("    { %d, %d, %d, %d, 0 },\n" % (a, a + end, loop, k))
         print(v["text"])
     t += "const WsSong __far ws_songs[] = {\n%s};\nconst WsSample __far ws_samples[] = {\n%s};\n" % ("".join(sng) or "{ 0 }", "".join(smp) or "{ 0 }")
+    rooms = [k for k, n in enumerate(ids) if n in songs]
+    t += "const uint8_t __far ws_fur_song[] = { %s };\n" % ", ".join(str(list(songs).index(n)) if n in songs else "255" for n in ids)
+    t += "".join('static const char __far name_%d[] = "%s";\n' % (k, titles[k]) for k in rooms)
+    t += "const char __far * const __far fur_names[] = { %s };\n" % ", ".join("name_%d" % k for k in rooms)
+    t += "const uint8_t __far ws_music_id[] = { %s };\nconst uint8_t __far ws_music_n = %d;\n" % (", ".join(map(str, rooms)), len(rooms))
+    t += looks.make(pool)
     (OUT / "levels.c").write_text(t, newline="\n")
     assert all(len(b) <= BANK for b in pool.banks)
     (OUT / "data.bin").write_bytes(b"".join(bytes(b).ljust(BANK, b"\xff") for b in pool.banks))

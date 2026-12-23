@@ -68,9 +68,20 @@ void mus_start(uint8_t song);
 void mus_stop(void);
 void mus_go(void);                      // on after mus_stop
 void mus_tick(void);
+void mus_levels(uint8_t *out);          // 4 bars, 0..15
+extern volatile uint8_t mus_out;        // the output runs: mus_tick goes on
+extern volatile uint8_t sfx_on;         // a recording plays
+#define SFX_ALONE 110u
+#define SFX_OVER 60u                    // over a song, which gets quieter
+void sfx_play(uint8_t n, uint8_t vol);  // 0: play, 1: quit, 2: level complete
+void sfx_stop(void);
+void noise_start(void);                 // the crash: the Game Boy's noise
+void noise_step(uint8_t f);
 
 extern uint8_t level_pick;               // the level level_start starts
 void level_start(void);
+void level_screen(void);
+void play(uint8_t n);
 void death_show(void);
 void view_set(void);
 void records_load(void);
@@ -80,7 +91,6 @@ void frame_show(void);                  // the sprites and scroll values are rea
 void screen_draw(void);
 void sky_draw(void);
 void swaps_again(void);
-uint8_t buttons(void);
 
 // mirror.c: the mirror portals' curtain
 extern uint8_t fx, fx_up;               // state; colours ready in fx_pal (1: background, 2: sprites)
@@ -93,6 +103,48 @@ void fx_frame(void);
 void fx_reset(void);                    // a level's start: no curtain
 void fx_cancel(void);                   // death: as it would be after it
 void fx_sprites(uint8_t hud);           // the first `hud` ones are never covered
+
+// over.c: the pause menu, practice mode
+extern uint8_t practice, cp_n;          // practice mode, its checkpoints
+#define NEW_BEST_FRAMES 84u             // how long NEW BEST stays, the death effect included
+#define PAUSE_RESTART 1u
+#define PAUSE_MENU 2u
+uint8_t pause_run(void);                // 0: the level goes on
+void practice_song(void);
+void cp_frame(uint8_t down);
+void cp_take(void);                     // level_start from the last checkpoint
+void cp_draw(void);
+void cp_remove(void);
+void show(void);                        // the sprites made: on the screen, waits a frame
+
+// the art over a level, in places the map does not show (0xC000 on: memory only these screens use)
+#define PAL_SAVE ((uint16_t *)0xC000)   // 256: the colours
+#define PLACE    ((uint16_t *)0xC200)   // 128: where the art is
+#define USED     ((uint8_t *)0xC300)    // 512: tiles in use
+#define CHECKS   0xC500u
+#define TILES_SAVE 0xC900u              // 416 tiles
+void tiles_scan(void);
+void tiles_take(uint8_t place, uint16_t art, uint8_t n);
+void tiles_back(void);
+void colours_save(void);
+void colours_show(uint8_t s);           // s quarters of the saved ones
+void level_fade(uint8_t in);
+
+// finish.c: NEW BEST, LEVEL COMPLETE, saving
+extern uint8_t new_best;
+void run_save(void);
+void stats_save(void);
+void new_best_frame(uint8_t f);
+uint8_t level_complete(void);           // 1: again
+void death_burst(int16_t x, int16_t y, uint8_t f);
+
+// start.c: the player's look
+extern uint16_t lvl_pal[32];            // the colours of the level's map and sprites
+extern uint8_t pl_bank;                 // the cube's pictures
+extern uint16_t pl_at;
+void pal_take(void);                    // those at pal_q, with the player's and what the settings change
+extern uint8_t entering, jump_off;
+uint8_t level_joypad(void);
 
 // hud.c
 extern uint16_t attempt_count;

@@ -2,17 +2,19 @@
 // with every colour the sky's the mirrored map is drawn; then the colours come back in 8 frames. The curtain is the
 // console's windows: they cut off the level's layer and the sprites, behind them is the sky's layer.
 #include "play.h"
+#include "settings.h"
 
 #define CU_FRAMES 14u
 #define PER_FRAME 6u                    // columns of the mirrored map a frame
 
+#define LAYERS(v) (setting_show_bg_enabled ? (v) : (v) & 0xFEu)     // (SHOW BG)
 uint8_t fx, fx_up;
 uint16_t fx_pal[32] __attribute__((aligned(2)));
 static uint8_t k;
 
 #define SKY_COLOUR 15u
 // n colours, t quarters of the way from the sky's to their own
-static void mix(uint16_t *d, const uint16_t __far *s, uint16_t sky, uint8_t t) {
+static void mix(uint16_t *d, const uint16_t *s, uint16_t sky, uint8_t t) {
     uint16_t rb = (sky & 0xF0Fu) * (4u - t), g = (sky & 0x0F0u) * (4u - t);
     for (uint8_t i = 16; i; i--) {
         uint16_t c = *s++;
@@ -20,22 +22,22 @@ static void mix(uint16_t *d, const uint16_t __far *s, uint16_t sky, uint8_t t) {
     }
 }
 static void colours(uint8_t t, uint8_t which) {
-    const uint16_t __far *b = ROM0(pal_q + 2);
+    const uint16_t *b = lvl_pal;
     uint16_t sky = b[SKY_COLOUR];
     if (which & 1u) mix(fx_pal, b, sky, t);
-    if (which & 2u) mix(fx_pal + 16, ws_spr_pal, sky, t);
+    if (which & 2u) mix(fx_pal + 16, lvl_pal + 16, sky, t);
     fx_up |= which;
 }
 
 static void open_all(void) {
-    v_ctl = 0x07;
+    v_ctl = LAYERS(0x07);
     v_wl = 0; v_wr = SCREEN_W - 1u;
 }
 void fx_reset(void) {
     fx = FX_IDLE;
     fx_up = 0;
     open_all();
-    for (uint8_t i = 0; i < 16; i++) ((uint16_t *)(PALETTES + 256))[i] = ws_spr_pal[i];
+    for (uint8_t i = 0; i < 16; i++) ((uint16_t *)(PALETTES + 256))[i] = lvl_pal[16u + i];
 }
 static void map_go(void) {              // some columns of the mirrored map
     col_goal = (view >> 4) + 16u;
@@ -71,7 +73,7 @@ void fx_frame(void) {
             k++;
             v_wl = k << 3;
             v_wr = SCREEN_W - 1u - (k << 3);
-            v_ctl = (k == CU_FRAMES) ? 0x05 : 0x2F;
+            v_ctl = (k == CU_FRAMES) ? LAYERS(0x05) : LAYERS(0x2F);
             return;
         }
     }

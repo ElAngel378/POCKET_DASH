@@ -23,17 +23,18 @@ ENV = dict(os.environ, TMP=str(BUILD), TEMP=str(BUILD), TMPDIR=str(BUILD), WONDE
            PATH=os.pathsep.join([str(WF / "bin"), str(WF.parents[1] / "usr" / "bin"), os.environ["PATH"]]))
 
 
-def run(*cmd):
+def run(*cmd, stop=True):
     r = subprocess.run([str(c) for c in cmd], cwd=ROOT, env=ENV, capture_output=True, text=True)
     if r.stdout or r.stderr:
         print((r.stdout + r.stderr).rstrip())
-    if r.returncode:
+    if r.returncode and stop:
         sys.exit("failed: " + " ".join(str(c) for c in cmd))
+    return r.returncode
 
 
 def data(names):
     """the generated files, if what they come from has changed"""
-    src = [f for d, p in ((ROOT / "levels" / "level_data", "*"), (ROOT / "music" / "Furnace", "*.fur"), (WS / "music", "*.xm"), (WS / "tools", "*.py"),
+    src = [f for d, p in ((ROOT / "levels" / "level_data", "*"), (ROOT / "music" / "Furnace", "*.fur"), (WS / "music", "*.xm"), *[(WS / "tools", n + ".py") for n in ("shared", "convert", "looks", "music", "xm", "gbc_tiles")],
                           (ROOT / "src", "**/*.c"), (ROOT / "include", "*.h")) for f in d.glob(p) if f.is_file()]
     h = hashlib.sha256(" ".join(names).encode())
     for f in sorted(src):
@@ -50,13 +51,22 @@ def data(names):
 def main():
     BUILD.mkdir(parents=True, exist_ok=True)
     data(sys.argv[1:])
+    run(sys.executable, WS / "tools" / "menusrc.py")
     flags = ("-D__WONDERFUL__ -D__WONDERFUL_WSWAN__ -march=v30mz -mtune=v30mz -mregparmcall -ffreestanding -mcmodel=medium -msegelf "
              "-mcs-jump-tables -std=gnu11 -Wall -Wno-unknown-pragmas -Wno-comment -Wno-unused-function -O2 -fno-strict-aliasing").split()
     flags += ["-isystem", T / "include", "-I", WS / "compat", "-I", WS / "include", "-I", ROOT / "include"]
     srcs = sorted((WS / "src").glob("*.[cS]")) + [GEN / "levels.c", GEN / "player.c"]
+    # the GBC's menu files: warnings of its own compiler's habits off. (ivopts: gcc turns a loop over a table in the ROM into
+    # a moving near pointer, which reads the RAM)
+    safe = ["-fno-ivopts"]
+    menu = [*safe, "-include", WS / "menu" / "menu.h", "-I", WS / "menu", "-I", ROOT / "src", "-I", ROOT / "src" / "graphics", "-Wno-unused", "-Wno-pointer-sign", "-Wno-missing-braces"]
+    own = {f: menu for f in sorted((GEN / "menu").glob("*.c"))}
+    srcs += own
+    own.update({WS / "src" / n: safe for n in ("gbc.c", "menus.c", "over.c", "finish.c")})
     objs = [BUILD / (f.stem + ".o") for f in srcs]
     with ThreadPoolExecutor(5) as ex:
-        list(ex.map(lambda so: run(GCC, *flags, "-c", "-o", so[1], so[0]), zip(srcs, objs)))
+        if any(list(ex.map(lambda so: run(GCC, *own.get(so[0], []), *flags, "-c", "-o", so[1], so[0], stop=False), zip(srcs, objs)))):
+            sys.exit("not compiled")
     s1, elf, code = BUILD / "s1.elf", BUILD / "game.elf", BUILD / "code.wsc"
     run(GCC, "-r", "-o", s1, *objs, T / "lib" / "crt0.o", "-T%s" % (T / "link.ld").as_posix(), "-L", T / "lib", "-D__WONDERFUL__",
         "-L", WF / "toolchain/gcc-ia16-elf/lib/v30mz-segelf/medium", "-lws", "-lgcc")

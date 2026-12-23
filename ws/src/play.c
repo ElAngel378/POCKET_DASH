@@ -9,13 +9,14 @@
 #include "music_beats.h"
 #include "cube_icon_frames.h"
 #include "settings.h"
+#include "stats.h"
+#include "gbc.h"
 
 // ---- state other files expect
 Player player;
 uint8_t collision_columns[32];
 uint8_t scratch_buf[256] __attribute__((aligned(2)));       // (dma)
 uint8_t saw_on, debug_mode, mirror_instant;
-uint16_t stat_jumps, stat_attempts;
 uint16_t cam_portal_y;
 static uint16_t level_map_h = 64;
 
@@ -28,7 +29,8 @@ uint8_t spr_n;
 static volatile uint8_t vb_work;        // the level's frame: also colours and tiles (volatile: only the interrupt reads it)
 static void vblank_tiles(void);
 __attribute__((assume_ss_data, interrupt)) void __far vbl(void) {
-    if (go) {
+    if (gbc_on) gbc_vblank();
+    else if (go) {
         outportb(0x10, v_x1); outportb(0x11, v_y1);
         outportb(0x12, v_x2); outportb(0x13, v_y2);
         outportb(0x00, v_ctl);
@@ -39,7 +41,8 @@ __attribute__((assume_ss_data, interrupt)) void __far vbl(void) {
     }
     vbl_n++;
     ws_int_ack(WS_INT_ACK_VBLANK);
-    if (mus_on) mus_tick();             // (the frame's end: up to 90 lines)
+    if (gbc_on) ia16_enable_irq();      // (the menus' screen changes at some lines)
+    if (mus_on | mus_out | sfx_on) mus_tick();   // (the frame's end: up to 90 lines)
 }
 
 static uint8_t fur_beats_poll(void);
@@ -368,7 +371,8 @@ void view_set(void) {
     int16_t sx = view_rev ? -end_sx : end_sx;
     v_x2 = (view_rev ? 48u - (uint8_t)view : (uint8_t)view) + sx;
     v_y2 = (uint8_t)cam_py + end_sy;
-    v_x1 = (view_rev ? -(uint8_t)sky_drift : (uint8_t)sky_drift) + sx;
+    if (setting_parallax_enabled) v_x1 = (view_rev ? -(uint8_t)sky_drift : (uint8_t)sky_drift) + sx;
+    else v_x1 = v_x2;                   // (SHOW BG: it stays with the level)
     v_y1 = (uint8_t)((cam_py + 16u) % 48u) + end_sy + 48u;
 }
 
@@ -389,32 +393,20 @@ void frame_show(void) {
     spr = (uint16_t *)((uint16_t)spr ^ (SPR_TAB0 ^ SPR_TAB1));
 }
 
-uint8_t buttons(void) {                 // as the Game Boy's: up jumps too, and B
-    uint16_t k = ws_keypad_scan();
-    uint8_t j = 0;
-    if (k & (WS_KEY_A | WS_KEY_B | WS_KEY_X1 | WS_KEY_Y1)) j |= J_A;
-    if (k & WS_KEY_START) j |= J_START;
-    return j;
-}
-
-// Left, right: another level (until the menus are there). 1: chosen
-static uint8_t pause(void) {
-    uint8_t on = mus_on;
-    mus_stop();
-    while (buttons() & J_START) ia16_halt();
-    while (!(buttons() & J_START)) {
-        uint16_t j = ws_keypad_scan();
-        if (j & (WS_KEY_X2 | WS_KEY_X4)) {
-            if (j & WS_KEY_X2) level_pick = (level_pick + 1u == ws_level_count) ? 0 : level_pick + 1u;
-            else level_pick = (level_pick ? level_pick : ws_level_count) - 1u;
-            while (ws_keypad_scan() & (WS_KEY_X2 | WS_KEY_X4)) ia16_halt();
-            return 1;
-        }
-        ia16_halt();
+uint8_t jump_off;                       // a jump button still held from a menu
+// Up jumps too, and B unless it places checkpoints; FLIP A/B: the other button does
+uint8_t level_joypad(void) {
+    uint8_t joy = joypad();
+    if (setting_flip_ab) {
+        uint8_t ab = joy & (J_A | J_B);
+        if (ab == J_A || ab == J_B) joy ^= (J_A | J_B);
     }
-    if (on) mus_go();
-    seen = vbl_n;
-    return 0;
+    if ((joy & J_UP) || (!practice && (joy & J_B))) joy |= J_A;
+    if (jump_off) {
+        if (joy & J_A) joy &= (uint8_t)~J_A;
+        else jump_off = 0;
+    }
+    return joy;
 }
 
 // Colours and tiles for the frame shown now, before the music takes its time
@@ -426,11 +418,18 @@ static void vblank_tiles(void) {
         if (fx_up & 2u) dma(PALETTES + 256, 0, (uint16_t)(fx_pal + 16), 32);
         fx_up = 0;
     }
-    if (pal_on && fx < FX_LOAD) { pal_on = 0; dma(PALETTES, 2, pal_q + 2, 32); }
+    if (pal_on && fx < FX_LOAD) { pal_on = 0; dma(PALETTES, 0, (uint16_t)lvl_pal, 32); }
     if (pl_id != pl_shown) {
         pl_shown = pl_id;
-        BANK1(ws_player_bank);
-        dma(TILES, 3, pl_id << 7, 128);
+        uint8_t id = (uint8_t)pl_id;
+        if (id < 48u || (uint8_t)(id - PL_MINI_CUBE) < 24u) {   // the icon's
+            if (id >= 48u) id -= PL_MINI_CUBE - 48u;
+            BANK1(pl_bank);
+            dma(TILES, 3, pl_at + ((uint16_t)id << 7), 128);
+        } else {
+            BANK1(ws_player_bank);
+            dma(TILES, 3, pl_id << 7, 128);
+        }
     }
     // a step of the animated tiles: a sixth of them a frame, like the GBC (a step every 6 frames)
     for (uint8_t k = (uint8_t)(anim_hi + 5u) / 6u; k && anim_i < anim_hi; k--, anim_i++) {
@@ -449,14 +448,34 @@ static void vblank_tiles(void) {
 }
 
 void play(uint8_t n) {
-    uint8_t prev = J_START | J_A;
+    uint8_t prev = 0xFF;
     attempt_count = 0;
     level_pick = n;
+    practice = cp_n = 0;
+again:
+    entering = 1;
+    level_screen();
     level_start();
     for (;;) {
-        uint8_t joy = buttons();
-        if (joy & ~prev & J_START && !end_st && pause()) { attempt_count = 0; level_start(); prev = J_START | J_A; continue; }
+        uint8_t joy = level_joypad(), down = joy & (uint8_t)~prev;
         prev = joy;
+        if ((down & J_START) && !end_st && fx == FX_IDLE) {
+            uint8_t r = pause_run();
+            if (r == PAUSE_MENU) {
+                stats_save();
+                mus_stop();
+                if (setting_sfx_enabled) sfx_play(1, SFX_ALONE);
+                colours_save();
+                level_fade(0);
+                while (sfx_on) ia16_halt();
+                return;
+            }
+            if (r) level_start();
+            prev = 0xFF;
+            jump_off = 1;
+            continue;
+        }
+        if (practice && !end_st) cp_frame(down);
         if (!end_st) {
             uint16_t s = scroll_acc + SCROLL_SPEED_FP;
             cam_px += s >> 8;
@@ -467,10 +486,11 @@ void play(uint8_t n) {
         }
         if (end_st) {
             pal_x += SCROLL_SPEED_FP >> 8;
-            if (!end_step()) {          // (the LEVEL COMPLETE screen comes with the menus)
+            if (!end_step()) {
+                if (!level_complete()) return;
                 attempt_count = 0;
-                level_start();
-                continue;
+                cp_n = 0;
+                goto again;
             }
         }
         player.world_x = cam_px;
@@ -521,11 +541,13 @@ void play(uint8_t n) {
             if (fx != FX_LOAD) while (col_next < col_goal) { column_put(col_next); col_next++; }
         }
         if (L.n_swap) swaps_update();
+        uint8_t pal = 0;
         while (pal_x >= pal_next) {
             pal_q += 34;
             pal_next = *(const uint16_t __far *)ROM0(pal_q + 34);
-            pal_on = 1;
+            pal = 1;
         }
+        if (pal) { pal_take(); pal_on = 1; }
 
         // sprites
         rod_pulse_update();
@@ -539,6 +561,7 @@ void play(uint8_t n) {
         uint8_t hud_n = spr_n;
         if (end_st < 2u) player_draw();
         hud_attempt();
+        if (practice) cp_draw();
         coins_fly();
         vis_a = draw_objects(vis_a);
         vis_b = draw_objects(vis_b);

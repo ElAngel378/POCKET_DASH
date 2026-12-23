@@ -7,12 +7,14 @@ import io
 import re
 import subprocess
 import tempfile
+import uuid
 from pathlib import Path
 
 from PIL import Image
 
 WS = Path(__file__).resolve().parents[1]
 MESEN = next(str(p) for p in (Path.home() / "OneDrive/Documents/Mesen.exe", Path.home() / "Documents/Mesen.exe") if p.exists())
+SAVES = Path(MESEN).parent / "Mesen2" / "Saves"
 LUA = '''
 local M, cpu, f = emu.memType.wsWorkRam, emu.cpuType.ws, 0
 local function r(a) return emu.read(a, M) end
@@ -48,18 +50,22 @@ def level_names():
 
 
 def level_lua(n):
-    """starts level n instead of the first"""
-    return "emu.addMemoryCallback(function() set($level_pick, %d) end, emu.callbackType.exec, $level_start, $level_start, cpu, emu.memType.wsMemory)\n" % n
+    """straight into level n, without the menus"""
+    return "emu.addMemoryCallback(function() set($current_state, 3) set($selected, %d) end, emu.callbackType.exec, $menus_run, $menus_run, cpu, emu.memType.wsMemory)\n" % n
 
 
 def run(frames, lua="", shots=(), timeout=110, rom=None, raw=False):
     sy = symbols()
     lua = re.sub(r"\$(\w+)", lambda m: str(sy[m[1]]), lua)
     with tempfile.TemporaryDirectory() as tmp:
-        p, s = Path(tmp) / "ws_test.wsc", Path(tmp) / "t.lua"
+        p, s = Path(tmp) / ("ws_test_%s.wsc" % uuid.uuid4().hex), Path(tmp) / "t.lua"
         p.write_bytes(Path(rom or WS / "bin/POCKETDASH.wsc").read_bytes())
         s.write_text(LUA % (",".join(f"[{n}]=true" for n in shots), lua, frames))
-        out = subprocess.run([MESEN, "--testrunner", str(p), str(s)], capture_output=True, text=True, timeout=timeout).stdout.splitlines()
+        try:                                            # (its own save, a clean one, gone afterwards)
+            out = subprocess.run([MESEN, "--testrunner", str(p), str(s)], capture_output=True, text=True, timeout=timeout).stdout.splitlines()
+        finally:
+            for x in SAVES.glob(p.stem + ".*"):
+                x.unlink()
     if raw:
         return out
     pics = {int(x.split()[1]): Image.open(io.BytesIO(bytes.fromhex(x.split()[2]))).convert("RGB") for x in out if x.startswith("P ")}

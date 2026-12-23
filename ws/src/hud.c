@@ -147,6 +147,13 @@ static void death_put(int8_t dx, int8_t dy, uint16_t w) {
     if (view_rev) x = SCREEN_W - 8 - x;
     if (x > -8 && x < (int16_t)SCREEN_W && y > -8 && y < 144) put(x, y, w);
 }
+void death_burst(int16_t x, int16_t y, uint8_t f) {      // the squares alone, from a disc of LEVEL COMPLETE
+    for (uint8_t i = 0; i < 12u; i++) {
+        int16_t px = x + particle_trajectories[i][f][0], py = y + particle_trajectories[i][f][1];
+        uint8_t t = (f >= 24u) ? 7u : (f >= 13u) ? 5u + (i & 1u) : 3u + (i & 1u);
+        if (px > -8 && px < (int16_t)SCREEN_W && py > -8 && py < 144 && spr_n < SPR_MAX) put(px, py, DEATH(t));
+    }
+}
 void death_sprites(uint8_t f) {
     if (f < 24u) for (uint8_t i = 0; i < 12u; i++) death_put(circle_offsets[f][i][0], circle_offsets[f][i][1], DEATH(f >> 3));
     if (f < 36u) for (uint8_t i = 0; i < 12u; i++) {

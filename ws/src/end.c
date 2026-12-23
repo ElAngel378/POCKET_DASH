@@ -43,6 +43,7 @@ uint8_t end_step(void) {
         if (end_f < PULL_FRAMES) return 1;
         end_st = 2;
         end_f = SHAKE_FRAMES;
+        if (setting_sfx_enabled) sfx_play(2, mus_on ? SFX_OVER : SFX_ALONE);
         return 1;
     }
     if (!end_f) { end_sx = end_sy = 0; return 0; }
