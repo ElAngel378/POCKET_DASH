@@ -221,12 +221,14 @@ def menu(info, songs):
     hole = rgb(49, 0, 255)                  # the menu's sky in the letters' holes
     sprite("S_LOGO", indexed([[None if c == hole else c for c in r] for r in l], logo))
     for n in ("play", "icon", "extra", "note", "gear"):
-        sprite("S_" + n.upper(), double(indexed(art(n), but)))
+        sprite("S_" + n.upper(), indexed(art(n), but))
     arrow = Image.open(ART / "left.png").convert("RGB")
     ar = [[c if (c := rgb(*arrow.getpixel((x, y)))) in plain else None for x in range(8)] for y in range(32)]
     sprite("S_ARROW", double(indexed(ar, plain)))
     m = ["bbbbbbb", "bwwwwwb", "bwwwwwb", ".bwwwb.", ".bwwwb.", "..bwb..", "...b..."]
-    sprite("S_MARK", double([[{".": 0, "b": 2, "w": 1}[c] for c in r] for r in m]))
+    m = [[{".": 0, "b": 2, "w": 1}[c] for c in r] for r in m]
+    sprite("S_MARK", double(m))
+    sprite("S_MARK_SMALL", m)
     sprite("S_POINT", [[{1: 2, 3: 1}.get(v, 0) for v in r] for r in f[-1]])
     coin = S.gb_tiles(S.c_array("src/sprites/coin_tiles.h", "coin_tiles_cgb"))
     sprite("S_COIN", block([coin[0], coin[2], coin[1], coin[3]], 2))

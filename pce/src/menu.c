@@ -148,31 +148,28 @@ static void main_screen(void)
     screen_on();
 }
 
-static void sprite4(u8 n)                       /* 64 x 64 */
-{
-    block32(n); sx += 32; block32(n + 1); sx -= 32; sy += 32;
-    block32(n + 2); sx += 32; block32(n + 3);
-}
-
 static const u8 bounce[16] = { 0, 0, 1, 1, 2, 2, 3, 3, 3, 3, 2, 2, 1, 1, 0, 0 };
-static const u8 button_x[5] = { 24, 96, 184, 80, 144 };
+/* as large as on the Game Boy Color: 24 x 24, play 32 x 32, those in the ground 16 x 16 */
+static const u8 button_x[5] = { 64, 112, 168, 96, 144 };
+static const u8 button_y[5] = { 100, 96, 100, 192, 192 };
+static const u8 button_half[5] = { 12, 16, 12, 8, 8 };
+static const u8 button_pic[5] = { S_ICON, S_PLAY, S_EXTRA, S_NOTE, S_GEAR };
 
 static void main_draw(void)
 {
     fx_flip = 0;
     fx_pal = 0x80 | SP_WHITE;
-    sx = chosen == 1 ? 121 : chosen < 3 ? button_x[chosen] + 17 : button_x[chosen] + 9;
-    sy = (chosen == 1 ? 76 : chosen < 3 ? 86 : 164) + bounce[(anim >> 1) & 15];
-    block32(S_MARK);
+    sx = button_x[chosen] + button_half[chosen] - 3;
+    sy = button_y[chosen] - 13 + (bounce[(anim >> 1) & 15] >> 1);
+    block32(S_MARK_SMALL);
     fx_pal = 0x80 | SP_LOGO;
-    sx = 48; sy = 32;
+    sx = 48; sy = 40;
     for (i = 0; i < 5; ++i, sx += 32) block32(S_LOGO + i);
     fx_pal = 0x80 | SP_BUT;
-    sx = button_x[1]; sy = 96; sprite4(S_PLAY);
-    sx = button_x[0]; sy = 104; sprite4(S_ICON);
-    sx = button_x[2]; sy = 104; sprite4(S_EXTRA);
-    sx = button_x[3]; sy = 184; block32(S_NOTE);
-    sx = button_x[4]; block32(S_GEAR);
+    for (i = 0; i < 5; ++i) {
+        sx = button_x[i]; sy = button_y[i];
+        block32(button_pic[i]);
+    }
 }
 
 static u8 main_menu(void)                       /* -> 0 icons, 1 levels, 2 extra levels, 3 music test, 4 settings */

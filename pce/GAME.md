@@ -44,7 +44,7 @@ slots, some a frame.
 
 ## Room (all of it is tight)
 
-- Card: 1022 of 1024 KB. RAM: 3 bytes free (menus keep variables in `activated`, menu.c `M()`), zero page 35. The C stack is at $2140 downwards, the processor's
+- Card: 1014 of 1024 KB. RAM: 3 bytes free (menus keep variables in `activated`, menu.c `M()`), zero page 35. The C stack is at $2140 downwards, the processor's
   at $21FF downwards, `ROWBUF` at $2150-$219F between them.
 - Bank at $E000 (always there): about 45 bytes. Game code at $8000: 1.3 KB; menus: 4.5 KB; page 6 (tables): 1.2 KB.
 - 16 background palettes, one of them the ground's. 16 sprites on a line, the rest of a line is not drawn.
