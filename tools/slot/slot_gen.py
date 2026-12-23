@@ -28,6 +28,9 @@ def reserve(tree):
 def load_tools(tree):
     """The tree's converter, without what one level doesn't need: other processes, a cache, the songs"""
     tools = str(tree / "tools")
+    # loaded before (the web page converts again and again in one Python): they remember the last level
+    for name in [n for n, m in sys.modules.items() if Path(getattr(m, "__file__", None) or "-").parent == tree / "tools"]:
+        del sys.modules[name]
     if tools not in sys.path:
         sys.path.insert(0, tools)
     import build_levels as B

@@ -51,3 +51,5 @@ tools/libretro/cores/
 tools/libretro/run/
 # The ROM with one level slot (tools/slot)
 temp_slot*/
+# The web page, packed (tools/slot/make_web.py)
+web_site/
