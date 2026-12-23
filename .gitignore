@@ -49,3 +49,5 @@ bin/POCKETDASH_god.*
 *.tmx.bak
 tools/libretro/cores/
 tools/libretro/run/
+# The ROM with one level slot (tools/slot)
+temp_slot*/

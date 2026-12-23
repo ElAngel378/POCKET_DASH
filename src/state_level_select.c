@@ -355,7 +355,7 @@ GameState update_level_select_state(void) BANKED {
             }
         }
 
-        if (pressed & (J_A | J_START)) {
+        if ((pressed & (J_A | J_START)) && selected < MAX_LEVELS) {   // (no extra levels: tools/slot)
             music_ready = 0;
             TAC_REG = 0x00;
             play_sample(BANK_SFX_DATA, play_sound_data, PLAY_SOUND_LEN);
