@@ -18,7 +18,8 @@
 #define ENTRY (16 + DATA)
 
 u8 best[LEVELS], best_practice[LEVELS], best_coins[LEVELS];
-u8 settings[8];                         /* icon, its colours */
+/* icon, its 2 colours; 1 = no: automatic checkpoints, music, sounds, percent, death effect */
+u8 settings[8];
 extern const u8 save_slot[LEVELS];
 static const u8 name[12] = { 0, 0, 'P', 'O', 'C', 'K', 'E', 'T', 'D', 'A', 'S', 'H' };
 static const u8 head[16] = { 'H', 'U', 'B', 'M', 0x00, 0x88, 0x10, 0x80 };

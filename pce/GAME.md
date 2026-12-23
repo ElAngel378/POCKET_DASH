@@ -44,9 +44,9 @@ slots, some a frame.
 
 ## Room (all of it is tight)
 
-- Card: 1022 of 1024 KB. RAM: about 10 bytes free, zero page 35. The C stack is at $2140 downwards, the processor's
+- Card: 1022 of 1024 KB. RAM: 3 bytes free (menus keep variables in `activated`, menu.c `M()`), zero page 35. The C stack is at $2140 downwards, the processor's
   at $21FF downwards, `ROWBUF` at $2150-$219F between them.
-- Bank at $E000 (always there): about 80 bytes. Game code at $8000: 1.3 KB; menus: 8 KB; page 6 (tables): 1.2 KB.
+- Bank at $E000 (always there): about 45 bytes. Game code at $8000: 1.3 KB; menus: 4.5 KB; page 6 (tables): 1.2 KB.
 - 16 background palettes, one of them the ground's. 16 sprites on a line, the rest of a line is not drawn.
 - ca65 takes a zero page variable used before its line for an absolute address, which is the video chip.
   build_game.py stops at that.
@@ -66,5 +66,5 @@ can show the background a frame old in crowded places when the camera moves fast
 ## Not there
 
 - Fading blocks (Clubstep 66 cells, Electroman 2): shown solid. They need two more palettes than Clubstep has left.
-- Music test, statistics, stats pages, credits, settings menu, trail, random look, the "SIUMMM" voice.
+- Statistics, credits, help, trail, random look, the "SIUMMM" voice, BG modes and cameras of the settings.
 - Never tried on a real console. The layout of the backup memory agrees with Mesen's, not checked with other games.

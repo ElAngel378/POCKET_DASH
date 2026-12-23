@@ -17,6 +17,7 @@ static void __fastcall__ tone(u16 period)
 
 void __fastcall__ sfx(u8 n)
 {
+    if (settings[5]) return;
     sfx_n = n;
     sfx_t = 0;
     __asm__("php");

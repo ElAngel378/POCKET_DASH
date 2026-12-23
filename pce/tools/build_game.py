@@ -105,6 +105,13 @@ def song_file(name):
     return next((f for f in sorted(SONGS.glob("*.fur")) if key(f.stem) == key(name)), None)
 
 
+def song_title(f):
+    """as in the Game Boy version's music test: the name written in full, else the file's"""
+    t = {"menuloop": "MENU THEME", "toe": "THEORY OF EVERYTHING", "toe2": "THEORY OF EVERYTHING 2", "ultimate": "ULTIMATE DESTRUCTION",
+         "timemachine": "TIME MACHINE", "xstep": "XSTEP"}.get(f.stem.lower())
+    return t or re.sub(r"(?<=[a-z])(?=[A-Z])|_", " ", f.stem).upper()
+
+
 def add_level(rom, p, songs):
     """puts a level's parts into the ROM -> its header (engine.s lv_...)"""
     d, h, w = p["parts"], p["h"], p["w"]
@@ -237,7 +244,14 @@ def main():
     player.patterns = S.player()
     sys.path.insert(0, str(A.REPO / "tools"))
     import build_levels as BL
-    mtiles, msprites, menu_tables = screens.menu([BL.level_info(p["name"]) for p in packs])
+    # the songs, in the order they get their numbers: the menus', then the levels'
+    if song_file("menuloop"):
+        songs[song_file("menuloop")] = 0
+    for p in packs:
+        f = song_file(properties(p["name"])[0].get("Song") or "")
+        if f:
+            songs.setdefault(f, len(songs))
+    mtiles, msprites, menu_tables = screens.menu([BL.level_info(p["name"]) for p in packs], [song_title(f) for f in songs])
     (OUT / "menu_tables.h").write_text(menu_tables)
     fx = S.Sheet()
     fx.patterns, fx_at, fx_tables = screens.fx()
@@ -252,6 +266,7 @@ def main():
     h["V_MICONS"] = h["V_MSPRITES"] + len(msprites) // 2
     if h["V_MICONS"] + 64 * 46 > 0x8000:
         raise SystemExit("no room for the menus' sprites")
+    h["SONGS"] = len(songs)
     h["MENU_SONG"] = songs.setdefault(song_file("menuloop"), len(songs)) if song_file("menuloop") else 255
     icon_data, half, minis, mini_of = S.icons()
     icon_at = [rom.add(d) for d in icon_data]

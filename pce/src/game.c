@@ -998,7 +998,7 @@ u8 game_frame(void)
     if (dead) {
         hud();
         death_draw(end_t);
-        if (++end_t >= DEATH_FRAMES) return 1;
+        if (++end_t >= DEATH_FRAMES || settings[7]) return 1;
         draw();
         return 0;
     }

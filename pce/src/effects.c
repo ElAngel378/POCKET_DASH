@@ -101,7 +101,7 @@ void hud(void)
     fx_flip = 0;
     sy = 6;
     sx = 128 - (pct_n << 2);
-    for (i = 0; i < pct_n; ++i, sx += 8) fx(FX_FONT + pct_g[i]);
+    if (!settings[6]) for (i = 0; i < pct_n; ++i, sx += 8) fx(FX_FONT + pct_g[i]);
     if (cam - att_x < 240 && !mirror) {
         sx = 88 - (int)(cam - att_x);
         sy = 72 + (int)(att_y - cam_py);

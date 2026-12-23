@@ -150,8 +150,15 @@ class Tiles:
         return bytes(out)
 
 
-def menu(info):
-    """info: a dict a level (title, difficulty, extra, save) -> (tiles, sprite patterns, the C tables)"""
+# : - < > for the menus' text, after TEXT's glyphs
+MORE = [["........", "..111...", "..131...", "..111...", "..131...", "..111...", "........", "........"],
+        ["........", "........", ".111111.", ".133331.", ".111111.", "........", "........", "........"],
+        ["....11..", "...131..", "..1331..", ".13331..", "..1331..", "...131..", "....11..", "........"],
+        ["..11....", "..131...", "..1331..", "..13331.", "..1331..", "..131...", "..11....", "........"]]
+
+
+def menu(info, songs):
+    """info: a dict a level (title, difficulty, extra, save), songs: their titles -> (tiles, sprite patterns, the C tables)"""
     import level_compile as C
     t, h, blocks = Tiles(), "", []
     t.add([[0] * 8] * 8)
@@ -164,7 +171,7 @@ def menu(info):
     words("t_sky", t.picture([[v + 1 for v in r] for r in sky])[1])
     g = C.pattern("ground_preview.png", 64, 16)
     words("t_ground", t.picture([[v + 1 for v in r] for r in g])[1])
-    f = font()
+    f = font() + [[[int(c) if c != '.' else 0 for c in r] for r in g] for g in MORE]
     onbox = [[[v or BACK for v in r] for r in q] for q in f]
     words("t_small", [t.add(q) for q in f])
     words("t_box", [t.add(q) for q in onbox])
@@ -173,6 +180,11 @@ def menu(info):
     for name in ("top", "corner"):
         words("t_" + name, t.picture(double(indexed(art(name), orn)))[1])
     words("t_corner_r", t.picture([r[::-1] for r in double(indexed(art("corner"), orn))])[1])
+    px = art("board", keep=[rgb(*p) for _, p in Image.open(ART / "board.png").convert("RGB").getcolors()])
+    board = []                              # the hanging board of the settings: corners, edges, chain; its blue is the backdrop
+    px = [[None if c == rgb(33, 107, 239) else c for c in r] for r in px]
+    words("t_board", t.picture(indexed(px, board))[1])
+    words("board_colours", board)
     B, W = BACK, 3                          # the box: round corners, a white line
     q = [[0] * 8 for _ in range(8)]
     for y in range(8):
@@ -206,15 +218,16 @@ def menu(info):
                 blocks.extend(patterns([r[x:x + 32] for r in px[y:y + 32]]))
     logo, but, plain = [], [], [rgb(255, 255, 255), 0]
     l = art("logo")
-    sprite("S_POCKET", double(indexed([r[:96] for r in l], logo)))
-    sprite("S_DASH", double(indexed([r[96:] for r in l], logo)))
-    for n in ("play", "icon", "extra"):
+    hole = rgb(49, 0, 255)                  # the menu's sky in the letters' holes
+    sprite("S_LOGO", indexed([[None if c == hole else c for c in r] for r in l], logo))
+    for n in ("play", "icon", "extra", "note", "gear"):
         sprite("S_" + n.upper(), double(indexed(art(n), but)))
     arrow = Image.open(ART / "left.png").convert("RGB")
     ar = [[c if (c := rgb(*arrow.getpixel((x, y)))) in plain else None for x in range(8)] for y in range(32)]
     sprite("S_ARROW", double(indexed(ar, plain)))
     m = ["bbbbbbb", "bwwwwwb", "bwwwwwb", ".bwwwb.", ".bwwwb.", "..bwb..", "...b..."]
     sprite("S_MARK", double([[{".": 0, "b": 2, "w": 1}[c] for c in r] for r in m]))
+    sprite("S_POINT", [[{1: 2, 3: 1}.get(v, 0) for v in r] for r in f[-1]])
     coin = S.gb_tiles(S.c_array("src/sprites/coin_tiles.h", "coin_tiles_cgb"))
     sprite("S_COIN", block([coin[0], coin[2], coin[1], coin[3]], 2))
     d = (S.REPO / "src/graphics/difficulty_faces.h").read_text()
@@ -255,6 +268,10 @@ def menu(info):
             out[-1] = (out[-1] + " " + w).strip()
         at.append('"' + "\\n".join(out) + '"')
     h += f"static const char *const titles[{len(at)}] = {{ {', '.join(at)} }};\n"
+    h += f"static const char *const song_titles[{len(songs)}] = {{ {', '.join(chr(34) + s + chr(34) for s in songs)} }};\n"
+    # the music test: outline, shade, letters of the title, the chosen part, the other one, the help
+    test = [((0, 140, 60), (170, 240, 190)), ((222, 132, 0), (255, 222, 150)), ((74, 82, 123), (165, 173, 206)), ((0, 132, 189), (165, 231, 255))]
+    words("test_colours", sum(([rgb(*a), rgb(*b), 511] for a, b in test), []))
     words("difficulty", [lv["difficulty"] for lv in info], "u8")
     h += f"#define MAIN_LEVELS {sum(lv['menu'] == 'Main' for lv in info)}\n"
     o = re.search(r"ICON_ORDER \{(.*?)\}", (S.REPO / "include/icon_catalog.h").read_text()).group(1)

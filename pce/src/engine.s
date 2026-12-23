@@ -18,7 +18,7 @@
 .import mus_init, mus_play, mus_stop, mus_irq
 .import slot_lo, slot_hi, block_lo, block_hi, strip_lo, strip_hi, group_at, row6, reverse, levels
 ; (C)
-.import _ground_up
+.import _ground_up, _settings
 .import _game_begin, _game_start, _game_frame, _menu
 .importzp sp
 
@@ -212,6 +212,15 @@ _screen_off:
         vreg $05, $0000
         rts
 
+; ... in a level: what shows meanwhile (colour 256) is the sky
+sky_off:
+        jsr _screen_off
+        stz VCE_ADDR
+        lda #1
+        sta VCE_ADDR+1
+        tii colours + 2, VCE_DATA, 2
+        rts
+
 _screen_on:
         lda #1
         sta ready
@@ -224,10 +233,13 @@ _screen_on:
         rts
 
 ; A = song
-_song:  php
+_song:  ldx _settings+4         ; no music
+        bne no_song
+        php
         sei
         jsr mus_play
         plp
+no_song:
         rts
 _song_stop:
         php
@@ -244,6 +256,8 @@ _music_pause:
         rts
 @on:    lda #$FF
         sta PSG_MAIN
+        lda _settings+4
+        bne no_song
         lda #1
         sta TMR_ON
         rts
@@ -1049,7 +1063,7 @@ all_columns:
 turn_over:
         lda mirror
         sta turned
-        jsr _screen_off
+        jsr sky_off
         lda #GAME_BANK
         map 4
         lda #DATA_BANK
@@ -1066,7 +1080,7 @@ turn_over:
         bra main
 
 ; from the start of the level, or a checkpoint
-again:  jsr _screen_off
+again:  jsr sky_off
         lda #GAME_BANK
         map 4
         lda #DATA_BANK
