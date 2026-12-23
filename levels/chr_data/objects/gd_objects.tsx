@@ -351,43 +351,43 @@
  </tile>
  <tile id="5044" type="fd_block_end_l">
   <properties>
-   <property name="name" value="Block, left half solid (Every End)"/>
+   <property name="name" value="Block, left half solid"/>
   </properties>
   <image width="16" height="16" source="tiles/fd_block_end_l.png"/>
  </tile>
  <tile id="5045" type="fd_block_end_r">
   <properties>
-   <property name="name" value="Block, right half solid (Every End)"/>
+   <property name="name" value="Block, right half solid"/>
   </properties>
   <image width="16" height="16" source="tiles/fd_block_end_r.png"/>
  </tile>
  <tile id="5046" type="fd_cb8_everyend">
   <properties>
-   <property name="name" value="Grid block corner (Every End)"/>
+   <property name="name" value="Grid block, bottom left corner, solid on top only"/>
   </properties>
   <image width="16" height="16" source="tiles/fd_cb8_everyend.png"/>
  </tile>
  <tile id="5047" type="fd_cb5_everyend">
   <properties>
-   <property name="name" value="Grid block corner, half solid (Every End)"/>
+   <property name="name" value="Grid block, corner, right half solid"/>
   </properties>
   <image width="16" height="16" source="tiles/fd_cb5_everyend.png"/>
  </tile>
  <tile id="5048" type="fd_cb6_polargeist">
   <properties>
-   <property name="name" value="Grid block corner, half solid (Polargeist)"/>
+   <property name="name" value="Grid block, top right corner, left half solid"/>
   </properties>
   <image width="16" height="16" source="tiles/fd_cb6_polargeist.png"/>
  </tile>
  <tile id="5025" type="fd_xstep_special">
   <properties>
-   <property name="name" value="Xstep grid strip"/>
+   <property name="name" value="Half strip, grid"/>
   </properties>
   <image width="16" height="16" source="tiles/fd_xstep_special.png"/>
  </tile>
  <tile id="5026" type="fd_xstep_special_b">
   <properties>
-   <property name="name" value="Xstep grid strip (bricks)"/>
+   <property name="name" value="Half strip, plain"/>
   </properties>
   <image width="16" height="16" source="tiles/fd_xstep_special_b.png"/>
  </tile>
@@ -411,7 +411,7 @@
  </tile>
  <tile id="5027" type="fd_xstep_diamond">
   <properties>
-   <property name="name" value="Xstep diamond"/>
+   <property name="name" value="Diamond"/>
   </properties>
   <image width="16" height="16" source="tiles/fd_xstep_diamond.png"/>
  </tile>
@@ -783,13 +783,13 @@
  </tile>
  <tile id="5009" type="fd_bg_spikes_b">
   <properties>
-   <property name="name" value="Background spikes (Xstep)"/>
+   <property name="name" value="Background spikes, filled"/>
   </properties>
   <image width="16" height="16" source="tiles/fd_bg_spikes_b.png"/>
  </tile>
  <tile id="5010" type="fd_bg_spikes_top_b">
   <properties>
-   <property name="name" value="Background spikes, ceiling (Xstep)"/>
+   <property name="name" value="Background spikes, filled (ceiling)"/>
   </properties>
   <image width="16" height="16" source="tiles/fd_bg_spikes_top_b.png"/>
  </tile>
