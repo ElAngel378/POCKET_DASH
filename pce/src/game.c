@@ -465,11 +465,12 @@ static void player_update(void)
 /* the bricks broken in this try read as empty */
 static void bricks_out(void)
 {
-    static u8 i, c, r;
+    static u8 i, r;
+    static u16 c;
     for (i = 0; i < broken_n; ++i) {
-        c = broken_x[i] - cx;
+        c = broken_x[i] - cx;                           /* (16 bits: 256 columns further on is another cell) */
         r = broken_y[i] - cy;
-        if (c < 2 && r < 16) win[(u8)(c << 4) | r] = 0;
+        if (c < 2 && r < 16) win[(u8)((u8)c << 4) | r] = 0;
     }
 }
 

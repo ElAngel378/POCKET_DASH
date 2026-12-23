@@ -54,7 +54,7 @@ slots, some a frame.
 
 ## Checks (Mesen without a window)
 
-    python pce/tools/check_physics.py --seeds 1       # every level, frame by frame against the Game Boy ROM, random presses, no dying
+    python pce/tools/check_physics.py --seeds 1       # every level, frame by frame against the Game Boy ROM, random presses; every hit too
     python pce/tools/check_screen.py                  # pictures against the level's data, dropped frames, CPU
     python pce/tools/look.py clubstep 500 60          # a sheet of pictures
     python pce/tools/play.py 600 --at 60,400 --press 120-124:i

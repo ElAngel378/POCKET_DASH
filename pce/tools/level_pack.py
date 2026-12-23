@@ -92,11 +92,18 @@ def still_tiles(grid, word, shown):
     return [t for i, t in enumerate(looks) if still[i + 1] and not never[i + 1]]
 
 
+def has_saws(name):
+    """a level without saws gives their metatile ids to blocks of its own (src/level_collision.c bg_level_info: saws)"""
+    text = (A.REPO / "src/level_collision.c").read_text()
+    return re.search(rf"\{{ level_col_{name}, \w+, \d+, \d+, (\d),", text)[1] != "0"
+
+
 def pack(name):
     found, w, h = A.cells(A.TMX / f"{name}.tmx")
     grid = A.tiles(name)
     raw = (A.REPO / f"levels/level_data/{name}.bin").read_bytes()
     col = collision_table(name)
+    saws = has_saws(name)
     looks = {t for r in grid for t in r if isinstance(t, tuple)}
     sets, fixed = C.role_sets(looks)
     see = {A.ROLES.index(r) for r in ("sky", "dark", "mid sky", "deep sky", "light sky")}
@@ -129,7 +136,7 @@ def pack(name):
         c = []
         for y in range(h):
             mt = raw[x * 64 + 64 - h + y]
-            k = (col[mt], mt if mt in SAWS or mt in PITS else 0)
+            k = (col[mt], mt if mt in PITS or mt in SAWS and saws else 0)
             c.append(cells.setdefault((*(word[grid[2 * y + q // 2][2 * x + q % 2]] for q in range(4)), k), len(cells)))
         index.append(c)
     wide = len(cells) > 256

@@ -5,7 +5,7 @@
     python pce/tools/check_physics.py [level ...] [--seeds 2]
 
 Every frame of a level, with random presses: x, y (to 1/256 px), speed, mode, size, gravity, on the ground, the
-picture's turn. Hits don't end the run in either version, but are counted.
+picture's turn, and in which frames something hits. Hits don't end the run in either version.
 """
 import argparse
 import random
@@ -31,6 +31,8 @@ local function r(a) return emu.read(a, M) end
 local function w(a) return r(a) + 256 * r(a + 1) end
 local on, frames, still, last = false, 0, 0, 0
 local done = false
+local hits, hit = 0, 0
+emu.addMemoryCallback(function(_, v) if v == 1 then hit = 1 end end, emu.callbackType.write, @PLAYER@ + 7)
 local function stop() if done then return end done = true; print(table.concat(lines, "\\n")); emu.stop(0) end
 emu.addMemoryCallback(function(_, v) if v >= 1 then on = true end end, emu.callbackType.write, @MARK@)
 emu.addMemoryCallback(function()
@@ -41,7 +43,9 @@ emu.addMemoryCallback(function()
   still = x == last and still + 1 or 0
   last = x
   n = n + 1
-  lines[n] = table.concat({x, w(P + 24) * 256 + w(P + 2), w(P + 4), r(P + 6), r(P + 8), r(P + 9), r(P + 11) * 2 + (r(P + 12) >= 11 and 1 or 0), r(P + 14), r(P + 15), r(P + 16), r(P + 19), w(P + 24), 0, 0}, " ")
+  hits = hits + hit
+  hit = 0
+  lines[n] = table.concat({x, w(P + 24) * 256 + w(P + 2), w(P + 4), r(P + 6), r(P + 8), r(P + 9), r(P + 11) * 2 + (r(P + 12) >= 11 and 1 or 0), r(P + 14), r(P + 15), r(P + 16), r(P + 19), w(P + 24), hits, 0}, " ")
   if n == @FRAMES@ then stop() end
 end, emu.callbackType.exec, @JOYPAD@)
 emu.addEventCallback(function() emu.setInput({a = keys:sub(n + 1, n + 1) == "1"}, 0) end, emu.eventType.inputPolled)
@@ -142,6 +146,13 @@ def check(job):
         if d:
             show = lambda r: f"x {r[0]} y {r[1] / 256:.2f} speed {r[2]} ground {r[3]} grav {r[4]} mode {r[5]} turn {r[6]} mini {r[10]} held {r[7]}"
             return name, seed, i, f"{d}\n    GB  {show(g[i])}\n    PCE {show(p[i])}\n    before {show(g[i - 1])}", p[i][12]
+    # who would have died where (`hits` counts up a frame after): the same frames in both
+    hit = lambda r, i: r[i][12] > r[i - 1][12]
+    d = [k for k in range(1, i) if hit(g, k) != hit(p, k)]
+    if d:
+        k = d[0]
+        only = "PCE" if hit(p, k) else "GB"
+        return name, seed, i, f"{len(d)} hits in only one of them, first at x {p[k][0]} y {p[k][1] / 256:.2f} ({only}, frame {k})", p[i][12]
     return name, seed, i, "", p[i][12]
 
 
