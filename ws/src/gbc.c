@@ -110,6 +110,7 @@ static void move(uint8_t x, uint8_t y, uint8_t w, uint8_t h, int8_t dx, uint16_t
     }
 }
 void ws_wide(uint8_t page) {
+    ws_slide = 0;                       // (left while the card slid)
     uint16_t blank = *cell(MAP2, 0, 6);
     for (uint8_t y = 0; y < 18u; y++) for (uint8_t x = 20; x < 32u; x++) *cell(MAP2, x, y) = blank;
     // the corners: a column of 3 and the row at the bottom
