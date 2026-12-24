@@ -1,8 +1,0 @@
-[cartridge]
-publisher_id = 0x00
-game_id = 0
-game_version = 0
-save_type = "SRAM_8KB"
-color = true
-rtc = false
-vertical = false
