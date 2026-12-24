@@ -30,9 +30,13 @@ const uint16_t __far fix_words[] = FIX_WORDS;
 
 static volatile uint8_t vb_work;        // the level's frame: also colours and tiles (volatile: only the interrupt reads it)
 static void vblank_tiles(void);
+volatile uint8_t pal_now;               // the colours in fx_pal, at once
+extern uint16_t fx_pal[];
 void vblank_c(void) {                   // (tools/build.py: isr)
     REG8(0x6F) = 0x4E;                  // the watchdog
-    if (go) {
+    if (pal_now) { pal_now = 0; pal_put(fx_pal, 3); }
+    if (gbc_on) gbc_vblank();
+    else if (go) {
         REG8(0x8032) = v_x2; REG8(0x8033) = v_y2;
         REG8(0x8034) = v_x1; REG8(0x8035) = v_y1;
         REG8(0x8002) = v_wl; REG8(0x8004) = v_wr - v_wl + 1u;

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Play the game in a window (NgpCraft's emulator core; needs pygame). Arrows, Z or space: A, X: B, Enter: Option (pause), Escape: quit.
-Usage: python ngpc/tools/play.py [level]      (a name as in levels/level_data; until there are menus)"""
+Usage: python ngpc/tools/play.py [level]      (a name as in levels/level_data: straight into it)
+The save: ngpc/build/play.sav"""
 import sys
 
 import numpy as np
@@ -11,16 +12,15 @@ from emu import A, B, DOWN, LEFT, NG, RIGHT, START, UP, Emu
 KEYS = {pygame.K_UP: UP, pygame.K_DOWN: DOWN, pygame.K_LEFT: LEFT, pygame.K_RIGHT: RIGHT, pygame.K_z: A, pygame.K_SPACE: A, pygame.K_x: B,
         pygame.K_RETURN: START}
 ZOOM = 4
+SAVE = NG / "build" / "play.sav"
 
 
 def main():
     e = Emu()
+    if SAVE.exists():
+        e.m.flash_restore(0x3F8000, SAVE.read_bytes())
     if sys.argv[1:]:
-        from compare import level_names
-        n = level_names().index(sys.argv[1])
-        for _ in range(5):              # (the RAM is cleared at first)
-            e.set("level_pick", n)
-            e.run()
+        e.enter(sys.argv[1])
     pygame.mixer.init(44100, -16, 2, 512)
     pygame.init()
     win = pygame.display.set_mode((160 * ZOOM, 152 * ZOOM))
@@ -29,6 +29,7 @@ def main():
     while True:
         for ev in pygame.event.get():
             if ev.type == pygame.QUIT or ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
+                SAVE.write_bytes(e.m.flash_peek(0x3F8000, 0x4000))
                 return
         if ch.get_queue():              # (the sound sets the pace)
             pygame.time.wait(1)

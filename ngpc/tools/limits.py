@@ -8,23 +8,23 @@ from emu import A, Emu
 
 
 def one(name):
-    e = Emu()
+    e = Emu().enter(name)
     late, lost, most, was, wl = [], [], 0, 0, 0
     for f in range(6500):
-        if f < 5:
-            e.set("level_pick", level_names().index(name))
         e.set("debug_mode", 1)
         x = e.w("cam_px") if f > 40 else 0
         e.run(1, A if x % 150 < 40 or x % 370 < 9 else 0)
         d, l = e.w("drops"), e.w("spr_lost")
-        if d != was:
+        if d > was:
             late.append(x)
         if l != wl:
             lost.append(x)
         was, wl = d, l
         most = max(most, e.r("spr_n"))
-        if f > 200 and e.w("cam_px") < 100:
+        if e.w("place"):                # LEVEL COMPLETE
             break
+    else:
+        return "%-20s NOT AT ITS END" % name
     g = []
     for x in lost:
         if g and x - g[-1][1] < 40:

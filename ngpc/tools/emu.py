@@ -35,10 +35,26 @@ class Emu:
     def run(self, frames=1, keys=None):
         if keys is not None:
             self.keys = keys
+        s = None
         for _ in range(frames):
             self.m.write(0xB0, bytes([self.keys]))
             s = self.m.run_frames(1)
         return s
+
+    def enter(self, n):
+        """through the menus into level n (a number or a name): the game is about to load it"""
+        if isinstance(n, str):
+            from compare import level_names
+            n = level_names().index(n)
+        self.run(200)
+        for _ in range(60):
+            self.set("selected", n)
+            self.run(3, A)
+            for _ in range(9):
+                self.run(1, 0)
+                if not self.r("gbc_on"):
+                    return self
+        raise SystemExit("no level")
 
     def where(self, pc):
         f = [(a, n) for n, a in self.sym.items() if 0x200000 <= a <= pc]

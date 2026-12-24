@@ -19,7 +19,9 @@ ENV = dict(os.environ, TMP=str(BUILD), TEMP=str(BUILD), TMPDIR=str(BUILD), PATH=
 FLAGS = ("-S -masm=intel -march=i80186 -mtune=i80186 -mregparmcall -ffreestanding -mcmodel=medium -msegelf -fno-jump-tables -std=gnu11 -Wall "
          "-Wno-unknown-pragmas -Wno-comment -Wno-unused-function -O2 -fno-strict-aliasing -fno-ivopts").split()
 FLAGS += ["-I", NG / "compat", "-I", NG / "include", "-I", ROOT / "include", "-isystem", WF / "target" / "wswan" / "medium" / "include"]
-DATA = 0x220000
+MENU = ["-include", NG / "menu" / "menu.h", "-I", NG / "menu", "-I", ROOT / "ws" / "menu", "-I", ROOT / "src", "-I", ROOT / "src" / "graphics",
+        "-Wno-unused", "-Wno-pointer-sign", "-Wno-missing-braces"]
+DATA, SAVES = 0x240000, 0x3F0000
 
 
 def run(*cmd, stop=True):
@@ -33,7 +35,7 @@ def run(*cmd, stop=True):
 
 def data(names):
     """the generated files, if what they come from has changed"""
-    src = [f for d, p in ((ROOT / "levels" / "level_data", "*"), (ROOT / "ws" / "tools", "*.py"), (ROOT / "ws" / "art", "*.*"), (NG / "tools", "convert.py"), (NG / "tools", "music_ngpc.py"), (NG / "music", "*"),
+    src = [f for d, p in ((ROOT / "levels" / "level_data", "*"), (ROOT / "ws" / "tools", "*.py"), (ROOT / "ws" / "art", "*.*"), (NG / "tools", "convert.py"), (NG / "tools", "art.py"), (NG / "tools", "music_ngpc.py"), (NG / "music", "*"),
                           (ROOT / "music" / "NeoGeoPocket", "*.fur"),
                           (ROOT / "src", "**/*.c"), (ROOT / "include", "*.h")) for f in d.glob(p) if f.is_file()]
     h = hashlib.sha256((" ".join(names) + ENV.get("DEEP_BASS", "1")).encode())
@@ -96,6 +98,11 @@ ld xde1,0
 ld xhl1,0
 ld xwa,<__isr+0>
 ld (0x6fcc),xwa
+ld xwa,<__line+0>
+ld (0x6fd4),xwa
+ld xwa,<__none+0>
+ld (0x6fd8),xwa
+ld (0x73),0x13             ; the line counter's interrupt, the recordings' pace (its requests go to the micro DMA)
 ld xwa,0
 ei 0
 call <main>
@@ -133,13 +140,41 @@ reti
 """
 
 
+# the menus' next screen part (gbc.c Part), written while the line before it is drawn
+LINE = """
+push xwa
+push xhl
+ld xhl,0
+ld hl,(<line_p+0>)
+ld wa,(xhl+)
+ld (0x8032),wa
+ld wa,(xhl+)
+ld (0x8034),wa
+ld a,(xhl+)
+ld (<line_p+0>),hl
+or a,a
+br z last
+ld (0x22),a
+pop xhl
+pop xwa
+reti
+last:
+res 0,(0x20)
+pop xhl
+pop xwa
+reti
+"""
+
+
 def main():
     BUILD.mkdir(parents=True, exist_ok=True)
     data(sys.argv[1:])
-    srcs = sorted((NG / "src").glob("*.c")) + [GEN / "levels.c", WSGEN / "player.c"]
+    run(sys.executable, NG / "tools" / "menusrc.py")
+    menu = sorted((GEN / "menu").glob("*.c"))
+    srcs = sorted((NG / "src").glob("*.c")) + [GEN / "levels.c", WSGEN / "player.c"] + menu
     out = [BUILD / (f.stem + ".s") for f in srcs]
     with ThreadPoolExecutor(5) as ex:
-        if any(list(ex.map(lambda so: run(GCC, *FLAGS, "-o", so[1], so[0], stop=False), zip(srcs, out)))):
+        if any(list(ex.map(lambda so: run(GCC, *(MENU if so[0] in menu else ()), *FLAGS, "-o", so[1], so[0], stop=False), zip(srcs, out)))):
             sys.exit("not compiled")
     from link import RAM, ROM, Link
     from translate import Unit
@@ -156,14 +191,14 @@ def main():
     k.place("__image", img)
     k.fix += [(k.sym["__image"] - ROM + o, kind, s, u) for o, kind, s, u in fix]
     k.sym["__data"], k.sym["__words"] = lo, len(img) // 2
-    libs = {"__isr": ISR, "__start": START}
+    libs = {"__isr": ISR, "__line": LINE, "__none": "reti", "__start": START, "ng_restart": "di\ncall <__start>"}
     import lib
     libs.update(lib.ASM)
     k.functions([(n, asm(t)) for n, t in libs.items()])
     k.done()
     d = (GEN / "data.bin").read_bytes()
     assert len(k.rom) <= DATA - ROM, "%d bytes of program" % len(k.rom)
-    rom = k.rom + b"\xff" * (DATA - ROM - len(k.rom)) + d
+    rom = k.rom + b"\xff" * (DATA - ROM - len(k.rom)) + d[:SAVES - DATA] + b"\xff" * 0x10000 + d[SAVES - DATA:]
     rom += b"\xff" * (-len(rom) % (2 << 20) if len(rom) > 1 << 20 else (1 << 20) - len(rom))
     rom[:0x40] = b" LICENSED BY SNK CORPORATION" + struct.pack("<IHBB", k.sym["__start"], 0, 0, 0x10) + b"POCKET DASH " + bytes(16)
     (NG / "bin").mkdir(exist_ok=True)

@@ -5,20 +5,13 @@ import sys
 
 from PIL import Image
 
-from compare import level_names
 from emu import A, NG, Emu
 
 
 def shots(name, at, zoom=2, cols=4):
-    e = Emu()
-    e.run(6)
-    e.set("level_pick", level_names().index(name))
-    # (the first level has begun by then: that one is entered anew)
-    e.m.reset(real_bios=False)
+    e = Emu().enter(name)
     out, on = [], False
     for f in range(9000):
-        if f < 5:
-            e.set("level_pick", level_names().index(name))
         e.set("debug_mode", 1)
         x = e.w("cam_px") if f > 40 else 0
         e.run(1, A if x % 150 < 40 or x % 370 < 9 else 0)

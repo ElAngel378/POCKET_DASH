@@ -29,7 +29,7 @@ def level_names():
 def here(name, n):
     """the lines of LOG for this console, and the frames shown twice"""
     e = Emu()
-    e.set("level_pick", level_names().index(name))
+    e.enter(name)
     P, pc = e.sym["player"], e.sym["player_update"]
     out, st, on, top, last = [], 0, False, 0, 0
     jp = e.sym["joypad"]
@@ -53,15 +53,12 @@ def here(name, n):
                 out.append("L %d %d %d %d %d %d %d %d" % (w(0), w(2), w(4), b[8], b[9], b[11], b[12], w(24)))
             e.m.run(1, record=False)    # over the breakpoint
             s = e.m.run_frames(1)
-        if f < 5:                       # (the RAM is cleared at first)
-            e.set("level_pick", level_names().index(name))
         x = e.w("cam_px") if on else 0
         top = max(top, x)
         if on and e.r("end_st") and not st:
             st = 1
             out.append("E %d" % e.w("drops"))
-        if top > 3000 and x < 100:
-            out.append("D %d" % e.w("drops"))
+        if e.w("place"):                # LEVEL COMPLETE
             break
     return out
 

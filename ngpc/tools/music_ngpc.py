@@ -159,6 +159,8 @@ def pack(states, lk):
                 L += [0x80 | c << 5 | t[c] & 15, t[c] >> 4]
             elif was:
                 t[c] = was[0][c]                        # (not heard: later)
+            else:
+                t[c] = None
         for side, v, w in ((L, l, 1), (R, r, 2)):
             for c in range(4):
                 if was is None or was[w][c] != v[c]:
@@ -170,6 +172,8 @@ def pack(states, lk):
                 R.append(0xE3 | white << 2)
         elif was:
             white, N = was[3], was[4]
+        else:
+            white = N = None
         m = max(len(L), len(R))
         assert m < 100
         L += [0xF0 | l[3]] * (m - len(L))               # (nothing new for a side: a volume it has)

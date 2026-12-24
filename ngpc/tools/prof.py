@@ -4,20 +4,17 @@ import bisect
 import sys
 from collections import Counter
 
-from compare import level_names
 from emu import A, Emu
 
 
 def go(name, watch=None):
-    e = Emu()
+    e = Emu().enter(name)
     fr, was = [], 0
     names = sorted((a, n) for n, a in e.sym.items() if 0x200000 <= a < 0x220000)
     adr = [a for a, _ in names]
     c = Counter()
     go.by = Counter()
     for f in range(6500):
-        if f < 5:
-            e.set("level_pick", level_names().index(name))
         e.set("debug_mode", 1)
         x = e.w("cam_px") if f > 40 else 0
         keys = A if x % 150 < 40 or x % 370 < 9 else 0
@@ -52,7 +49,7 @@ if __name__ == "__main__":
         from emu import NG
         lst = [l.split(" ", 1) for l in (NG / "build" / "game.lst").read_text().splitlines()]
         hot = [(int(a, 16), i) for a, i in lst if go.by[int(a, 16)]]
-        e = Emu()
+        e = Emu().enter(name)
         a0 = e.sym[sys.argv[2]]
         a1 = min(v for v in e.sym.values() if v > a0)
         n = 0

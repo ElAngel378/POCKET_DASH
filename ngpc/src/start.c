@@ -28,7 +28,7 @@ static uint16_t accent(const uint8_t *c, uint16_t sky) {        // with a quarte
     }
     return w;
 }
-static uint16_t part(uint16_t c, uint8_t t) {      // t quarters of it
+uint16_t part(uint16_t c, uint8_t t) {   // t quarters of it
     return (((c & 0xF0Fu) * t >> 2) & 0xF0Fu) | (((c & 0x0F0u) * t >> 2) & 0x0F0u);
 }
 static uint16_t between(uint16_t a, uint16_t b, uint8_t t) {    // t sixteenths of a, the rest b
@@ -66,13 +66,14 @@ void pal_take(void) {
     lvl_pal[PAL_SKY + 2u] = c[6];
 }
 static void look_take(void) {
-    static const uint8_t first[2][3] = { { 0, 31, 0 }, { 31, 31, 0 } };
+    look_new();
     uint16_t c[64];                     // the player's, the objects' (convert.py sprite_sources)
     for (uint8_t i = 0; i < 16u; i++) c[i] = ws_spr_pal[i];
     for (uint8_t i = 0; i < 48u; i++) c[16u + i] = ws_obj_pal[i];
     for (uint8_t i = 0; i < 2u; i++) {
+        uint16_t v = icon_color(i ? look_2 : look_1);
         uint8_t *q = look_rgb[i];
-        for (uint8_t k = 0; k < 3u; k++) q[k] = first[i][k];
+        q[0] = v >> 10 & 31u; q[1] = v >> 5 & 31u; q[2] = v & 31u;
         c[2u - i] = (uint16_t)(q[0] >> 1) << 8 | (q[1] >> 1) << 4 | q[2] >> 1;
     }
     // the decorations' shades of them (shades.py OWN): 2 at 3/4 and at half, 1 at 3/4, 2 lighter
@@ -80,8 +81,8 @@ static void look_take(void) {
     c[6] = part(two, 3); c[7] = part(two, 2); c[8] = part(one, 3);
     c[9] = two + ((0xFFFu - two) >> 1 & 0x777u);
     triples(lvl_pal, c, L.trip + 48u);
-    pl_bank = ws_player_bank;
-    pl_at = 0;
+    pl_bank = ws_icons[look_icon].bank;
+    pl_at = ws_icons[look_icon].at;
 }
 // nothing but one colour: the picture's window is closed
 void screen_off(void) { REG16(0x83F0) = 0; REG8(0x8004) = 0; }
@@ -138,13 +139,12 @@ void level_start(void) {
         turn_was = player.gravity_flipped | view_rev << 1;
     }
     pal_take();
-    pal_put(lvl_pal, 3);
+    if (entering) colours_show(0); else pal_put(lvl_pal, 3);
     view_set();
     records_load();
     screen_draw();
     hud_start();
     spr_n = 0;
-    if (entering) colours_show(0);
     { uint8_t n = SPR_MAX; while (n) spr[(uint16_t)--n << 1] = 0; }
     go = 1;                             // (the scroll values)
     while (go) halt();
@@ -188,6 +188,7 @@ void death_show(void) {
     noise_stop();
     if (new_best) tiles_back();
     while (away--) cp_remove();
+    if (new_best) { screen_off(); save_flush(); }       // (a twentieth of a second, in the dark before the next attempt)
 }
 
 // What stays loaded in every level (after the menus)
@@ -200,13 +201,15 @@ void level_screen(void) {
 // s quarters of the level's colours
 void colours_show(uint8_t s) {
     for (uint8_t i = 0; i < PAL_N; i++) fx_pal[i] = part(lvl_pal[i], s);
-    pal_put(fx_pal, 3);
+    extern volatile uint8_t pal_now;
+    pal_now = 1;                        // (all at once, not in the middle of a picture)
+    while (pal_now) halt();
 }
 void level_fade(uint8_t in) {
     for (uint8_t s = 0; s < 5u; s++) {
         colours_show(in ? s : 4u - s);
         uint8_t v = vbl_n;
-        while ((uint8_t)(vbl_n - v) < 2u) halt();
+        while (vbl_n == v) halt();
     }
 }
 

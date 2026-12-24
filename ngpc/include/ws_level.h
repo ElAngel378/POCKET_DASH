@@ -32,12 +32,11 @@ typedef struct { uint16_t x, y, states, kind; } WsObj;
 typedef struct { uint8_t bank, pad; uint16_t loop, first; } WsSong;    // its frames from `first` on; loop 0xFFFF: it ends
 typedef struct { uint16_t start, end, loop; uint8_t bank, pad; } WsSample;
 typedef struct { uint16_t at, bank; } WsCol;
-typedef struct { uint16_t at; uint8_t bank, pad; } WsIcon;              // its pictures, 128 bytes each: 48 of the cube, 24 of the mini cube
-typedef struct { uint8_t x, y, tile; } WsButton;
+typedef struct { uint16_t at; uint8_t bank, pad; } WsIcon;              // its pictures, 64 bytes each: 48 of the cube, 24 of the mini cube
 extern const WsIcon __far ws_icons[];
-extern const WsButton __far ws_buttons[];                               // the title's big buttons, tile by tile
-extern const WsSample __far ws_sfx[];                                   // the recordings: play, quit, level complete
-extern const uint8_t ws_button_n, ws_title_bank, ws_over_bank;
+typedef struct { uint16_t at[2]; uint8_t bank[2]; uint16_t n[2]; } NgSfx;      // a recording in two parts: samples for both sides
+extern const NgSfx __far ng_sfx[];                                      // play, quit, level complete
+extern const uint8_t ws_title_bank, ws_over_bank;
 extern const uint16_t ws_title_addr, ws_over_addr;                      // the title's sky and buttons; the art over a level (looks.py)
 extern const uint8_t __far ws_fur_song[];                               // the Game Boy's songs by number: ws_songs, 255: none
 extern const uint8_t __far ws_music_id[];                               // those there are

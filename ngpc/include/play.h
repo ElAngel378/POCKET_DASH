@@ -113,9 +113,13 @@ void cp_frame(uint8_t down);
 void cp_take(void);                     // level_start from the last checkpoint
 void cp_draw(void);
 void cp_remove(void);
+uint16_t part(uint16_t c, uint8_t t);     // t quarters of a colour
+void save_flush(void);                  // save.c
 void show(void);                        // the sprites made: on the screen, waits a frame
 
 void tiles_scan(void);
+extern uint16_t place[];                // the tiles taken
+extern uint8_t tiles_short;             // there was no room (for the tests)
 void tiles_take(uint8_t place, uint16_t art, uint8_t n);
 void tiles_back(void);
 void screen_off(void);

@@ -1,6 +1,91 @@
 """What gcc and the game call by name, by hand. Arguments: WA DE BC, then the stack (taken off here); WA (DE) back. To keep: IX IY IZ, the
 second bank's upper halves (es, ds). SPR_MAX: 64"""
-ASM = {"_fmemset": """
+ASM = {"memcpy": """           ; to, from, how many
+or bc,bc
+br z done
+push xix
+push xiy
+ld ix,wa
+ld iy,de
+ldir (xix+),(xiy+)
+pop xiy
+pop xix
+done:
+ret
+""", "memset": """           ; where, the byte, how many
+or bc,bc
+br z done
+push xix
+ld ix,wa
+again:
+ld (xix+),e
+sub bc,1
+br nz again
+pop xix
+done:
+ret
+""", "dma_start": """        ; where, its 64 KB, how many pairs
+ld (0x7c),0
+ld qwa,de
+ldc dmas0,xwa
+ld xwa,0xa2
+ldc dmad0,xwa
+ld wa,bc
+ldc dmac0,wa
+ld a,0x09                   ; a pair, from ever higher places to always the same
+ldc dmam0,a
+ld (0x7c),0x11              ; timer 1
+ld xwa,0
+ret
+""", "flash_write": """     ; its place in the chip (the lower half: 1Fxxxx), 256 bytes from; 0: done
+di
+ld (0x6f),0x4e
+push wa
+push de
+ldf 3                       ; the BIOS takes them in the fourth bank
+ld xhl,0
+pop hl
+ld xde,0x1f0000
+pop de
+ld bc,1
+ld wa,0x0600                ; FLASHWRITE, chip 0
+push xix
+push xiy
+push xiz
+swi 1
+pop xiz
+pop xiy
+pop xix
+push wa
+ldf 0
+pop wa
+ld w,0
+ld (0x6f),0x4e
+ei 0
+ret
+""", "flash_erase": """             ; the block
+di
+ld (0x6f),0x4e
+push wa
+ldf 3
+pop bc
+ld b,c
+ld wa,0x0800                ; FLASHERS
+push xix
+push xiy
+push xiz
+swi 1
+pop xiz
+pop xiy
+pop xix
+push wa
+ldf 0
+pop wa
+ld w,0
+ld (0x6f),0x4e
+ei 0
+ret
+""", "_fmemset": """
 pop xhl1
 pop de                      ; how many
 push xhl1

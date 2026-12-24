@@ -42,7 +42,7 @@ class Unit:
             m = re.match(r'^([\w.$]+):\s*$', l)
             if m:
                 n = m[1]
-                if "text" in sec:
+                if sec.startswith((".text", ".fartext")):
                     if not n.startswith(".L"):
                         cur = [n, []]
                         self.funcs.append(cur)
@@ -81,7 +81,7 @@ class Unit:
                 seg = re.search(r'"(.*)!"', a)[1]
             elif op in (".byte", ".hword", ".word", ".value", ".long", ".int"):
                 n = {".byte": 1, ".long": 4, ".int": 4}.get(op, 2)
-                if "text" in sec:           # a switch's table
+                if sec.startswith((".text", ".fartext")):           # a switch's table
                     cur[1].append(("case", a))
                     continue
                 for v in a.split(","):
@@ -98,7 +98,7 @@ class Unit:
             elif op in (".skip", ".zero", ".space"):
                 items[2] += bytes(int(eval(a.split(",")[0])))
             elif op == ".p2align":
-                if "text" in sec or not items:
+                if sec.startswith((".text", ".fartext")) or not items:
                     continue
                 while len(items[2]) % (1 << int(a.split(",")[0])):
                     items[2] += b"\0"
@@ -738,7 +738,7 @@ class Fn:
 @lru_cache(None)
 def encode(s):
     if s == "call (xhl1)":
-        return bytes([0xB3, 0x1C, 0xE8])
+        return bytes([0xF3, 0x1C, 0xE8])
     e = enc.encode_line(s)
     if e.relocs:
         raise Err("reloc " + s)

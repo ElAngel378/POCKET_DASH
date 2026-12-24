@@ -29,11 +29,9 @@ while d[p] < 0xFE and len(want) < secs * 60:
                 reg[s][r] = reg[s][r] & 15 | (v & 63) << 4 if not r & 1 and r != 6 else v & 15
         p += 2
     want.append((tuple(reg[0][:6:2]), tuple(reg[0][1::2]), tuple(reg[1][1::2]), reg[1][4]))
-e = Emu()
+e = Emu().enter(name)
 got, pcm = {}, b""
 for f in range(secs * 60 + 90):
-    if f < 5:
-        e.set("level_pick", level_names().index(name))
     e.set("debug_mode", 1)
     e.run()
     pcm += e.m.audio()
@@ -57,5 +55,7 @@ for k, (a, _) in sorted(got.items()):
         chip = [*(v / 16 for v in a.square_period), a.noise_period_extra / 16, *(v > 0 for v in (*a.square_vol_left, a.noise_vol_left,
                 *a.square_vol_right, a.noise_vol_right))]
         flat = lambda w: [*w[0], w[3], *(v < 15 for v in w[1] + w[2])]
-        bad += not all(c in (x, y) for c, x, y in zip(chip, flat(A), flat(B)))
+        A, B = flat(A), flat(B)
+        # (a silent channel's period does not matter: it may be the menu music's)
+        bad += not all(c in (x, y) or i < 4 and not (chip[4 + i] or chip[8 + i]) for i, (c, x, y) in enumerate(zip(chip, A, B)))
 print("%d frames compared with the song's data, %d different" % (seen, bad))
