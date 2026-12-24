@@ -72,7 +72,9 @@ void hud_percent(uint16_t cam_x) {
 #define ATT_Y 40u
 static uint8_t att_on, att_n, att_num[4], att_dx, att_dy;
 static uint16_t att_x, att_y;
+#ifndef SMS
 static const uint8_t att_word[7] = { 0, 1, 1, 2, 3, 4, 1 };
+#endif
 
 void hud_start(uint16_t max_scroll, uint16_t cam_y) {
     pct = 0; q = 0; rem = 0;
@@ -93,6 +95,9 @@ void hud_start(uint16_t max_scroll, uint16_t cam_y) {
     else
 #endif
     { att_x = 68; att_dx = (uint8_t)(28u - (uint8_t)(n << 2)); att_dy = 10; }
+#ifdef SMS
+    att_x = 72; att_dx -= 4u;
+#endif
     att_x += viewb + 48u;
     att_y = cam_y + ATT_Y;
     att_on = 1;
@@ -102,15 +107,16 @@ void hud_start(uint16_t max_scroll, uint16_t cam_y) {
 void hud_attempt(void) {
     if (!att_on) return;
     int16_t x = (int16_t)(att_x - viewb), y = (int16_t)(att_y - yb);
-#ifdef SMS
-    side_text((x <= 40 || view_rev || y < 8 || y > 168) ? 0 : (uint8_t)y);
-#endif
     if (x <= -32 || view_rev) { att_on = 0; return; }       // scrolled away
     if (y < 8 || y > 168) return;
     // (the number first: past 8 sprites a line, only empty lower halves of letters are lost)
     int16_t d = x + att_dx;
     for (uint8_t i = 0; i < att_n; i++, d += 8) if (d > 40) put((uint8_t)d, (uint8_t)((uint8_t)y + att_dy), att_num[i]);
+#ifdef SMS                                      // (6 sprites: with the 2 of the borders a line is full)
+    for (uint8_t i = 0; i < 6u; i++, x += 8) if (x > 40) put((uint8_t)x, (uint8_t)y, FIX_TILE(FIX_WORD + i));
+#else
     for (uint8_t i = 0; i < 7u; i++, x += 8) if (x > 40) put((uint8_t)x, (uint8_t)y, FIX_TILE(FIX_LETTERS + att_word[i]));
+#endif
 }
 
 // ---- trail (the view turned round: play.c turns all the sprites)

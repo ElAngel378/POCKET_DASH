@@ -140,7 +140,7 @@ uint8_t pause_run(void) BANKED {
 #ifdef SMS
     side_still(1);
     frame();
-    sd_n = 0;
+    side_still(2);
 #endif
     cells_read();
     for (uint8_t i = 0; i < 72u; i += 24u) {

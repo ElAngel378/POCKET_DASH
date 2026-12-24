@@ -346,7 +346,20 @@ def fixed_pairs(lay):
         out.append(tile_bytes(px[:64]) + tile_bytes(px[64:]))
     d = GC.gb_tiles(GC.c_bytes((ROOT / "src/graphics/pause_button_tiles.c").read_text(encoding="utf8"), "checkpoint_diamond_tiles[64] ="))
     out += [b"".join(tile_bytes([lay.spr_index(1, v) for v in t]) for t in d[k:k + 2]) for k in (0, 2)]     # practice mode
-    assert len(out) <= FIXED_PAIRS
+    # ATTEMPT 48 pixels wide (hud.h FIX_WORD): the T a pixel narrower, neighbours share an outline
+    word, x0 = [0] * (48 * 8), 0
+    for c, step in zip("ATTEMPT", (7, 6, 6, 8, 7, 7, 7)):
+        g = 13 + ord(c) - 65
+        px = GC.gb_tiles(font[g * 16:g * 16 + 16])[0]
+        for y in range(8):
+            row = list(px[y * 8:y * 8 + 8])
+            if c == "T":
+                del row[3]
+            for x, v in enumerate(row):
+                word[y * 48 + x0 + x] = word[y * 48 + x0 + x] or v
+        x0 += step
+    out += [tile_bytes([lay.spr_index(7, word[y * 48 + x + k]) for y in range(8) for k in range(8)]) + bytes(32) for x in range(0, 48, 8)]
+    assert len(out) <= FIXED_PAIRS - 2
     return out
 
 

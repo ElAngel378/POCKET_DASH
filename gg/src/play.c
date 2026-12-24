@@ -230,6 +230,21 @@ static void sfx_frame(void) {
 __sfr __at 0x7E VCNT;
 __sfr __at 0xBF VCTRL;
 volatile uint8_t split_x, z_line, z_ev, z_low, zs_sky, zs_low;       // (shim.c)
+#ifdef SMS
+volatile uint8_t sms_send;         // the colours in sms_pal are still to go out (win_upload)
+static void sms_send_now(void) __naked {        // (keeps de)
+    __asm
+        xor     a, a
+        ld      (_sms_send), a
+        out     (0xBF), a
+        ld      a, #0xC0
+        out     (0xBF), a
+        ld      hl, #_sms_pal
+        ld      c, #0xBE
+        jp      _outi32
+    __endasm;
+}
+#endif
 static void vbl(void) {
 #ifdef DEBUG_PROFILE
     uint8_t m = gpmark;
@@ -238,7 +253,8 @@ static void vbl(void) {
     vbl_n++;
 #ifdef SMS
     if (sms_pause) sms_pause--;
-    if (sms_level) { VCTRL = 22; VCTRL = 0x8A; }
+    if (sms_send && VCNT >= 192u) sms_send_now();
+    if (sms_level) { VCTRL = 23; VCTRL = 0x8A; }
 #endif
     if (z_line) { VCTRL = 0; VCTRL = 0x88; z_ev = 1; }
     uint8_t rc = RAM_CONTROL;           // (the save may be in slot 2)
@@ -322,10 +338,10 @@ uint8_t anim_tab[160 * 5];              // VRAM command (0: free), bank, address
 // ---- the parallax: the sky's 24 tiles are drawn again where the pattern is now, only those that change (~14)
 uint8_t sky_n, sky_bank;                // to send: tiles, their list
 const uint8_t *sky_q;
-static uint8_t sky_at, sky_drift;       // the place shown (0..63), the pattern's own way
-static uint8_t sky_was;                 // the place before this step: a frame without time left does not send it
+uint8_t sky_at, sky_drift;       // the place shown (0..63), the pattern's own way
+uint8_t sky_was;                 // the place before this step: a frame without time left does not send it
 static uint8_t sky_end;                 // the last upload's end, in lines from line 168 on
-static uint8_t sky_t[6], sky_i;         // the last 6 frames: lines of work and upload without the sky
+uint8_t sky_t[6], sky_i;         // the last 6 frames: lines of work and upload without the sky
 #ifndef SKY_SPARE
 #define SKY_SPARE 32u
 #endif
@@ -371,18 +387,42 @@ _outi32:
     __endasm;
 }
 
+#ifdef SMS
+// The colours go out at the first of these places reached after the last line: during the 192 lines each byte would be a
+// dot in the picture or its border
+static void sms_try(void) __naked {
+    __asm
+        ld      a, (_sms_send)
+        or      a, a
+        ret     Z
+        in      a, (0x7E)
+        cp      a, #192
+        ret     C
+        cp      a, #250
+        ret     NC
+        jp      _sms_send_now
+    __endasm;
+}
+#endif
+
 void win_upload(void) __naked {
 #ifdef SMS
     __asm
         ld      a, (_pal_on)            ; 2: worked out already
+        or      a, a
+        jr      Z, 80$
+        ld      (_sms_send), a
         dec     a
         jr      NZ, 80$
+        ld      (_sms_send), a          ; (not in the middle of this)
         ld      a, (_pal_bank)
         ld      (0xFFFF), a
         ld      hl, (_pal_addr)
         call    _sms_colours
         xor     a, a                    ; the borders
         ld      (_sms_pal + 19), a
+        inc     a
+        ld      (_sms_send), a
 80$:
     __endasm;
 #endif
@@ -393,7 +433,7 @@ void win_upload(void) __naked {
         ld      a, #0x81
         out     (0xBF), a
 #ifdef SMS
-        ld      a, #22                  ; the next line interrupt: 23 (the frame's may be held up past line 0)
+        ld      a, #23                  ; the next line interrupt: line 23's end (the frame's may be held up past line 0)
         out     (0xBF), a
         ld      a, #0x8A
         out     (0xBF), a
@@ -556,6 +596,7 @@ void win_upload(void) __naked {
         jr      33$
 40$:
 #ifdef SMS
+        call    _sms_try
         ; the borders: a column of the map
         ld      a, (_sd_r)
         cp      a, #255
@@ -698,6 +739,9 @@ void win_upload(void) __naked {
         dec     c
         jr      NZ, 41$
 45$:
+#ifdef SMS
+        call    _sms_try
+#endif
         ; map row
         ld      a, (_row_on)
         or      a, a
@@ -711,6 +755,9 @@ void win_upload(void) __naked {
         ld      c, #0xBE                ; (0 after the curtain)
         call    _outi128
 50$:
+#ifdef SMS
+        call    _sms_try
+#else
         ld      a, (_pal_on)
         or      a, a
         jr      Z, 60$
@@ -718,11 +765,6 @@ void win_upload(void) __naked {
         out     (0xBF), a
         ld      a, #0xC0
         out     (0xBF), a
-#ifdef SMS
-        ld      hl, #_sms_pal
-        ld      c, #0xBE
-        call    _outi32
-#else
         ld      a, (_pal_bank)
         ld      (0xFFFF), a
         ld      hl, (_pal_addr)
@@ -782,9 +824,10 @@ void win_upload(void) __naked {
 #endif
 70$:
 #ifdef SMS
+        call    _sms_try                ; the colours, if they were not due before (else line 192's interrupt sends them)
         in      a, (0x7E)               ; before line 24: the line interrupt does it
-        sub     a, #23
-        cp      a, #145
+        sub     a, #24
+        cp      a, #144
         jr      NC, 71$
 #endif
         ld      a, (_u_on)              ; screen on (not while a level loads)
@@ -1745,6 +1788,9 @@ static void coins_fly(void) {
             SAT_Y[i] = sy;
             uint8_t *t = SAT_XT + (uint8_t)(i << 1);
             t[0] = (uint8_t)((uint8_t)x + s[1]);
+#ifdef SMS
+            if ((uint8_t)(t[0] - 41u) >= 167u) SAT_Y[i] = 200u;     // (beside the picture)
+#endif
             t[1] = s[2];
         }
         sat_n = i;
@@ -1924,6 +1970,7 @@ static uint8_t upload_lines(uint8_t tiles) {
 // The parallax only with time for it: the longest of the last 6 frames (a map column is that long) has to fit after
 // it. If not, the pattern goes with the level for a frame and on from there: making up for it would be a
 // jump back, and past 4 pixels all 24 tiles, which fit even less (up to 35 frames in a row were skipped)
+#ifndef SMS                                     // (side.c)
 static void sky_fits(uint8_t start, uint8_t need) {
     uint16_t e = (uint16_t)start + need + (uint8_t)((uint8_t)(sky_n * 5u) >> 1) + 1u;
     if (e <= 118u) {
@@ -1939,6 +1986,7 @@ static void sky_fits(uint8_t start, uint8_t need) {
     sky_skips++;
 #endif
 }
+#endif
 
 static void play(uint8_t n) {
 again:
@@ -2104,9 +2152,13 @@ again:
         uint8_t blocks = 0;
         q_n = 0;
 #ifdef SMS
-        if (sd_n < 2u)
+        // (not in a frame with a border column: both begin where the camera enters a map column. They are 11 frames early)
+        if (sd_n < 2u && (sd_r == 255u || fx == FX_LOAD || (uint8_t)(rec_goal - rec_i) > 3u * RECORDS_A_FRAME))
 #endif
         if (rec_i != rec_goal && !row_on) blocks = records_take(RECORDS_A_FRAME);
+#ifdef SMS
+        if (!blocks && !row_on && sd_r == 255u && (fx == FX_IDLE || fx == FX_FADE)) side_ahead();
+#endif
         if (row_on) ;
         else if (fx == FX_LOAD) {
             if (fx_k++)     // (the first frame works the colours out)
@@ -2270,15 +2322,54 @@ again:
 }
 
 // The level select's line interrupt (sh_lcd in shim.c)
+#ifdef SMS
+// Every interrupt (gg/tools/build_sms.py puts it at 0x38): a level's line interrupts done at once, the rest is the library's
+void INT_ISR(void);
+void sms_irq(void) __naked {
+    __asm
+        push    af
+        in      a, (0xBF)
+        or      a, a
+        jp      M, 1$
+        ld      a, (_sms_level)
+        or      a, a
+        jr      Z, 1$                   ; (a is 0: a line's)
+        in      a, (0x7E)               ; the ends of lines 23 (the picture begins), 47, 167 (it ends)
+        cp      a, #40
+        jr      NC, 2$
+        ld      a, (_u_on)
+        out     (0xBF), a
+        ld      a, #0x81
+        out     (0xBF), a
+        ld      a, #119
+        out     (0xBF), a
+        ld      a, #0x8A
+        jr      3$
+2$:
+        sub     a, #160
+        cp      a, #40
+        jr      NC, 4$
+        ld      a, #0xA2
+        out     (0xBF), a
+        ld      a, #0x81
+3$:
+        out     (0xBF), a
+4$:
+        pop     af
+        ei
+        reti
+1$:
+        push    bc
+        push    de
+        push    hl
+        push    iy
+        push    ix
+        jp      _INT_ISR + 10           ; (behind its own pushes and the status)
+    __endasm;
+}
+#endif
 void split_isr(void) {
     uint8_t v = VCNT;
-#ifdef SMS
-    if (sms_level) {                        // lines 23 (the picture begins), 47, 168 (it ends)
-        if (v < 40u) { VCTRL = u_on; VCTRL = 0x81; VCTRL = 120; VCTRL = 0x8A; }
-        else if (v >= 160u && v < 200u) { VCTRL = 0xA2; VCTRL = 0x81; }
-        return;
-    }
-#endif
     if (z_line) {                           // the title and the credits: comes one line before z_line and before z_low
         uint8_t l = z_line;
         if (v >= 168u) return;

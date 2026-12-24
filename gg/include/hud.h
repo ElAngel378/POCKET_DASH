@@ -14,6 +14,7 @@
 #define FIX_PERCENT 10u                 // 0..9: digits
 #define FIX_LETTERS 11u                 // A T E M P
 #define FIX_CHECK   24u                 // a checkpoint: 2
+#define FIX_WORD    26u                 // ATTEMPT 48 pixels wide: 6 (Master System)
 #define FIX_DEATH   16u                 // the 8 of death_effect.h, in its order
 
 extern uint8_t sat_n, view_rev, hud_n;

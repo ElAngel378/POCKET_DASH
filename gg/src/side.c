@@ -16,13 +16,16 @@ const uint8_t *sd_p;
 static uint16_t sd_c;                   // the map column in col_buf
 static uint8_t sd_band;
 
-static uint8_t vt_now(void) { return (uint8_t)((uint8_t)(view_rev ? (uint8_t)(112u - (uint8_t)view) : (uint8_t)view) >> 3); }
+static uint8_t vt_now(void) { return (uint8_t)((uint8_t)(48u - u_hs) >> 3); }     // (u_hs: the shakes move the picture too)
 
 static void side_real(uint8_t n) {      // cell column n of the picture
     uint8_t k = n >> 1;
     uint16_t c = view >> 4;
+    if (c) c--;                         // (a shake shows some of the column before)
     if (view_rev) k = (uint8_t)-k;
-    c += (uint8_t)(k - (uint8_t)c) & 15u;
+    k = (uint8_t)(k - (uint8_t)c) & 15u;
+    if (k > 12u) return;                // (a shake at the level's start: nothing there)
+    c += k;
     if (c >= L.w || (fx == FX_LOAD && c >= col_next)) return;
     if (c != sd_c || band != sd_band) {
         col_on = 0;
@@ -47,6 +50,10 @@ void side_frame(void) {
     }
     if (fx != FX_CLOSE && fx != FX_CLOSED) side_real(in);
 }
+void side_ahead(void) {                 // the next cell's map column, in a frame with little to do
+    side_real((uint8_t)(view_rev ? sd_vt - 1u : sd_vt + 21u) & 31u);
+    sd_r = 255;
+}
 void side_trim(uint8_t *buf, uint8_t s) {
     sd_c = 0xFFFF;
     s = (uint8_t)(s << 1) & 31u;
@@ -69,31 +76,14 @@ static void at(uint16_t a) { VDP_CMD = (uint8_t)a; VDP_CMD = (uint8_t)(a >> 8) |
 static void solid(uint8_t n) {          // colour 3 everywhere (the sprites' black)
     for (uint8_t i = 0; i < n; i++) { uint8_t v = (i & 1u) ? 0 : 0xFF; VDP_DATA = v; GAP(); VDP_DATA = v; GAP(); }
 }
-static void masks(uint8_t on) {         // the first sprites of the table; win_upload writes behind them
+static void masks(uint8_t on) {         // the first sprites of the table; win_upload writes behind them. 2: none beside NEW BEST
     disable_interrupts();
     at(0x3F00);
-    for (uint8_t i = 0, y = 23; i < MASKS / 2u; i++, y += 16u) { VDP_DATA = on ? y : 200u; GAP(); VDP_DATA = on ? y : 200u; GAP(); }
-    enable_interrupts();
-}
-static uint8_t tx_r;                    // the first of the two rows without a right one, 255: none
-static void tx_put(uint8_t on) {
-    disable_interrupts();
-    for (uint8_t i = 0; i < 2u; i++) {
-        uint8_t r = tx_r + i;
-        if (r >= MASKS / 2u) continue;
-        at(0x3F01u + (uint8_t)(r << 1));
-        GAP();
-        VDP_DATA = on ? (uint8_t)(23u + (uint8_t)(r << 4)) : 200u;
-        GAP();
+    for (uint8_t i = 0, y = 23; i < MASKS / 2u; i++, y += 16u) {
+        uint8_t v = (!on || (on == 2u && i && i < 4u)) ? 200u : y;
+        VDP_DATA = v; GAP(); VDP_DATA = v; GAP();
     }
     enable_interrupts();
-}
-void side_text(uint8_t y) {
-    uint8_t r = (y < 23u) ? 255u : (uint8_t)(y - 23u) >> 4;
-    if (r == tx_r) return;
-    if (tx_r != 255u) tx_put(1);
-    tx_r = r;
-    if (r != 255u) tx_put(0);
 }
 void side_start(void) {                 // (interrupts are off)
     at(0x3F80);
@@ -103,17 +93,16 @@ void side_start(void) {                 // (interrupts are off)
     at(MASK_TILE * 32u);
     solid(32);
     masks(1);
-    tx_r = 255;
     disable_interrupts();
     sd_vt = vt_now() ^ 16u;
     side_frame();
 }
-void side_still(uint8_t on) __banked {
-    uint8_t v = (uint8_t)((uint8_t)(48u - u_hs) >> 3);
-    masks(!on);
-    tx_r = 255;
+void side_still(uint8_t on) __banked {  // 1: the last cell black, 2 (once that is sent): no sprites (3: some), 0: both back
+    uint8_t v = vt_now();
+    if (on != 1u && on < 4u) masks((on == 3u) ? 2u : !on);
     static uint8_t e;
     sd_r = 255; sd_n = 0;
+    if (on >= 2u) return;
     if (on) {
         e = (v == sd_vt) ? (uint8_t)(v + 20u) : v - 1u;
         e &= 31u;
@@ -121,8 +110,40 @@ void side_still(uint8_t on) __banked {
     } else side_real(e);
 }
 
+// sms_colours with the tables build_sms.py puts into the last bank: a quarter of the time
+static void colours_fast(const uint8_t *p) __naked {
+    (void)p;
+    __asm
+        ld      a, #255                 ; (SMS_TAB_BANK)
+        ld      (0xFFFF), a
+        exx
+        ld      hl, #_sms_pal
+        exx
+        ld      d, #0x80
+        ld      b, #32
+1$:
+        ld      e, (hl)                 ; green, red
+        inc     hl
+        ld      a, (de)
+        ld      c, a
+        ld      e, (hl)                 ; blue
+        inc     hl
+        inc     d
+        ld      a, (de)
+        dec     d
+        or      a, c
+        exx
+        ld      (hl), a
+        inc     hl
+        exx
+        djnz    1$
+        ret
+    __endasm;
+}
+extern volatile uint8_t sms_send;
 void pal_ready(void) {
-    sms_colours(pal_addr);              // (all of them are in RAM)
+    sms_send = 0;                       // (these come instead)
+    colours_fast(pal_addr);             // (all of them are in RAM)
     sms_pal[19] = 0;
     pal_on = 2;
 }
@@ -146,6 +167,26 @@ void map_columns_load(uint16_t c) {
         uint8_t q = (uint8_t)(broken_r[i] - r);
         if (d < 2u && q < 16u) collision_columns[(uint8_t)((uint8_t)d << 4) + q] = 0;
     }
+}
+extern uint8_t sky_n, sky_at, sky_drift, sky_was, sky_t[6];
+#ifdef DEBUG_PROFILE
+extern uint16_t sky_skips;
+#endif
+void sky_fits(uint8_t start, uint8_t need) {
+    uint16_t e = (uint16_t)start + need + (uint8_t)((uint8_t)(sky_n * 5u) >> 1) + 1u;
+    e += (uint8_t)(sky_n >> 2);         // (its list without the stack pointer)
+    if (e <= 118u) {
+        uint8_t m = 0;
+        const uint8_t *q = sky_t;
+        for (uint8_t i = 6; i; i--, q++) if (*q > m) m = *q;
+        if (e + m <= 262u + 118u - 32u) return;
+    }
+    sky_n = 0;
+    sky_drift += (uint8_t)(sky_at - sky_was);
+    sky_at = sky_was;
+#ifdef DEBUG_PROFILE
+    sky_skips++;
+#endif
 }
 // lines the next upload takes, without the sky
 uint8_t upload_lines(uint8_t tiles) {

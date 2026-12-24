@@ -46,6 +46,9 @@ static void queue(uint16_t tile, const uint8_t *src, uint8_t blocks) {
 static void put(uint8_t x, uint8_t y, uint8_t tile) {
     uint8_t n = sat_n;
     if (n >= SPR_MAX) return;
+#ifdef SMS
+    if ((uint8_t)(x - 8u) > 152u) return;       // (beside the picture)
+#endif
     SAT_Y[n] = (uint8_t)(y + 7u);
     sat_n = n + 1u;
     n <<= 1;
@@ -365,7 +368,7 @@ uint8_t level_complete(void) BANKED {
 #endif
     frame();
 #ifdef SMS
-    sd_n = 0;
+    side_still(2);
 #endif
     memset(used, 0, 448);
     for (uint8_t y = 0; y < 18u; y++) for (uint8_t x = 0; x < 20u; x++) {

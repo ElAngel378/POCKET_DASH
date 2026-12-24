@@ -118,7 +118,7 @@ SUBS = {
     ],
     "stats.c": [("(0xA000u + STATS_OFS)", "(0x8000u + STATS_OFS)")],
     "state_intro.c": [("#define PAGE_SCY    144 ", "#define PAGE_SCY    0 "), ("uint8_t mapy = t & 31u;", "uint8_t mapy = (uint8_t)(t - STRIP_ROWS);"),
-                      ('"`GAME BOY AND",\n    "`GAME BOY COLOR",', '"`GAME GEAR",\n    "",')],
+                      ('"`GAME BOY AND",\n    "`GAME BOY COLOR",', '\n#ifdef SMS\n    "`MASTER SYSTEM",\n#else\n    "`GAME GEAR",\n#endif\n    "",')],
     "state_menu.c": [
         ('#include "title_buttons.h"\n', '#include "gg_title.h"\n'), ('#include "bg_parallax.h"\n', ""),
         ("static uint8_t tb_cgb_place(uint8_t slot) __nonbanked;\n", ""), ("slot = tb_cgb_place(slot);", ""),
@@ -176,7 +176,7 @@ static void cr_attrs(uint8_t p) {
         ("o->y = on ? y : 0; o->x = ox; o->tile = (uint8_t)(t + up); o->prop = CR_SPIKE_PAL | fl; o++;", "sh_oam(o++, on ? y : 0, ox, (uint8_t)(t + up), CR_SPIKE_PAL | fl);"),
         ("o->y = on ? (uint8_t)(y + 8u) : 0; o->x = ox; o->tile = (uint8_t)(t + 1u - up); o->prop = CR_SPIKE_PAL | fl; o++;", "sh_oam(o++, on ? (uint8_t)(y + 8u) : 0, ox, (uint8_t)(t + 1u - up), CR_SPIKE_PAL | fl);"),
         ("o->y = on ? y : 0; o->x = ox; o->tile = t; o->prop = pal | fl; o++;", ""),
-        ('"DEMAKE FOR THE", "GAME BOY", ""', '"DEMAKE FOR THE", "GAME GEAR", ""'),
+        ('"DEMAKE FOR THE", "GAME BOY", ""', '"DEMAKE FOR THE", CONSOLE_NAME, ""'),
         # (a sprite here is 8 x 8)
         ("    OAM_item_t *o = &shadow_OAM[hp_n++];\n    o->y = (uint8_t)(y + 16u); o->x = (uint8_t)(x + 8u); o->tile = tile; o->prop = prop;\n",
          "    uint8_t f = (prop & S_FLIPY) ? 1u : 0u;\n    sh_oam(hp_n++, (uint8_t)(y + 16u), (uint8_t)(x + 8u), (uint8_t)(tile + f), prop);\n"

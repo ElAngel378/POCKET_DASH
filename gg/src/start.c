@@ -262,6 +262,14 @@ void death_show(void) {
             if (new_best) new_best_frame(f);
             death_sprites(f);
         }
+#ifdef SMS
+        // NEW BEST needs all 8 sprites of a line: the map stands on whole cells then
+        if (new_best && f >= 5u && setting_effects_enabled) {
+            if (f == 5u) u_hs = view_rev ? (uint8_t)(hs & 0xF8u) : (uint8_t)((uint8_t)(hs + 7u) & 0xF8u);
+            if (f == 5u) side_frame();
+            else side_still((f == 6u) ? 1u : (f == 7u) ? 3u : 4u);
+        } else side_frame();                    // (the shake)
+#endif
         uint8_t v;
         do v = VCOUNTER; while (v < 168u || v >= 192u);
         win_upload();

@@ -22,9 +22,10 @@ extern const uint8_t *sd_p;
 void pal_ready(void);                   // the colours for the next win_upload, before its time comes
 void side_frame(void);                  // after view_set: what enters and leaves the picture this frame
 void side_trim(uint8_t *buf, uint8_t s); // a column just made: black outside
+void side_ahead(void);                  // the next cell's map column, made in a frame with little to do
+void sky_fits(uint8_t start, uint8_t need);
 void side_row(void);
 void side_start(void);
-void side_text(uint8_t y);              // 7 sprites in a line from y on: no right border sprites there (0: none)
 void side_still(uint8_t on) __banked;   // the map stands on whole cells (pause, LEVEL COMPLETE): no sprites needed
 #endif
 #endif
