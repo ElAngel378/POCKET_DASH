@@ -34,8 +34,9 @@ def run(*cmd, stop=True):
 def data(names):
     """the generated files, if what they come from has changed"""
     src = [f for d, p in ((ROOT / "levels" / "level_data", "*"), (ROOT / "ws" / "tools", "*.py"), (ROOT / "ws" / "art", "*.*"), (NG / "tools", "convert.py"), (NG / "tools", "music_ngpc.py"), (NG / "music", "*"),
+                          (ROOT / "music" / "NeoGeoPocket", "*.fur"),
                           (ROOT / "src", "**/*.c"), (ROOT / "include", "*.h")) for f in d.glob(p) if f.is_file()]
-    h = hashlib.sha256(" ".join(names).encode())
+    h = hashlib.sha256((" ".join(names) + ENV.get("DEEP_BASS", "")).encode())
     for f in sorted(src):
         h.update(f.name.encode() + f.read_bytes())
     stamp = GEN / "stamp.txt"

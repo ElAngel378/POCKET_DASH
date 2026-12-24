@@ -19,7 +19,10 @@ Needs the WonderSwan's `ia16-elf-gcc`, and NgpCraft's toolchain (its assembler's
 - **By hand** (`lib.py`): objects, sprites, map columns, the mirror portal's sprites and colours; the speed is there.
 - **Picture**: 160 x 152; plane 1 the level, plane 2 the background, 64 sprites, 512 tiles. A map palette has 3 colours, 16 palettes a plane:
   `convert.py` joins the nearest colours of tiles with more.
-- **Music**: the Game Gear version's songs in stereo (`music_ngpc.py`), played by the sound processor (`sound.c`).
+- **Music**: `music/NeoGeoPocket/*.fur`, Furnace songs for this chip, to be edited by hand (`fur_ngpc.py` made them from the Game Boy's and never
+  overwrites an edited one): squares down to G-2, the noise with the Game Boy's pitches. Dry Out and Base After Base are the Game Gear's.
+  `music_ngpc.py` turns them into streams (needs Furnace: `$FURNACE`), the sound processor plays them (`sound.c`).
+  `DEEP_BASS=1` when building: the bass's real octave on the noise channel whenever no drum sounds (being tried).
 
 ## Tests (emulator core with timing measured on a real console)
 | | |
@@ -27,6 +30,7 @@ Needs the WonderSwan's `ia16-elf-gcc`, and NgpCraft's toolchain (its assembler's
 | `compare.py` | every frame against runs of the GBC game (`build/gbc_*.txt`): position, speed, gravity, mode, picture, deaths |
 | `limits.py` | late frames, and where 64 sprites do not do |
 | `check_pause.py`, `check_sound.py` | pause and changing levels; the chip against the song's data |
+| `check_songs.py` | every note of the songs against the Game Gear's |
 | `shots.py`, `prof.py` | pictures of a level; where the time of late frames goes |
 
 Known: a few full places want more than 64 sprites, parts of objects are missing there (`limits.py` lists them); during the mirror portal's

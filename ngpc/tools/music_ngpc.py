@@ -1,12 +1,24 @@
-"""The songs of the Game Gear version (branch game-gear, music/GameGear/*.fur, made ready by its gg/tools/songs.py: ngpc/music/mu_songs.*)
-for this console's sound chip, a stereo relative of the Game Gear's: a side has volumes of its own, the left one the tones, the right one
-the noise (with a pitch of its own).
+"""The songs for this console's sound chip, a stereo relative of the Game Gear's: a side has volumes of its own, the left one the tones,
+the right one the noise (with a pitch of its own). They are music/NeoGeoPocket/*.fur (made by fur_ngpc.py, then to be edited by hand), played
+by Furnace ($FURNACE); songs without one there are the Game Gear's (ngpc/music/mu_songs.*, made by its gg/tools/songs.py).
 
 A song: per frame how many pairs of bytes, then the pairs (left, right); 0xFE: over, 0xFF: from the loop on again.
 A frame here is one of the Game Boy's (59.73 a second), so that song and level stay together."""
+import hashlib
 import json
+import os
+import pickle
+import re
+import struct
+import subprocess
+import zlib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[2]
+FURS = ROOT / "music" / "NeoGeoPocket"
+FURNACE = Path(os.environ.get("FURNACE", ROOT.parent / "fur2gb" / ".build" / "furnace-0682-build" / "furnace.exe"))
+CACHE = ROOT / "ngpc" / "gen" / "songs"
 MUSIC = Path(__file__).resolve().parents[1] / "music"
 GG_CLOCK, CLOCK = 3579545, 3072000
 GG_RATE, GB_RATE = 3579545 / 59736, 4194304 / 70224
@@ -30,8 +42,8 @@ def frames(raw, bank, at):
     return out
 
 
-def convert(raw, bank, at, lbank, lat):
-    """-> (bytes, where the loop starts or None, frames)"""
+def from_gg(raw, bank, at, lbank, lat):
+    """-> (the chip's states a frame, the loop's frame or None)"""
     fr = frames(raw, bank, at)
     loop = next((i for i, f in enumerate(fr) if f[0] == lbank * 16384 + lat), None) if lbank >= 0 else None
     tone, vol, ctrl, pan, latch, hit = [1] * 3, [15] * 4, 7, 0xFF, 0, False
@@ -65,7 +77,78 @@ def convert(raw, bank, at, lbank, lat):
         # (its buzz repeats after 15 steps, the Game Gear's after 16)
         states.append(([max(1, min(1023, round(t * CLOCK / GG_CLOCK))) for t in tone], side(4), side(0),
                        ctrl >> 2 & 1, max(1, min(1023, round(N * CLOCK / GG_CLOCK * (1 if ctrl & 4 else 16 / 15)))), hit))
-    lk = None if loop is None else min(n - 1, round(loop * GB_RATE / GG_RATE))
+    return states, None if loop is None else min(n - 1, round(loop * GB_RATE / GG_RATE))
+
+
+def ends():
+    """{song: ticks after which it stops, 0: it loops or ends by itself}"""
+    h = (ROOT / "include" / "furnace_songs.h").read_text()
+    ids = {int(v): n.lower() for n, v in re.findall(r"#define FUR_([A-Z0-9_]+) (\d+)\n", h) if n not in ("NUM_SONGS", "CODE_BANK")}
+    return {ids[i]: int(v) for i, v in enumerate(re.search(r"#define FUR_SONG_ENDS \{ (.*?) \}", h).group(1).split(","))}
+
+
+def from_fur(fur, end):
+    """the same from Furnace's register log; a frame has what was written last before its end"""
+    CACHE.mkdir(parents=True, exist_ok=True)
+    vgm = CACHE / (fur.stem + ".vgm")
+    subprocess.run([str(FURNACE), "-loops", "0", "-vgmout", str(vgm), str(fur)], capture_output=True, timeout=100)
+    d = vgm.read_bytes()                                # (missing: Furnace could not play it)
+    vgm.unlink()
+    total, at, looped, hz = struct.unpack_from("<III", d, 0x18) + struct.unpack_from("<I", d, 0x24)
+    loop = (total - looped) / 44100 if at and looped and not end else None
+    length = end / struct.unpack_from("<f", zlib.decompress(fur.read_bytes()), 44)[0] if end else total / 44100
+    p, t, n = 0x34 + struct.unpack_from("<I", d, 0x34)[0], 0, round(length * GB_RATE)
+    ev = [[] for _ in range(n)]
+    while d[p] != 0x66:
+        c = d[p]
+        if c in (0x30, 0x50):                           # right, left
+            ev[min(n - 1, int(t * GB_RATE / 44100))].append((c == 0x30, d[p + 1]))
+            p += 2
+        elif c == 0x61:
+            t += d[p + 1] | d[p + 2] << 8
+            p += 3
+        elif c in (0x62, 0x63):
+            t += 735 if c == 0x62 else 882
+            p += 1
+        else:
+            assert 0x70 <= c <= 0x7F, hex(c)
+            t += (c & 15) + 1
+            p += 1
+    tone, vol, latch, ctrl, states = [[1] * 3, [1] * 3], [[15] * 4, [15] * 4], [0, 0], 7, []
+    for fr in ev:
+        hit = False
+        for s, v in fr:
+            if v & 0x80:
+                latch[s] = v >> 4 & 7
+            r = latch[s] >> 1
+            if latch[s] & 1:
+                vol[s][r] = v & 15
+            elif r == 3:
+                if s:
+                    ctrl, hit = v & 7, True
+            elif v & 0x80:
+                tone[s][r] = tone[s][r] & 0x3F0 | v & 15
+            else:
+                tone[s][r] = tone[s][r] & 15 | (v & 63) << 4
+        states.append(([max(1, x) for x in tone[0]], vol[0][:], vol[1][:], ctrl >> 2 & 1, max(1, tone[1][2]), hit))
+    return states, None if loop is None else min(n - 1, round(loop * GB_RATE))
+
+
+def deep(states, hz, octs):
+    """The bass's real octave under square 3 whenever no drum sounds: the noise channel's tone (a pulse of 1 / 15)"""
+    out = []
+    for f, s in enumerate(states):
+        t, l, r, white, N, hit = s
+        k = octs[min(len(octs) - 1, int((f + 1) / GB_RATE * hz))]
+        if l[3] + r[3] == 30 and k and l[2] + r[2] < 30:
+            s = t, l[:3] + [l[2]], r[:3] + [r[2]], 0, max(1, min(1023, round(t[2] * 2 ** k / 15))), False
+        out.append(s)
+    return out
+
+
+def pack(states, lk):
+    """-> (bytes, where the loop starts or None, frames)"""
+    n = len(states)
     out, start, was = bytearray(), None, None
     for k, (t, l, r, white, N, hit) in enumerate(states):
         if k == lk:
@@ -99,9 +182,28 @@ def convert(raw, bank, at, lbank, lat):
     return bytes(out), start, n
 
 
+def one(name, fur, end, gg):
+    if not fur:
+        return pack(*gg())
+    low = os.environ.get("DEEP_BASS", "")
+    key = hashlib.sha256(fur.read_bytes() + Path(__file__).read_bytes() + b"%d" % end + low.encode()).hexdigest()[:24]
+    f = CACHE / (fur.stem + "_" + key + ".pkl")
+    if not f.exists():
+        states, loop = from_fur(fur, end)
+        if low:
+            import fur_ngpc
+            states = deep(states, *fur_ngpc.octaves(fur.stem))
+        out = pack(states, loop)
+        f.write_bytes(pickle.dumps(out))
+    return pickle.loads(f.read_bytes())
+
+
 def songs():
-    raw, at = (MUSIC / "mu_songs.bin").read_bytes(), json.loads((MUSIC / "mu_songs.json").read_text())
-    return {n: convert(raw, *v) for n, v in at.items()}
+    raw, at, end = (MUSIC / "mu_songs.bin").read_bytes(), json.loads((MUSIC / "mu_songs.json").read_text()), ends()
+    furs = {re.sub(r"[^a-z0-9]", "", f.stem.lower()): f for f in FURS.glob("*.fur")}
+    with ThreadPoolExecutor(4) as ex:
+        out = ex.map(lambda x: one(x[0], furs.get(x[0]), end[x[0]], lambda: from_gg(raw, *x[1])), at.items())
+        return dict(zip(at, out))
 
 
 if __name__ == "__main__":

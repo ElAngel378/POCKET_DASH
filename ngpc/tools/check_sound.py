@@ -11,8 +11,8 @@ from emu import NG, Emu, native
 
 name = sys.argv[1] if len(sys.argv) > 1 else "stereomadness"
 secs = int(sys.argv[2]) if len(sys.argv) > 2 else 20
-song = {"theoryofeverything": "toe"}.get(name, name)
-d, _, _ = music.songs()[song]
+row = next(l for l in (NG / "gen" / "levels.c").read_text().splitlines() if l.endswith("// " + name))
+d, _, _ = list(music.songs().values())[int(row.split("{")[1].split(",")[5])]
 # what the chip should hold after each frame
 p, want, latch, reg = 0, [], [0, 0], [[0] * 8, [0] * 8]
 while d[p] < 0xFE and len(want) < secs * 60:
