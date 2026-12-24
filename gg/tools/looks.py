@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "gg/tools"), str(ROOT / "tools")]
 import gg_convert as GC
 import gen_title_buttons as TB
+import sms_colours as SC
 GEN = ROOT / "gg/gen"
 ICONS, NO_FLIP = 46, (15, 18, 19, 22)
 
@@ -98,11 +99,10 @@ def title():
     rb = [int(x, 16) for x in re.findall(r"\{ (0x[0-9A-F]{4}), 0x", s)]
     assert len(rb) == 128
 
-    def gg(c, f=16):
-        q = [((c >> k & 31) * f >> 4) >> 1 for k in (0, 5, 10)]
-        return q[0] | q[1] << 4 | q[2] << 8
     for c in rb:
-        d += struct.pack("<9H", c, gg(c), gg(c, 8), gg(c, 11), gg(c, 11), gg(c, 13), gg(c, 12), gg(c, 6), gg(c, 3))
+        sky = SC.nearest(*[(c >> k & 31) / 31 for k in (0, 5, 10)])
+        q = [sky, *SC.pattern(sky, 1), *SC.pattern(sky), *SC.ground(SC.step(sky))]
+        d += struct.pack("<9H", c, *map(SC.word, q))
     assert len(d) <= 7 * 16384
     return d.ljust(7 * 16384, b"\xff"), sky_at, mask_at, rb_at
 

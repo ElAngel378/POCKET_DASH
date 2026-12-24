@@ -23,23 +23,26 @@ def dark_of(c):
     return d
 
 
-EDGE = {0x11: (0, 0, 2), 0x13: (0, 0, 2)}        # (their darker ones hardly show as a line)
+def step(c):
+    """one step darker of the console's own: each channel. Not black while a darker colour is left"""
+    d = tuple(max(0, v - 1) for v in c)
+    if d == (0, 0, 0) and sum(c) > 1:
+        return (0, 0, 1) if c[2] else (1, 0, 0) if c[0] else (0, 0, 0)      # (grey, purple, teal; brown)
+    return d
 
 
-def pattern(c, strong=0):
-    """the background's bricks on the sky c: edge, body. Lines on the plain sky; strong (BG MODE B): filled"""
-    d = NES[dark_of(c)]
-    return (NES[dark_of(dark_of(c))], d) if strong else (EDGE.get(c, d), NES[c])
+BLACK = (0, 0, 0)
+
+
+def pattern(sky, strong=0):
+    """the background's bricks on the sky (0..3 a channel): shadow, body. strong: BG MODE B"""
+    return BLACK, step(step(sky)) if strong else step(sky)
 
 
 def ground(c):
     """the ground's pillars, fill, shadow. Its fill is not black as long as the colour is not: the borders are"""
-    a, d = NES[c & 63], NES[dark_of(c)]
-    if d == (0, 0, 0) and a != d:
-        d = tuple(max(0, v - 1) for v in a)
-        if d == (0, 0, 0):
-            return d, a, d
-    return a, d, NES[dark_of(dark_of(c))]
+    d = step(c)
+    return (d, c, BLACK) if d == BLACK else (c, d, BLACK)
 
 
 def nes_of(v):

@@ -148,8 +148,8 @@ def colour_track(level, objs, lay, end_x):
         d = dict(S=sky, D=dark, T=dark, K=black, O=o, W=white, A=near(ACCENT), A2=near(ACCENT2),
                  Q=N[SC.dark_of(SC.dark_of(b))],
                  M=SC.nearest(*[(5 * x + 3 * y) / 24 for x, y in zip(sky, o)]))
-        d["G"], d["G18"], d["G9"] = SC.ground(g)
-        d["P1"], d["P2"] = SC.pattern(b)
+        d["G"], d["G18"], d["G9"] = SC.ground(N[g & 63])
+        d["P1"], d["P2"] = SC.pattern(N[b & 63])
         d["P3"] = d["P2"]
         d.update(spr)
         p0 = [SC.word(d[s]) for s in lay.pal0]

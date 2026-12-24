@@ -23,7 +23,7 @@ assert a < 0x4000 and d[0x38] == 0xC3 and d[sym["_INT_ISR"]:sym["_INT_ISR"] + 10
 d[0x39:0x3B] = bytes([a & 255, a >> 8])
 # the colours' table (play.c sms_colours), and BG MODE B's bricks by the sky (start.c pal_take)
 assert len(d) == 256 * 16384 and set(d[-16384:]) == {0xFF}, "the last bank is not free"
-t = SC.table() + b"".join(struct.pack("<H", SC.word(SC.pattern(SC.nes_of(v), 1)[k])) for k in (0, 1) for v in range(64))
+t = SC.table() + b"".join(struct.pack("<H", SC.word(SC.pattern((v & 3, v >> 2 & 3, v >> 4), 1)[k])) for k in (0, 1) for v in range(64))
 d[-16384:-16384 + len(t)] = t
 # the pause button's interrupt
 a = sym["_sms_nmi"]
