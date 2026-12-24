@@ -38,6 +38,7 @@ Needs the WonderSwan's `ia16-elf-gcc`, and NgpCraft's toolchain (its assembler's
 | `compare.py` | every frame against runs of the GBC game (`build/gbc_*.txt`): position, speed, gravity, mode, picture, deaths |
 | `limits.py` | late frames, and where 64 sprites do not do |
 | `check_pause.py`, `check_sound.py` | pause menu, practice mode, the level's tiles afterwards; the chip against the song's data |
+| `check_quiet.py` | nothing sounds once the music has stopped |
 | `check_save.py` | saves, also when switched off at any moment of one |
 | `menus.py`, `finish.py` | pictures of the menus with given buttons; of pause, practice, NEW BEST, LEVEL COMPLETE |
 | `check_songs.py` | every note of the songs against the Game Gear's |

@@ -66,7 +66,7 @@ void mus_stop(void);
 void mus_go(void);                      // on after mus_stop
 void mus_tick(void);
 void mus_levels(uint8_t *out);          // 4 bars, 0..15
-extern volatile uint8_t mus_out;        // the output runs: mus_tick goes on
+extern volatile uint8_t mus_out;        // a song's notes may still sound: mus_tick goes on
 void sound_start(void);                 // the second processor's program
 extern volatile uint8_t sfx_on;         // a recording plays
 #define SFX_ALONE 110u

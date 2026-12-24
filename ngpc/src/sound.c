@@ -58,10 +58,11 @@ void mus_start(uint8_t n) {
 }
 void mus_go(void) {
     send(vols, 4);
+    mus_out = 1;
     mus_on = 1;
 }
 void mus_stop(void) {
-    mus_on = 0;
+    mus_on = mus_out = 0;
     quiet();
 }
 // four bars, 0..15
@@ -76,7 +77,14 @@ static void sfx_next(void);
 void mus_tick(void) {
     uint8_t n;
     if (sfx_on && !--sfx_f) sfx_next();
-    if (!mus_on) return;
+    if (!mus_on) {                      // the menus only clear mus_on, a song may end by itself: what sounds is still to be stopped
+        if (mus_out && !REG8(BOX)) {
+            for (n = 0; n < 8u; n++) REG8(BOX + 1u + n) = 0x9Fu | (n >> 1) << 5;
+            REG8(BOX) = 4;
+            mus_out = 0;
+        }
+        return;
+    }
     for (n = 255; n && REG8(BOX); n--) ;                // (the crash's pair)
     n = *(const uint8_t __far *)MK_FP(mus_bank, mus_p);
     if (n >= 0xFEu) {

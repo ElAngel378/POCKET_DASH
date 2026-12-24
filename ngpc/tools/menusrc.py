@@ -50,6 +50,7 @@ def main():
                  "    draw_sky();\n    { extern uint8_t gbc_gap, gbc_clear; gbc_gap = 0; gbc_clear = 20; }\n"))
     S["help_text.c"] = [("*START* PAUSES", "*OPTION* PAUSES")]
     S["state_settings.c"].append(("PRESS $START$ AND $A$", "PRESS $OPTION$ AND $A$"))
+    change(S if any("(uint16_t)id << 7" in t[1] for t in S[f]) else C, f, "(uint16_t)id << 7", "(uint16_t)id << 6")     # (a picture is 64 bytes here)
     change(S, "stats_page.c", "    ws_wide(0);\n", "    { extern uint8_t gbc_gap, gbc_clear; gbc_gap = 24; gbc_clear = 4; }\n")
     # there is no SELECT: Option opens the statistics, A alone starts a level
     for f in ("state_new_menu_select.c", "state_level_select.c"):
