@@ -7,7 +7,7 @@ Writes music/NeoGeoPocket/, which the game plays; a file that was edited is kept
 converter (gg/tools/fur_direct.py of branch game-gear: its worktree next to this one, or $GG) with what this chip does better:
   low notes  the squares end at G-2 (98 Hz) instead of A-2
   noise      its own pitch, from 94 to 96000 steps a second: every drum has the Game Boy's (the Game Gear: 7000, 3500 or 1750)
-Dry Out and Base After Base are arranged by hand for the Game Gear and play from there (tools/music_ngpc.py)."""
+Dry Out is arranged by hand for the Game Gear and plays from there (tools/music_ngpc.py)."""
 import argparse
 import math
 import os
@@ -24,7 +24,7 @@ import fur_gb2gg as F  # noqa: E402
 from furfile_gb import ARP, DUTY, PANL, PANR, PITCH, VOL, Macro, MacroSim, Song, fix, fixed, seq_macro  # noqa: E402
 
 OUT = ROOT / "music" / "NeoGeoPocket"
-HAND = {"DryOut", "BaseAfterBase"}
+HAND = {"DryOut"}
 CLOCK = 3072000
 D.LOWEST, F.CLK = 31, CLOCK
 UP = 24                                                 # Furnace writes this chip's notes two octaves higher than the Game Gear's

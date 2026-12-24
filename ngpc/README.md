@@ -20,7 +20,7 @@ Needs the WonderSwan's `ia16-elf-gcc`, and NgpCraft's toolchain (its assembler's
 - **Picture**: 160 x 152; plane 1 the level, plane 2 the background, 64 sprites, 512 tiles. A map palette has 3 colours, 16 palettes a plane:
   `convert.py` joins the nearest colours of tiles with more.
 - **Music**: `music/NeoGeoPocket/*.fur`, Furnace songs for this chip, to be edited by hand (`fur_ngpc.py` made them from the Game Boy's and never
-  overwrites an edited one): squares down to G-2, the noise with the Game Boy's pitches. Dry Out and Base After Base are the Game Gear's.
+  overwrites an edited one): squares down to G-2, the noise with the Game Boy's pitches. Dry Out is the Game Gear's, arranged by hand.
   `music_ngpc.py` turns them into streams (needs Furnace: `$FURNACE`), the sound processor plays them (`sound.c`).
   The bass's real octave plays on the noise channel whenever no drum sounds (`DEEP_BASS=0` when building: without).
 
