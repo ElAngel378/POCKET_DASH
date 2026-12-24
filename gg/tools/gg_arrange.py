@@ -571,9 +571,20 @@ def vgm_loop(vgm):
     return int((total - loop) * FRAME_RATE / 44100) if at and loop else None
 
 
-def hand_made(vgm):
+def apart(tone, att):
+    """Two squares on the same period can cancel out: one of them a little beside it, about 7 cents. On high notes a step of the
+    chip is more than that: one step as long as it is under 20 cents, above that they stay equal"""
+    t = list(tone)
+    for a, b in ((0, 1), (0, 2), (1, 2)):
+        if t[a] == t[b] >= 87 and att[a] < 15 and att[b] < 15:
+            t[a] -= max(1, round(t[a] * .004))
+    return t
+
+
+def hand_made(vgm, converted=False):
     """Frames of a Game Gear song (Furnace's VGM export): each frame has the last tick before its end.
-    The frame of the loop writes every register"""
+    The frame of the loop writes every register. converted: fur_direct.py's own file, nobody edited it (one that
+    was edited plays exactly as it was saved)"""
     import gg_stream
     ev, total = gg_stream.parse_vgm(str(vgm))
     loop = vgm_loop(vgm)
@@ -599,5 +610,5 @@ def hand_made(vgm):
                     tone[reg] = tone[reg] & 0x3F0 | b & 15
             elif reg is not None:
                 tone[reg] = (b & 0x3F) << 4 | tone[reg] & 15
-        st.frame(tone, att, mode, pan, re)
+        st.frame(apart(tone, att) if converted else tone, att, mode, pan, re)
     return st.chunks

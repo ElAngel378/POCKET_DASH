@@ -5,6 +5,7 @@ The Game Boy version is on the branch `main`; this branch has only what the Game
 graphics, menus, songs).
 
 The ROM: [gg/build/POCKETDASH.gg](gg/build/POCKETDASH.gg).
+A first try for the Master System, with borders (made from the same code): [gg/build/POCKETDASH.sms](gg/build/POCKETDASH.sms).
 
 How to build it and how it works: [gg/README.md](gg/README.md).
 

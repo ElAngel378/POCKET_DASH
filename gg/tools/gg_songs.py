@@ -20,6 +20,7 @@ Converted streams are cached in .cache/gg_streams/ (by the converted song and th
 """
 import argparse
 import hashlib
+import json
 import pickle
 import re
 import struct
@@ -109,7 +110,10 @@ def tool_hash():
 def stream(fur, once, force):
     """(frames, loop frame or None) of one song, cached"""
     hand = HAND / fur.name
-    key = hashlib.sha256((hand if hand.exists() else fur).read_bytes()).hexdigest()[:24] + "_" + tool_hash() + ("_once" if once else "")
+    sha = hashlib.sha256((hand if hand.exists() else fur).read_bytes()).hexdigest()
+    book = HAND / "converted.json"
+    own = hand.exists() and book.exists() and json.loads(book.read_text()).get(hand.name) == sha    # (nobody edited it)
+    key = sha[:24] + "_" + tool_hash() + ("_once" if once else "") + ("_own" if own else "")
     cached = CACHE / (key + ".pkl")
     if cached.exists() and not force:
         return pickle.loads(cached.read_bytes())
@@ -120,7 +124,7 @@ def stream(fur, once, force):
                        capture_output=True, timeout=300)
         if not vgm.exists():
             sys.exit(f"Furnace could not play {hand}")
-        chunks, loop = gg_arrange.hand_made(vgm), gg_arrange.vgm_loop(vgm)
+        chunks, loop = gg_arrange.hand_made(vgm, own), gg_arrange.vgm_loop(vgm)
         if once:                          # up to where the Game Boy stops it (Furnace plays on a little)
             hz = lambda f: struct.unpack_from("<f", zlib.decompress(f.read_bytes()), 44)[0]   # noqa: E731
             end = dict(game_songs())[song_ident(fur.stem)]

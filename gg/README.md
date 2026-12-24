@@ -79,3 +79,5 @@ the game updates the chip once a frame.
 `python gg/tools/fur_direct.py` made these files from the Game Boy songs, channel by channel (its text says what
 changes). It never overwrites a file that was edited (`--force NAME` does). `DryOut.fur` and `BaseAfterBase.fur` are arranged
 by hand. A song without a file here is arranged by `gg_arrange.py`.
+Two squares on the same note can cancel out: in the converted songs one of them is moved about 7 cents while both sound
+(`apart` in `gg_arrange.py`). A file edited by hand plays exactly as it was saved.

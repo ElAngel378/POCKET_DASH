@@ -17,8 +17,8 @@ and effects stay as they are; nothing changes channel. What the chip does differ
   sweep          -> a pitch macro per note
   noise          -> the closest of the three rates (note C, C#, D = low, middle, high)
 
-  equal notes    -> two squares on the same note can cancel out: square 1 is tuned 2 steps up and square 3 2
-                    steps down (E5xx in the first row)
+  equal notes    -> two squares on the same note can cancel out: gg_arrange.py apart() moves one of them a little,
+                    only while both sound (a tuning for the whole song put high notes up to half a semitone off)
 
 Periodic (low) bass is never used: that is for the hand.
 """
@@ -552,7 +552,6 @@ class Direct(F.Converter):
         quieter = self.limits(notes) if c == 2 else {}
         out, k = {}, 1
         bend, sent, err, fine, depth = None, None, 0.0, 4, None      # a period slide (effect, GB speed), value sent
-        tune = (1, 0, -1, 0)[c] * (7 if self.lin else 2)    # about 2 steps of the chip (over 3 sounds off)
         pins, pvol, pslide, now, off = -1, 15, 0, -1, 0
         natural = False                                  # its volume column follows the GB's
         for (o, r, t, n), (x, start, end, sliding, mute) in zip(self.seq, info):
@@ -599,7 +598,7 @@ class Direct(F.Converter):
                         fx.append((0xE4, depth))
                     v = v & 0xF0 | d
                 elif e == 0xE5:
-                    v = min(255, max(0, 128 + round((v - 128) * k) + tune))
+                    v = min(255, max(0, 128 + round((v - 128) * k)))
                 fx.append((e, v))
             if bend:                                     # its fractions are spread over the rows
                 want = bend[1] * k * n + err
@@ -628,8 +627,6 @@ class Direct(F.Converter):
                 off = new                                # plain squares are louder than the GB's sounds
             if R.vol > 0:
                 R.vol = max(1, R.vol + off)
-            if tune and (o, r) == self.seq[0][:2] and not any(e == 0xE5 for e, _ in fx):
-                fx.insert(0, (0xE5, 128 + tune))
             R.fx = fx[:8]
             out[o, r] = R
         return out
