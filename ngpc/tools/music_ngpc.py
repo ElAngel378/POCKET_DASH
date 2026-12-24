@@ -146,6 +146,17 @@ def deep(states, hz, octs):
     return out
 
 
+def apart(states):
+    """Two squares on the same period can cancel out: one of them a little beside it, about 7 cents. On high notes a step of the chip is
+    more than that: one step as long as it is under 20 cents, above that they stay equal"""
+    for s in states:
+        t, l, r = s[:3]
+        for a, b in ((0, 1), (0, 2), (1, 2)):
+            if t[a] == t[b] >= 87 and min(l[a], r[a]) < 15 and min(l[b], r[b]) < 15:
+                t[a] -= max(1, round(t[a] * .004))
+    return states
+
+
 def pack(states, lk):
     """-> (bytes, where the loop starts or None, frames)"""
     n = len(states)
@@ -197,7 +208,7 @@ def one(name, fur, end, gg):
         if low:
             import fur_ngpc
             states = deep(states, *fur_ngpc.octaves(fur.stem))
-        out = pack(states, loop)
+        out = pack(apart(states), loop)
         f.write_bytes(pickle.dumps(out))
     return pickle.loads(f.read_bytes())
 
