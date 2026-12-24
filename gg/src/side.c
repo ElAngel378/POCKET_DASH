@@ -110,40 +110,10 @@ void side_still(uint8_t on) __banked {  // 1: the last cell black, 2 (once that 
     } else side_real(e);
 }
 
-// sms_colours with the tables build_sms.py puts into the last bank: a quarter of the time
-static void colours_fast(const uint8_t *p) __naked {
-    (void)p;
-    __asm
-        ld      a, #255                 ; (SMS_TAB_BANK)
-        ld      (0xFFFF), a
-        exx
-        ld      hl, #_sms_pal
-        exx
-        ld      d, #0x80
-        ld      b, #32
-1$:
-        ld      e, (hl)                 ; green, red
-        inc     hl
-        ld      a, (de)
-        ld      c, a
-        ld      e, (hl)                 ; blue
-        inc     hl
-        inc     d
-        ld      a, (de)
-        dec     d
-        or      a, c
-        exx
-        ld      (hl), a
-        inc     hl
-        exx
-        djnz    1$
-        ret
-    __endasm;
-}
 extern volatile uint8_t sms_send;
 void pal_ready(void) {
     sms_send = 0;                       // (these come instead)
-    colours_fast(pal_addr);             // (all of them are in RAM)
+    sms_colours(pal_addr);
     sms_pal[19] = 0;
     pal_on = 2;
 }

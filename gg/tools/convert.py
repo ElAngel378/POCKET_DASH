@@ -26,6 +26,7 @@ import bg_stream as BS
 import build_bg_tiles as BG
 import gg_convert as GC
 import gg_sprites as GS
+import sms_colours as SC
 
 OUT = ROOT / "gg" / "gen"
 DATA_BANK = 16           # (gg/tools/build.py)
@@ -129,68 +130,46 @@ def derived(cur):
 
 
 def colour_track(level, objs, lay, end_x):
-    """[(camera x, 16 words of palette 0, the background's words of palette 1)]"""
-    lc = (ROOT / "src" / "level_colours.c").read_text()
-    a = lc.index("%s_colours[]" % level)
-    table = [(int(c, 16), int(n, 16)) for c, n in
-             re.findall(r"\{ 0x(\w+)u, 0x(\w+) \}", lc[a:lc.index("};", a)])]
-    assets = (ROOT / "src" / "assets.c").read_text()
-    info = re.search(r"const Level level_%s = \{(.*?)\};" % level, assets, re.S).group(1)
-    f = [v.strip() for v in info.split(",")]
-    bg, g = int(f[-3]), int(f[-2])
-    col = Colours(table)
-    col.bg(bg)
-    col.ground(g)
-    cur = dict(col.target)
-    start, left, total = dict(cur), 0, 1
-    trig = sorted(((x, o, y) for x, y, o in objs if o >= 128), key=lambda t: t[0])     # (at one x: the level's order)
+    """[(camera x, 16 words of palette 0, the background's words of palette 1)]: Famidash's colour triggers, each at
+    once and in full (no fades), its NES colours as the Master System's (sms_colours.py)"""
+    N, black, white = SC.NES, (0, 0, 0), (3, 3, 3)
+    fd = json.loads((ROOT / "gg/tools/fd_colours.json").read_text())[level]
+    nes = lambda v: 0x2C if v == 31 else v & 63
     extra = [s for s in lay.pal1[len(GC.SPR_BASE) - len(lay.merged):]]
-    spr = sprite_colours()
+    near = lambda c: SC.nearest(*[v / 31 for v in rgb(c & 0x7FFF)])
+    spr = {n: near(c) for n, c in sprite_colours().items()}
+    cur = dict(bg=nes(fd["start"][0]), g=nes(fd["start"][1]), o=0x30)
 
     def words():
-        d = derived(cur)
+        b, g = cur["bg"], cur["g"]
+        sky, dark, o = N[b], N[SC.dark_of(b)], N[cur["o"]]
+        if o == white and min(sky) >= 2 and sum(sky) >= 8:
+            o = black                               # (white on white: GDA's way)
+        d = dict(S=sky, D=dark, T=dark, K=black, O=o, W=white, A=near(ACCENT), A2=near(ACCENT2),
+                 Q=N[SC.dark_of(SC.dark_of(b))],
+                 M=SC.nearest(*[(5 * x + 3 * y) / 24 for x, y in zip(sky, o)]))
+        d["G"], d["G18"], d["G9"] = SC.ground(g)
+        d["P1"], d["P2"] = SC.pattern(b)
+        d["P3"] = d["P2"]
         d.update(spr)
-        p0 = [gg_colour(d[s] & 0x7FFF) if d[s] != 0x8000 else 0 for s in lay.pal0]
-        p0 += [0] * (16 - len(p0))
-        p1 = [0 if d[s] == 0x8000 else gg_colour(d[s] & 0x7FFF) for s in lay.pal1]
-        return p0, p1 + [0] * (16 - len(p1))
+        p0 = [SC.word(d[s]) for s in lay.pal0]
+        p1 = [SC.word(d[s]) for s in lay.pal1]
+        return p0 + [0] * (16 - len(p0)), p1 + [0] * (16 - len(p1))
     out = [(0,) + words()]
-    fp, cam, k, frame, setup = 0, 0, 0, 0, 0
-    while cam < end_x + 480:                # (the level's end: the camera stands, the fades go on)
-        fp += SPEED
-        cam = fp >> 8
-        frame += 1
-        hit = False
-        while k < len(trig) and min(cam, end_x) + 160 >= trig[k][0]:
-            x, o, y = trig[k]
-            k += 1
-            if o < 176:
-                col.bg(o - 128)
-            elif o < 192:
-                col.target["O"] = cur["O"] = outline_on(SKY[OUTLINE[o - 176] & 63], col.target["S"])
-                start["O"] = cur["O"]
-                continue
-            elif o < 240:
-                col.ground(o - 192)
-            else:
-                continue
-            hit = True
-            t = FADE[y] if y < len(FADE) else FADE[0]
-        if hit:
-            start, left, total, setup = dict(cur), t, t, 2      # (famidash_bg_fade_step: 2 frames to set up)
-        if setup:
-            setup -= 1
-        elif left:
-            left -= 1
-            for n, b in col.target.items():
-                if b == 0x8000 or start[n] == 0x8000 or not left:
-                    cur[n] = b
-                else:
-                    cur[n] = word([s + (e - s) * (total - left) // total for s, e in zip(rgb(start[n]), rgb(b))])
-        if frame & 1 or not left:
-            w = words()
-            if w != out[-1][1:]:
-                out.append((cam,) + w)
+    for x, o in fd["triggers"]:
+        if o < 176:
+            cur["bg"] = nes(o - 128)
+        elif o < 192:
+            cur["o"] = OUTLINE[o - 176] & 63
+        elif o < 240:
+            cur["g"] = nes(o - 192)
+        else:
+            continue
+        cam, w = max(0, x - 160), words()
+        if cam <= out[-1][0]:
+            out[-1] = (out[-1][0],) + w
+        elif w != out[-1][1:]:
+            out.append((cam,) + w)
     return out, extra
 
 

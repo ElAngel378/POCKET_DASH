@@ -18,6 +18,10 @@
 #include "menu_consts.h"
 #include "gg_title.h"
 #include "../gen/looks.h"
+#ifdef SMS
+void wide_row(uint8_t *row, uint8_t y) BANKED;      // wide.c
+void wide_arrows(uint8_t *q) BANKED;
+#endif
 #include "settings.h"
 #include "sms.h"
 
@@ -214,6 +218,9 @@ static void v_tile(void) __naked {      // the 16 bytes at va into px2
     __endasm;
 }
 
+#ifdef SMS
+static uint8_t wide;                    // the level menus (their boards slide): no borders beside them. 2: the level select
+#endif
 static void hscroll(uint8_t x) {
     __asm__("di");
     VCTRL = x;
@@ -238,7 +245,7 @@ void sh_lcd(uint8_t on) {                // 0: off, 1: the split view, others: z
     }
     VCTRL = z_line ? (uint8_t)(on - 1u) : on ? 46u : 0xFFu; VCTRL = 0x8A;
 #ifdef SMS
-    VCTRL = z_line ? 0x36u : on ? 0x16u : 0x06u; VCTRL = 0x80;     // (0x20: no part of a cell at the left)
+    VCTRL = on ? 0x36u : wide ? 0x26u : 0x06u; VCTRL = 0x80;       // (0x20: no part of a cell at the left)
 #else
     VCTRL = on ? 0x16u : 0x06u; VCTRL = 0x80;
 #endif
@@ -1556,6 +1563,13 @@ static void sat_build(void) __naked {
     __endasm;
 }
 
+#ifdef SMS
+static void sat_wide(void) {            // its arrows, the first 8 sprites, to the edges too
+    sat_build();
+    if (wide == 2u) wide_arrows(sxt);
+}
+#define sat_build sat_wide
+#endif
 static void win_show(void) {
     uint8_t wr = sh_win_on ? (uint8_t)((uint8_t)(WY_REG + 7u) >> 3) : ROWS;
     if (wr > ROWS) wr = ROWS;
@@ -1716,7 +1730,6 @@ void wait_vbl_done(void) {
 }
 
 #ifdef SMS
-static uint8_t wide;                    // the level menu: its board slides, so no borders beside it
 #endif
 // The colours' places and everything drawn, behind black
 static void commit(void) {
@@ -1808,6 +1821,9 @@ static void commit(void) {
                 memcpy(row, row + 32, 12);
                 memcpy(row + 52, row + 20 + 16, 12);
             }
+#ifdef SMS
+            if (wide == 2u) wide_row(row, y);
+#endif
             ct += COLS;
             vp = row;
             v_write();
@@ -2001,7 +2017,7 @@ uint8_t menu_run(void) {
         if (sh_next) { state = sh_next; sh_next = 0; }
         if (state == STATE_NEW_MENU_SELECT && selected >= NUM_MAIN_LEVELS) state = STATE_LEVEL_SELECT;     // (back from an extra level's statistics)
 #ifdef SMS
-        wide = state == STATE_LEVEL_SELECT || state == STATE_NEW_MENU_SELECT;
+        wide = (state == STATE_NEW_MENU_SELECT) ? 2u : (state == STATE_LEVEL_SELECT);
 #endif
         switch (state) {
         case STATE_MENU: state = update_menu_state(); break;

@@ -37,54 +37,31 @@ void sms_nmi(void) __naked {            // the pause button (gg/tools/build_sms.
         retn
     __endasm;
 }
-const uint8_t sms_2bit[16] = { 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3 };
-void sms_colours(const uint8_t *p) __naked {    // (sms_2bit is within a page: build_sms.py looks)
+// 32 Game Gear colours -> sms_pal: the closest by the table in the last bank (gg/tools/sms_colours.py)
+void sms_colours(const uint8_t *p) __naked {
     (void)p;
     __asm
-        ld      de, #_sms_pal
-        ld      b, #32
+        ld      a, (0xFFFF)
+        push    af
+        ld      a, #255
+        ld      (0xFFFF), a
+        ld      bc, #_sms_pal
 1$:
-        push    bc
-        ld      b, #>_sms_2bit
-        ld      a, (hl)
-        rrca
-        rrca
-        rrca
-        rrca
-        and     a, #15
-        add     a, #<_sms_2bit
-        ld      c, a
-        ld      a, (bc)
-        add     a, a
-        add     a, a
-        ld      (de), a
+        ld      e, (hl)
+        inc     hl
         ld      a, (hl)
         inc     hl
         and     a, #15
-        add     a, #<_sms_2bit
-        ld      c, a
-        ld      a, (bc)
-        ex      de, hl
-        or      a, (hl)
-        ld      (hl), a
-        ex      de, hl
-        ld      a, (hl)
-        inc     hl
-        and     a, #15
-        add     a, #<_sms_2bit
-        ld      c, a
-        ld      a, (bc)
-        rlca
-        rlca
-        rlca
-        rlca
-        ex      de, hl
-        or      a, (hl)
-        ld      (hl), a
-        ex      de, hl
-        inc     de
-        pop     bc
-        djnz    1$
+        or      a, #0x80
+        ld      d, a
+        ld      a, (de)
+        ld      (bc), a
+        inc     bc
+        ld      a, c
+        cp      a, #<(_sms_pal + 32)
+        jr      NZ, 1$
+        pop     af
+        ld      (0xFFFF), a
         ret
     __endasm;
 }

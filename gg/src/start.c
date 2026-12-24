@@ -31,20 +31,6 @@ void coins_reset(void) {
 }
 
 uint8_t pl_rgb[2][3];                   // the player's: primary, secondary, 5 bits a channel
-static uint8_t ac_l;
-static uint8_t accent(const uint8_t *c) {       // with a quarter of the sky (famidash_bg.c add_sky). The low byte: ac_l
-    uint8_t s = PAL_RAM[0], v = s;
-    v &= 15u; v >>= 1; v += *c++;
-    if (v > 31u) v = 31;
-    ac_l = v >> 1;
-    v = s; v >>= 5; v += *c++;
-    if (v > 31u) v = 31;
-    v <<= 3; v &= 0xF0u;
-    ac_l |= v;
-    v = PAL_RAM[1]; v >>= 1; v += *c;
-    if (v > 31u) v = 31;
-    return v >> 1;
-}
 static void pal_copy64(void) __naked {
     __asm
         ld      hl, (_cur_pal)
@@ -60,18 +46,15 @@ void pal_take(void) {
     SLOT2 = cur_pal_bank;
     pal_copy64();
     uint16_t *q = (uint16_t *)PAL_RAM;
-    uint8_t s = PAL_RAM[0];
-    q[17] = pl_word[1]; q[18] = pl_word[0];
-    uint8_t h1 = accent(pl_rgb[0]);
-    PAL_RAM[10] = ac_l; PAL_RAM[11] = h1;
-    if (L.acc1) { uint8_t *w = PAL_RAM + (uint8_t)(L.acc1 << 1); *w++ = ac_l; *w = h1; }
-    if (L.acc2) { h1 = accent(pl_rgb[1]); uint8_t *w = PAL_RAM + (uint8_t)(L.acc2 << 1); *w++ = ac_l; *w = h1; }
+    q[17] = pl_word[1]; q[5] = q[18] = pl_word[0];      // (as they are, like Famidash: no tint of the sky)
+    if (L.acc1) q[L.acc1] = pl_word[0];
+    if (L.acc2) q[L.acc2] = pl_word[1];
     if (!setting_show_bg_enabled) q[6] = q[7] = q[0];
-    else if (!setting_bg_shades) {      // BG MODE B: the sky x 133 / 256, x 174 / 256
-        static const uint8_t edge[16] = { 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 7, 7, 8 }, body[16] = { 0, 1, 1, 2, 3, 3, 4, 5, 5, 6, 7, 7, 8, 9, 9, 10 };
-        uint8_t h = PAL_RAM[1];
-        PAL_RAM[12] = (uint8_t)(edge[s >> 4] << 4) | edge[s & 15u]; PAL_RAM[13] = edge[h];
-        PAL_RAM[14] = (uint8_t)(body[s >> 4] << 4) | body[s & 15u]; PAL_RAM[15] = body[h];
+    else if (!setting_bg_shades) {      // BG MODE B: more contrast, by the sky (gg/tools/build_sms.py)
+        SLOT2 = 255;
+        uint8_t k = (uint8_t)((*(const uint8_t *)(0x8000u + q[0])) << 1);
+        q[6] = *(const uint16_t *)(0x9000u + k);
+        q[7] = *(const uint16_t *)(0x9080u + k);
     }
     pal_addr = PAL_RAM; pal_on = 1;
 }

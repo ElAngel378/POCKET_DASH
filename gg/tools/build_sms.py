@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """The Master System ROM from the Game Gear's code (-DSMS, see gg/include/sms.h): python gg/tools/build_sms.py
 [NAME [-DFLAG...]] -> gg/build/NAME.sms (POCKETDASH.sms). Same data; what its hardware needs otherwise is changed here."""
-import re, subprocess, sys
+import re, struct, subprocess, sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent))
+import sms_colours as SC
 ROOT = Path(__file__).resolve().parents[2]
 name = (sys.argv[1:2] or ["POCKETDASH"])[0]
 p = ROOT / "gg/build" / name
@@ -10,17 +12,19 @@ p.with_suffix(".sms").unlink(missing_ok=True)
 subprocess.run([sys.executable, str(ROOT / "gg/tools/build.py"), name, "-DSMS", *sys.argv[2:]], check=True)
 d = bytearray(p.with_suffix(".gg").read_bytes())
 sym = {m[1]: int(m[2], 16) for m in re.finditer(r"DEF (\w+) 0x([0-9A-Fa-f]+)", p.with_suffix(".noi").read_text())}
-assert (sym["_sms_2bit"] & 255) <= 240, "sms_2bit crosses a page: move it"
 assert sym["s__GSINIT"] + sym["l__GSINIT"] <= 0x4000 and sym["l__CODE_1"] <= 0x4000, "bank 0 or 1 is full"
 print("free: bank 0 %d, bank 1 %d" % (0x4000 - sym["s__GSINIT"] - sym["l__GSINIT"], 0x4000 - sym["l__CODE_1"]))
+m = re.search(r"([0-9A-F]{8})  l__LIT_7", p.with_suffix(".map").read_text(errors="replace"))
+print("menus' bank: %d free" % (0x4000 - int(m[1], 16)))
+assert int(m[1], 16) <= 0x4000, "the menus' bank is full"
 # the interrupts
 a = sym["_sms_irq"]
 assert a < 0x4000 and d[0x38] == 0xC3 and d[sym["_INT_ISR"]:sym["_INT_ISR"] + 10] == bytes.fromhex("f5c5d5e5fde5dde5dbbf"), "GBDK's interrupt is another one"
 d[0x39:0x3B] = bytes([a & 255, a >> 8])
-# the colours' tables (side.c colours_fast): green and red, blue
+# the colours' table (play.c sms_colours), and BG MODE B's bricks by the sky (start.c pal_take)
 assert len(d) == 256 * 16384 and set(d[-16384:]) == {0xFF}, "the last bank is not free"
-two = [0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3]      # (play.c sms_2bit)
-d[-16384:-16384 + 512] = bytes([two[v >> 4] << 2 | two[v & 15] for v in range(256)] + [two[v & 15] << 4 for v in range(256)])
+t = SC.table() + b"".join(struct.pack("<H", SC.word(SC.pattern(SC.nes_of(v), 1)[k])) for k in (0, 1) for v in range(64))
+d[-16384:-16384 + len(t)] = t
 # the pause button's interrupt
 a = sym["_sms_nmi"]
 assert a < 0x4000
