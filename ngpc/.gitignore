@@ -1,4 +1,5 @@
 gen/
 build/
-bin/
+bin/*
+!bin/POCKETDASH.ngc
 __pycache__/
