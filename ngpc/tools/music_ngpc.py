@@ -185,8 +185,8 @@ def pack(states, lk):
 def one(name, fur, end, gg):
     if not fur:
         return pack(*gg())
-    low = os.environ.get("DEEP_BASS", "")
-    key = hashlib.sha256(fur.read_bytes() + Path(__file__).read_bytes() + b"%d" % end + low.encode()).hexdigest()[:24]
+    low = os.environ.get("DEEP_BASS", "1") != "0"
+    key = hashlib.sha256(fur.read_bytes() + Path(__file__).read_bytes() + b"%d" % end + b"%d" % low).hexdigest()[:24]
     f = CACHE / (fur.stem + "_" + key + ".pkl")
     if not f.exists():
         states, loop = from_fur(fur, end)

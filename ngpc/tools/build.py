@@ -36,7 +36,7 @@ def data(names):
     src = [f for d, p in ((ROOT / "levels" / "level_data", "*"), (ROOT / "ws" / "tools", "*.py"), (ROOT / "ws" / "art", "*.*"), (NG / "tools", "convert.py"), (NG / "tools", "music_ngpc.py"), (NG / "music", "*"),
                           (ROOT / "music" / "NeoGeoPocket", "*.fur"),
                           (ROOT / "src", "**/*.c"), (ROOT / "include", "*.h")) for f in d.glob(p) if f.is_file()]
-    h = hashlib.sha256((" ".join(names) + ENV.get("DEEP_BASS", "")).encode())
+    h = hashlib.sha256((" ".join(names) + ENV.get("DEEP_BASS", "1")).encode())
     for f in sorted(src):
         h.update(f.name.encode() + f.read_bytes())
     stamp = GEN / "stamp.txt"

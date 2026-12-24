@@ -22,7 +22,7 @@ Needs the WonderSwan's `ia16-elf-gcc`, and NgpCraft's toolchain (its assembler's
 - **Music**: `music/NeoGeoPocket/*.fur`, Furnace songs for this chip, to be edited by hand (`fur_ngpc.py` made them from the Game Boy's and never
   overwrites an edited one): squares down to G-2, the noise with the Game Boy's pitches. Dry Out and Base After Base are the Game Gear's.
   `music_ngpc.py` turns them into streams (needs Furnace: `$FURNACE`), the sound processor plays them (`sound.c`).
-  `DEEP_BASS=1` when building: the bass's real octave on the noise channel whenever no drum sounds (being tried).
+  The bass's real octave plays on the noise channel whenever no drum sounds (`DEEP_BASS=0` when building: without).
 
 ## Tests (emulator core with timing measured on a real console)
 | | |
