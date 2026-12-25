@@ -68,6 +68,15 @@ class Sim:
             self.pc, k = (self.pull() | self.pull() << 8) + 1, 6
         elif op == 0x4C:
             self.pc, k = f() | f() << 8, 3
+        elif op == 0x6C:
+            t = f() | f() << 8
+            self.pc, k = self.rd(t) | self.rd(t + 1) << 8, 5
+        elif op == 0x08:
+            self.push(bool(self.n) << 7 | bool(self.v) << 6 | 0x30 | bool(self.z) << 1 | bool(self.c))
+            k = 3
+        elif op == 0x28:
+            v = self.pull()
+            self.n, self.v, self.z, self.c, k = v >> 7, v >> 6 & 1, v >> 1 & 1, v & 1, 4
         elif lo == 0x10:
             o = f()
             flag = (self.n, self.v, self.c, self.z)[op >> 6]
