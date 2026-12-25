@@ -199,7 +199,7 @@ class Maker:
 def pack_rows(rows):
     b, empty = bytearray(), 0
     for R in rows:
-        m = (R.note >= 0) | (R.ins >= 0) << 1 | (R.vol >= 0) << 2
+        m = (R.note >= 0) | (R.ins >= 0) << 1 | (R.vol >= 0) << 2 | (24 if R.fx else 0)      # one effect a row
         if not m:
             empty += 1
             continue
@@ -208,7 +208,7 @@ def pack_rows(rows):
             b.append(128 | k - 2 if k > 1 else 0)
             empty -= k
         b.append(m)
-        b += bytes(v for v in (R.note, R.ins, R.vol) if v >= 0)
+        b += bytes(v for v in (R.note, R.ins, R.vol) if v >= 0) + bytes(R.fx[0] if R.fx else ())
     return bytes(b) + b"\xff"
 
 

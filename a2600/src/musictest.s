@@ -1,4 +1,4 @@
-; Music test: plays Dry Out in three keys. Joystick left / right: another key. Button: from the start.
+; Music test: plays Dry Out in the keys of build_musictest.py. Joystick left / right: another key. Button: from the start.
 ; One 4 KB bank per key (F6 bank switching); the code is the same in every bank, at the same address.
         .p02
 VSYNC = $00
@@ -185,12 +185,12 @@ frame:  lda #2
         bcs @nofire
         inx
 @nofire:
-        cpy #3
+        cpy #SONGS
         bcc @ok
         ldy #0
         lda song
         bne @ok
-        ldy #2
+        ldy #SONGS-1
 @ok:    sty song
         cpx #0
         beq @same

@@ -16,7 +16,7 @@ import tia_song
 REPO = Path(__file__).resolve().parents[2]
 A = REPO / "a2600"
 CC65 = Path(os.environ.get("CC65_BIN", REPO.parent / "famidash-main/BIN"))
-KEYS = "FDB"
+KEYS = "BD"
 LETTERS = {"F": "7E7E606078606060", "D": "787C666666667C78", "B": "7C66667C7C66667C"}
 HUES = {"F": (0x60, 0x4A, 0x1C), "D": (0x80, 0x9C, 0xCC), "B": (0x40, 0x3C, 0xFC)}   # sky, bar 1, bar 2
 
@@ -48,7 +48,7 @@ def bank(key):
         pad = pairs + [(0, 0)] * (tia_song.PAIRS - len(pairs))
         row = lambda v: ", ".join(map(str, v))
         (b / "song.inc").write_text(
-            f"starts: .word {row(starts)}\nletter: .byte {row(bytes.fromhex(LETTERS[key]))}\n"
+            f"SONGS = {len(KEYS)}\nstarts: .word {row(starts)}\nletter: .byte {row(bytes.fromhex(LETTERS[key]))}\n"
             f"bright: .byte {row(bright)}\naudc: .byte {row(c for c, _ in pad)}\n"
             f"audf: .byte {row(f for _, f in pad)}\n"
             f"phlo: .byte {row(a & 255 for a in phr)}\nphhi: .byte {row(a >> 8 for a in phr)}\nstream: .byte {row(data)}\n")
@@ -68,7 +68,7 @@ def bank(key):
 def main():
     (A / "build").mkdir(exist_ok=True)
     made = [bank(k) for k in KEYS]
-    rom = b"".join(m[0] for m in made) + made[0][0]
+    rom = b"".join(m[0] for m in made) + made[0][0] * (4 - len(made))
     out = A / "bin" / "musictest.a26"
     out.write_bytes(rom)
     ok = True
