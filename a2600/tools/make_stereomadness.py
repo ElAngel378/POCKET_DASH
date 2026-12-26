@@ -6,7 +6,8 @@
 Meant to be arranged further by hand in Furnace: a file that exists is never touched without --force.
 Channel 1: arpeggio, then the lead with the arpeggio in its gaps, then the high part. Channel 2: bass and drums (one row
 starts both), strings where there are neither. The Game Boy's key: of all twelve it fits the TIA's few pitches best; only
-the G above middle C is half a semitone off, the G below plays instead.
+the G above middle C is a quarter tone off: the intro's C bars play an octave up (--low-c: as on the Game Boy, with that
+G), in the lead's gaps the G below plays instead.
 """
 import math
 import sys
@@ -16,6 +17,7 @@ from furfile_gb import ARP, VOL, WAVE, Macro, Row, Song, fix
 
 SRC, OUT = md.REPO / "music" / "Furnace" / "Stereo Madness.fur", md.OUT / "StereoMadness.fur"
 SQUARE, BUZZ, NOISE, LOW = 4, 1, 8, 12                   # AUDC
+LOW_C = "--low-c" in sys.argv
 G4 = 55                                                  # (0 = C-0)
 (ARPG, ECHO, LEAD, LEADECHO, HIGH, STRING4, STRING5, BASS, KICK, SNARE, HAT, KICKB, SNAREB, HATB, CRASH) = range(15)
 BODY = [10, 10, 9, 9, 9, 8, 8, 8, 8, 7, 7, 7, 7, 6, 6, 5, 4, 3, 2, 0]
@@ -76,8 +78,9 @@ class Maker(md.Maker):
         elif o < 4:
             for i, r in enumerate(a):
                 if r.note >= 0:
-                    self.arp(rows[i], r.note - 60, ARPG, 15)
-                    self.arp(rows[i + 1], r.note - 60, ECHO, 15)
+                    n = r.note - 60 + (12 if i < 16 and not LOW_C else 0)
+                    self.put(rows[i], n, ARPG, 15, "arpeggio")
+                    self.put(rows[i + 1], n, ECHO, 15, "arpeggio")
         elif o in (13, 14):
             for R, r in zip(rows, a):
                 if r.note >= 0:
