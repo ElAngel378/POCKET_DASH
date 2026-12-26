@@ -62,6 +62,8 @@ def tune(note, cents, square):
 
 
 class Maker:
+    title, ins, speeds = "Dry Out ({})", INS, SPEEDS     # (make_stereomadness.py has its own)
+
     def __init__(self, s, key):
         self.s, self.key = s, key
         self.semi, self.cents, self.octs = KEYS[key]
@@ -169,9 +171,9 @@ class Maker:
 
         head = bytearray(s.head)
         struct.pack_into("<f", head, 4, 3579545 / 228 / 262)
-        struct.pack_into("<HHHI", head, 14, len(INS), 0, 0, len(self.pats))
-        n = len(INS) + len(self.pats)
-        name = f"Dry Out ({self.key})".encode() + b"\0\0"
+        struct.pack_into("<HHHI", head, 14, len(self.ins), 0, 0, len(self.pats))
+        n = len(self.ins) + len(self.pats)
+        name = self.title.format(self.key).encode() + b"\0\0"
         mid = name + struct.pack("<f", 440 * 2 ** (self.cents / 1200)) + s.mid[-20:]
         info = bytes(head) + b"\x84" + s.chips[1:] + bytes(128) + mid
         flag_at, ptr_at = 40 + 24 + 96, 40 + len(info)
@@ -179,14 +181,15 @@ class Maker:
         info += b"Melody\0Bass + drums\0" + b"\0" * 2 + b"\0"
         tail = bytearray(s.tail.replace(b"Game Boy\0", b"Atari 2600\0", 1))
         assert tail[-30] in (1, 2) and tail[-13] == 0    # speed pattern (length + 16), no grooves, 3 pointers
-        tail[-30:-13] = bytes([16]) + SPEEDS             # 145.3 bpm (the GB: 145.0), every bar the same
+        tail[-30:-13] = bytes([16]) + self.speeds             # 145.3 bpm (the GB: 145.0), every bar the same
+        tail[34:36] = tail[32:34]                        # virtual tempo: as it is, the speeds do it
         block(b"INFO", info + tail)
         adir_at = len(w) - 12
         struct.pack_into("<I", w, flag_at, block(b"FLAG", b"clockSel=0\nmixingType=0\nsoftwarePitch=false\n\0"))
         for k in range(3):
             struct.pack_into("<I", w, adir_at + 4 * k, block(b"ADIR", bytes(4)))
         ptrs = []
-        for iname, macros in INS:
+        for iname, macros in self.ins:
             b = struct.pack("<HH", s.ver, 8) + feature(b"NA", iname.encode() + b"\0")
             b += feature(b"MA", b"\x08\0" + b"".join(m.pack(c) for c, m in sorted(macros.items())) + b"\xff")
             ptrs.append(block(b"INS2", b + b"EN"))

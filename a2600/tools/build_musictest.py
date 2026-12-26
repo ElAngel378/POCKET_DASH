@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a2600/bin/musictest.a26 from a2600/music/DryOut_*.fur and check it against Furnace.
+"""Build a2600/bin/musictest.a26 from the songs in a2600/music and check it against Furnace.
 
     python a2600/tools/build_musictest.py
 
@@ -16,9 +16,10 @@ import tia_song
 REPO = Path(__file__).resolve().parents[2]
 A = REPO / "a2600"
 CC65 = Path(os.environ.get("CC65_BIN", REPO.parent / "famidash-main/BIN"))
-KEYS = "BD"
-LETTERS = {"F": "7E7E606078606060", "D": "787C666666667C78", "B": "7C66667C7C66667C"}
-HUES = {"F": (0x60, 0x4A, 0x1C), "D": (0x80, 0x9C, 0xCC), "B": (0x40, 0x3C, 0xFC)}   # sky, bar 1, bar 2
+KEYS = "SD"                                              # joystick right: the next one
+SONGS = {"S": "StereoMadness", "D": "DryOut"}
+LETTERS = {"S": "7C06063C60663C00", "D": "787C666666667C78"}   # (from the bottom line)
+HUES = {"S": (0x80, 0x9C, 0xCC), "D": (0x40, 0x3C, 0xFC)}   # sky, bar 1, bar 2
 
 
 def zones():
@@ -38,7 +39,7 @@ def run(*a):
 
 def bank(key):
     b = A / "build"
-    regs = tia_song.frames(A / "music" / f"DryOut_{key}.fur")
+    regs = tia_song.frames(A / "music" / f"{SONGS[key]}.fur")
     hue, *bright = HUES[key]
     (b / "back.bin").write_bytes(bytes(hue | min(8, (191 - y) // 24) & 14 if y else 0 for y in range(192)) + bytes(64))
     (b / "zone.bin").write_bytes(zones())
