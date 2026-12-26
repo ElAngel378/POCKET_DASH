@@ -47,18 +47,42 @@ def collision():
     return [[table[raw[x * 64 + r]] for r in range(64)] for x in range(COLS)]
 
 
+# spikes as src/player.c has them (spike_shape): where in its cell each kind kills, x and y from - to
+SPIKES = {8: ((4, 8), (4, 11)), 0x10: ((5, 7), (11, 15)), 0x17: ((0, 15), (11, 15)),
+          0x34: ((2, 5), (8, 15)), 0x35: ((10, 12), (8, 15))}
+OUTER, MIDDLE = ((3, 12), (3, 14)), ((6, 15), (8,))      # the cube's points: x, y
+
+
+def spike_tables():
+    """game.s spikes: per kind and y (x) of the cube in its row (column), which points can hit: 1, 2 the outer ones
+    in the upper, lower row, 4, 8 the middle ones; x: the first column's kinds, then the second's"""
+    ys, xs = [0] * 128, [0] * 256
+    for k, ((x0, x1), (y0, y1)) in enumerate(SPIKES.values()):
+        for p in range(16):
+            for bit, (px, py) in ((1, OUTER), (4, MIDDLE)):
+                for q in py:
+                    if y0 <= (p + q & 15) <= y1:
+                        ys[k * 16 + p] |= bit << (p + q >> 4)
+                for q in px:
+                    if x0 <= (p + q & 15) <= x1:
+                        xs[(p + q >> 4) * 128 + k * 16 + p] |= bit * 3
+    return rows("spikeY", ys) + ".align 256\n" + rows("spikeX", xs)
+
+
 def level():
     cells = collision()
     at = lambda x, r: cells[x][r] if 0 <= x < COLS and r < 64 else 7
     is_solid = lambda v: v in (5, 7)
-    solid, hazard, small, pit = [], [], [], []
+    solid, hazard, small, spikekind = [], [], [], []
     found = {}                                           # (row, column): kind
     for x in range(COLS):
         s = h = m = 0
+        flat, low = set(), set()                         # solid kinds, small spike kinds: one per column
         for r in range(TOP, 64):
             v, b = at(x, r), 1 << 63 - r
             if is_solid(v):
                 s |= b
+                flat.add(v)
             elif v == 8:
                 h |= b
                 stands = r == 63 or is_solid(at(x, r + 1))
@@ -66,13 +90,16 @@ def level():
                                     "down" if is_solid(at(x, r - 1)) else "up")
             elif v == 0x10 or 0x20 <= v < 0x3A:
                 m |= b
+                low.add(v)
                 found[63 - r, x] = "low"
             elif v == 0x17:
                 m |= b
+                low.add(v)
         solid.append(s | 0x80)
-        hazard.append(h)
+        assert len(flat) < 2 and len(low) < 2, (x, flat, low)
+        hazard.append(h | 0x80 * (5 in flat))            # 80: its blocks have only their top half
         small.append(m)
-        pit.append(at(x, 63) == 0x17)
+        spikekind.append(16 * list(SPIKES).index(low.pop() if low else 8) | 0x80 * (at(x, 63) == 0x17))
     # the antennas and chains (TMX sprites)
     deco = {}
     root = ET.parse(REPO / "levels" / "chr_data" / "tmx" / "dryout.tmx").getroot()
@@ -104,7 +131,7 @@ def level():
     turns = sum(1 for i, a in enumerate(objs) for b in objs[i + 1:] if a[1] == b[1] and b[0] - a[0] - a[3] < 9)
     print(f"{len(objs)} objects, {kept} of {len(deco)} decorations, {turns} pairs take turns")
     assert len(objs) < OBJECTS
-    return solid, hazard, small, pit, objs
+    return solid, hazard, small, spikekind, objs
 
 
 # ---------------------------------------------------------------- pictures
@@ -211,7 +238,7 @@ def slot_tables(lab):
 
 def main():
     B.mkdir(exist_ok=True)
-    solid, hazard, small, pit, objs = level()
+    solid, hazard, small, kind, objs = level()
     at, cube_at = shapes()
     ground()
     (B / "kernel.inc").write_text(gen_kernel.generate())
@@ -230,14 +257,15 @@ def main():
             rows("audf", (f for _, f in pad)) + rows("phlo", (p & 255 for p in phr)) +
             rows("phhi", (p >> 8 for p in phr)) + rows("stream", data))
         text = rows("solid", solid) + ".align 256\n" + rows("hazard", hazard) + ".align 256\n" + rows("small", small)
-        text += ".align 256\n" + rows("pitof", pit)
+        text += ".align 256\n" + rows("kinds", kind)
         text += rows("obcol", [o[0] for o in objs] + [255]) + rows("obrow", [o[1] for o in objs])
         text += rows("obkind", [kinds.index(o[2]) for o in objs]) + rows("obnum", [o[3] for o in objs])
         text += rows("kindAt", [at[k] for k in kinds]) + rows("kindCol", [KINDS[k][1] for k in kinds])
-        text += rows("times12", (0, 12, 24)) + rows("bits", [64 >> i for i in range(7)] + [128] + [0] * 8)
+        text += rows("times12", (0, 12, 24)) + rows("bits", [64 >> i for i in range(7)] + [128] + [0] * 8 + [64])
         text += rows("cubeAt", cube_at) + rows("stageCol", [s[0] for s in STAGES] + [255])
         text += rows("skies", [v for _, hue, lum, _, _ in STAGES for v in [hue | l for l in lum[::-1]] + [0]])
         text += rows("stageHue", [s[3] for s in STAGES]) + rows("grounds", [s[4] for s in STAGES])
+        text += ".align 256\n" + spike_tables()
         text += rows("blockShade", BLOCK[::-1]) + slot_tables(lab)
         text += f"NOTHING = 0\nCUBENONE = 228\nLASTCOL = {LAST}\nCUBECOL = $CA\nCUBEHM = $E0\nSPEED = 711\n"
         (B / "level.inc").write_text(text)

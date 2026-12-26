@@ -104,6 +104,12 @@ t3:     .res 1
 t4:     .res 1
 t5:     .res 1
 colx:   .res 1
+spx:    .res 1          ; spikes: x in the column (80: the second one),
+spy:    .res 1          ; y in the row, both rows, and scratch
+spr:    .res 1
+spk:    .res 1
+spm:    .res 1
+spc:    .res 1
 
 ; ---- the same in every bank: the ways from one to another
 .macro common
@@ -212,7 +218,7 @@ frame:  lda #2
         sta WSYNC
         lda #0
         sta VSYNC
-        lda #43
+        lda #40
         sta TIM64T
         inc frames
         lda dead
@@ -230,7 +236,7 @@ frame:  lda #2
         sta AUDV1
 @on:    jsr build
         jsr doDraw
-        lda #34                         ; to the middle of a line, away from its ends
+        lda #37                         ; to the middle of a line, away from its ends
         sta TIM64T
         jsr update
 @over:  lda INTIM
@@ -364,11 +370,11 @@ update: lda dead
         and #15
         sta t0
         ldx t1
-        cmp #2
+        cmp #1
         bcc :+
         inx
 :       stx t2
-        ; the floor
+        ; the floor: a block under any of its feet carries it, however deep (src/player.c)
         lda #0
         sta ground
         lda vyh
@@ -377,23 +383,22 @@ update: lda dead
         lda cy
         adc #16
         sta t3
+        ldy t1
+        jsr blocks
+        sta t4
+        ldy t2
+        jsr blocks
+        ora t4
+        sta t4
+        lda t3
         lsr
         lsr
         lsr
         lsr
         tax
         lda bits,x
-        ldx t1
-        ldy t2
-        sta t4
-        lda solid,x
-        ora solid,y
         and t4
         beq @air
-        lda t3
-        and #15
-        cmp #9
-        bcs @air
         lda t3
         and #$F0
         sec
@@ -404,68 +409,47 @@ update: lda dead
         sta vyl
         sta vyh
         inc ground
-@air:   ; the front of the cube in a block
+@air:   ; the middle of its front in a block
         clc
-        lda t0
-        adc #12
-        cmp #16
-        ldy t1
-        bcc :+
-        iny
-:       clc
         lda cy
-        adc #5
-        jsr bitOf
+        adc #8
+        sta t3
+        ldy t2
+        jsr blocks
         sta t4
-        clc
-        lda cy
-        adc #10
-        jsr bitOf
-        ora t4
-        and solid,y
-        bne @die
-        ; spikes: t3 the big ones' rows, t4 the small ones'
-        lda cy
-        jsr bitOf
-        sta t5
-        lda cy
-        and #15
+        lda t3
+        lsr
+        lsr
+        lsr
+        lsr
         tax
-        lda #0
-        sta t3
-        sta t4
-        cpx #13
-        bcs :+
-        lda t5
-        sta t3
-        sta t4
-:       cpx #7
-        bcc @cols
-        lda cy
-        clc
-        adc #16
-        jsr bitOf
-        sta t5
+        lda bits,x
+        and t4
+        bne @die
+        ; spikes: six points of the cube against the middle of each (src/player.c spike_shape)
         lda cy
         and #15
-        cmp #13
-        lda t5
-        bcc :+
-        ora t4
+        sta spy
+        lda cy
+        lsr
+        lsr
+        lsr
+        lsr
+        tax
+        lda bits,x
+        sta t3                          ; its upper row, its lower row
+        lda bits+1,x
         sta t4
-        lda t5
-:       ora t3
-        sta t3
-@cols:  ldy t1
+        ora t3
+        and #$7F
+        sta spr
+        ldy t1
         lda t0
-        cmp #9
-        bcs :+
         jsr spikes
         bne @die
-:       lda t0
-        cmp #8
-        bcc @safe
-        iny
+        ldy t2
+        lda t0
+        ora #$80
         jsr spikes
         beq @safe
 @die:   lda #45
@@ -518,20 +502,51 @@ column: lda t0                          ; t1:t0 / 16
         asl
         ora t5
         rts
-bitOf:  lsr                             ; the row of height A as a bit (none above the top)
-        lsr
-        lsr
-        lsr
+blocks: lda t3                          ; column Y's blocks at height t3: half ones only have a top half
+        and #8
+        beq :+
+        lda hazard,y
+        bpl :+
+        lda #$80
+        rts
+:       lda solid,y
+        rts
+spikes: sta spx                         ; column Y: not zero if one kills
+        lda hazard,y
+        ldx #0
+        jsr @kind
+        bne @out
+        lda kinds,y
+        and #$70
         tax
-        lda bits,x
-        rts
-spikes: lda hazard,y
-        and t3
-        sta t5
         lda small,y
+@kind:  and spr
+        beq @out
+        sta spc
+        stx spk
+        txa
+        ora spy
+        tax
+        lda spikeY,x                    ; which points are at its height: 1, 2 the outer ones, 4, 8 the middle ones
+        sta spm                         ; (upper row, lower row)
+        lda spk
+        ora spx
+        tax
+        lda spikeX,x                    ; and which at its x
+        and spm
+        beq @out
+        sta spm
+        and #5
+        beq :+
+        lda spc
+        and t3
+        bne @out
+:       lda spm
+        and #10
+        beq @out
+        lda spc
         and t4
-        ora t5
-        rts
+@out:   rts
 
 ; ---- the playfield 4 clocks to the left
 scroll: inc gphase
@@ -544,11 +559,9 @@ scroll: inc gphase
         lda solid,x
         and #$7F
         sta csol
-        lda #0
-        ldy pitof,x
-        beq :+
-        lda #$80
-:       sta cpit
+        lda kinds,x
+        and #$80
+        sta cpit
         ldy stage                       ; new colours?
         txa
         cmp stageCol+1,y
