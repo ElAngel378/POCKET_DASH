@@ -78,6 +78,10 @@ class Sim:
         elif op == 0x28:
             v = self.pull()
             self.n, self.v, self.z, self.c, k = v >> 7, v >> 6 & 1, v >> 1 & 1, v & 1, 4
+        elif op == 0xB3:                                 # lax (zp),y: the menu's words
+            b = rdw(f())
+            k = 5 + (b >> 8 != b + self.y >> 8)
+            self.a = self.x = self.nz(self.rd(b + self.y))
         elif lo == 0x10:
             o = f()
             flag = (self.n, self.v, self.c, self.z)[op >> 6]

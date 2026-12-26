@@ -146,10 +146,11 @@ saved:  .res 1          ; the coins brought home, see menu.s
 ground = bb + 5
 many = spm
 kp = t0                 ; the picture: the player's colours
+mcopy = gp + 10         ; the menu: where its pictures come from
 
 ; ---- the same in every bank: the ways from one to another
 .macro common
-        sta $1FF6               ; reset: the first level's menu
+        sta $1FFA               ; reset: the title
         jmp menuCold
         sta BANK0 + 2           ; +6: music
         jsr music
@@ -167,7 +168,7 @@ kp = t0                 ; the picture: the player's colours
         jsr update
         sta BANK0 + 1
         rts
-        sta $1FFA - 4 * HALF    ; +46: the other level's menu
+        sta $1FFA - 4 * HALF    ; +46: the other half's: from the menu to a level, or back
         jmp menuSwitch
         .res $3A - 52, $FF      ; (FFF4 - FFFB switch banks: no code there)
         .word $FFC0, $FFC0, $FFC0
@@ -1131,6 +1132,20 @@ object: lda (ot),y
 
 ; ==================================================================== bank 2
         .segment "MUSIC"
+farMusic:                               ; from the menu in the other half: this half's song
+        sta $1FF6
+        jsr music
+        sta $1FFA
+        rts
+farGo:  sta $1FF6
+        jsr musicGo
+        sta $1FFA
+        rts
+farCopy:                                ; a screen's pictures (menu.inc) to the cartridge's RAM
+        sta $1FF6
+        jsr mPictures
+        sta $1FFA
+        rts
 musicStart:                             ; (over: the way to the menu)
         lda over
         beq musicGo

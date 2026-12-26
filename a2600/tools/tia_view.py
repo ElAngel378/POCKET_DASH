@@ -55,10 +55,11 @@ class View(Sim):
 
 def start(m, level):
     """through the menu into a level"""
-    m.fire, m.joy = False, 0xFF
-    for _ in range(6):
-        m.frame()
-    for _ in range(level):                               # the stick to the right
+    m.joy = 0xFF
+    for m.fire in (False, True, False):                  # the title
+        for _ in range(6):
+            m.frame()
+    for _ in range(1 - level):                           # Stereo Madness first; the stick to the right
         for m.joy in (0x7F, 0xFF):
             for _ in range(4):
                 m.frame()
@@ -89,6 +90,7 @@ def picture(m, log, state):
         return None
     r = state.setdefault("r", bytearray(64))
     pos = state.setdefault("pos", {16: 0, 17: 0, 19: 0})
+    old = state.setdefault("old", [0, 0])
     first = m.frames[-2]
     img = Image.new("RGB", (160, 262))
     px = img.load()
@@ -109,15 +111,19 @@ def picture(m, log, state):
                         pos[p] = (pos[p] - n + (0 if c in (73, 74) else 8)) % 160
                 else:
                     r[a] = v
+                    if a == 27:                          # (as on the console: writing one shows the other's delayed one)
+                        old[1] = r[28]
+                    elif a == 28:
+                        old[0] = r[27]
             if clk < 0 or r[1] & 2:
                 continue
             c = r[9]
             d = clk // 4
-            left = d < 20
-            d %= 20
+            d = 39 - d if d > 19 and r[10] & 1 else d % 20
             bit = r[13] >> 4 + d & 1 if d < 4 else r[14] >> 11 - d & 1 if d < 12 else r[15] >> d - 12 & 1
             if bit:
                 c = r[8]
+            grp = [old[i] if r[37 + i] & 1 else r[27 + i] for i in (0, 1)]
             copies = {0: (0,), 1: (0, 16), 2: (0, 32), 3: (0, 16, 32), 4: (0, 64), 6: (0, 32, 64)}.get(r[5] & 7, (0,))
             for o in copies:
                 k = (clk - pos[17] - o) % 160
@@ -125,12 +131,18 @@ def picture(m, log, state):
                     k = (k - 1) % 160 // 2
                 if r[5] & 7 == 7:
                     k = (k - 1) % 160 // 4
-                if k < 8 and r[28] >> 7 - k & 1:
+                if k < 8 and grp[1] >> 7 - k & 1:
                     c = r[7]
                 if r[30] & 2 and (clk - pos[19] - o) % 160 < 1 << (r[5] >> 4 & 3):
                     c = r[7]
-            k = (clk - pos[16]) % 160 // 2
-            if k < 8 and r[27] >> 7 - k & 1:
-                c = r[6]
+            if r[4] & 7 == 5:                            # (pos: of the double one, a dot further)
+                k = (clk - pos[16]) % 160 // 2
+                if k < 8 and grp[0] >> 7 - k & 1:
+                    c = r[6]
+            else:
+                for o in (0, 16, 32) if r[4] & 7 == 3 else (0,):
+                    k = (clk - pos[16] + 1 - o) % 160
+                    if k < 8 and grp[0] >> 7 - k & 1:
+                        c = r[6]
             px[clk, line] = colour(c)
     return img

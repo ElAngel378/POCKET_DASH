@@ -1,18 +1,41 @@
-"""The menu's picture (src/menu.s): a level's name in playfield dots, 40 a row, 5 lines each."""
+"""The pictures of the title and the level select (src/menu.s)."""
 FONT = {
     "A": "### #.# ### #.# #.#", "C": "### #.. #.. #.. ###", "D": "##. #.# #.# #.# ##.", "E": "### #.. ##. #.. ###",
     "H": "#.# #.# ### #.# #.#", "K": "#.# #.# ##. #.# #.#", "M": "#...# ##.## #.#.# #...# #...#", "N": "#..# ##.# #.## #..# #..#",
     "O": "### #.# #.# #.# ###", "P": "### #.# ### #.. #..", "R": "### #.# ##. #.# #.#", "S": "### #.. ### ..# ###",
-    "T": "### .#. .#. .#. .#.", "U": "#.# #.# #.# #.# ###", "Y": "#.# #.# .#. .#. .#.", " ": ". . . . .",
-    "<": "..# .#. #.. .#. ..#", ">": "#.. .#. ..# .#. #.."}
+    "T": "### .#. .#. .#. .#.", "U": "#.# #.# #.# #.# ###", "Y": "#.# #.# .#. .#. .#.", " ": ". . . . ."}
 
 
-def text(word, arrows=False):
-    """5 rows of 40 dots"""
-    lines = [".".join(FONT[c].split()[r] for c in word).center(40, ".") for r in range(5)]
-    if arrows:
-        lines = ["." + FONT["<"].split()[r] + v[4:36] + FONT[">"].split()[r] + "." for r, v in enumerate(lines)]
-    return lines
+# the levels' names: 48 dots of the players for a word, letters 7 dots wide, or 6 when there are many
+WIDE = {"S": "#######|##.....|#######|.....##|#######", "T": "#######|..###..|..###..|..###..|..###..",
+        "E": "#######|##.....|#####..|##.....|#######", "R": "######.|##...##|######.|##..##.|##...##",
+        "O": "#######|##...##|##...##|##...##|#######", "D": "######.|##...##|##...##|##...##|######.",
+        "Y": "##...##|##...##|.#####.|..###..|..###..", "U": "##...##|##...##|##...##|##...##|#######"}
+NARROW = {"M": "#...##|##.###|######|#.#.##|#...##", "A": "######|##..##|######|##..##|##..##",
+          "D": "#####.|##..##|##..##|##..##|#####.", "N": "##..##|###.##|######|##.###|##..##",
+          "E": "######|##....|#####.|##....|######", "S": "######|##....|######|....##|######"}
+JUMP = (0, 4, 7, 10, 12, 14, 15, 16, 16, 15, 14, 12, 10, 7, 4, 2)
+RING = "..####..", ".#....#.", "#......#", "#......#", "#......#", ".#....#.", "..####.."
+FULL = "..####..", ".######.", "##.##.##", "##.#####", "##.##.##", ".######.", "..####.."
+CROSS = [0x3C] * 3 + [0xFF] * 6 + [0x3C] * 3
+TRIANGLE = [0, 0, 0x80, 0xE0, 0xF8, 0xFE, 0xFE, 0xF8, 0xE0, 0x80, 0, 0]
+CYAN = 0xAC
+# playfield patterns: colour (0: the title's tiles), 20 dots; the select's are mirrored
+PATTERNS = [(0, "#######.###.###.###."), (0, "#######............."), (0, "###.###.###.#######."), (0, "............#######."),
+            (0, "." * 20), *((c, ("#" * n).ljust(20, ".")) for c, n in
+                             ((0xC8, 8), (CYAN, 5), (0xC8, 3), (CYAN, 2), (0xC8, 1), (CYAN, 1)))]
+TILES = ([0] * 7 + [1] * 2 + [0] * 7 + [4] * 2 + [2] * 7 + [3] * 2 + [2] * 7 + [4] * 2) * 2
+
+
+def word(t):
+    """5 rows of 6 bytes"""
+    font = WIDE if len(t) < 7 else NARROW
+    lines = [".".join(font[c].split("|")[r] for c in t).center(48, ".") for r in range(5)]
+    return [[bits(v[i:i + 8]) for i in range(0, 48, 8)] for v in lines]
+
+
+def bits(v):
+    return int(v.replace("#", "1").replace(".", "0"), 2)
 
 
 def regs(line):
@@ -23,21 +46,48 @@ def regs(line):
     return out
 
 
-def tables(level):
-    from build_game import CUBE, CYAN, GREEN, rows
-    empty = ["." * 40]
-    h = level["sky"]
-    one, two = level["name"]
-    pic = [(empty[0], 0)]
-    pic += [(v, c) for v, c in zip(text("POCKET"), (0x9E, 0x9C, 0x9A, 0x98, 0x96))] + [(empty[0], 0)]
-    pic += [(v, c) for v, c in zip(text("DASH"), (0xCE, 0xCC, 0xCA, 0xC8, 0xC6))] + [(v, 0) for v in empty * 2]
-    pic += [(v, 0x0E) for v in text(one, True)] + [(empty[0], 0)] + [(v, 0x0E) for v in text(two)] + [(v, 0) for v in empty * 2]
-    pic.reverse()                                        # X counts down
-    out = f"MROWS = {len(pic)}\nMSKY = {h | 2}\nMGROUND = {h | 6}\nMDARK = {h}\n"
-    out += "".join(rows("m" + n, v) for n, v in zip(("P0L", "P1L", "P2L", "P0R", "P1R", "P2R"), zip(*(regs(v) for v, _ in pic))))
-    out += rows("mcol", [c for _, c in pic])
-    cube = [int(v.replace("#", "1").replace(".", "0") + "0", 2) for v in CUBE][::-1]
-    out += rows("mcube", cube) + rows("mtint", [CYAN if 2 <= i < 8 else GREEN for i in range(10)])
-    out += rows("mhop", (0, 3, 5, 7, 8, 7, 5, 3))
-    out += rows("mfull", (0x3C, 0x7E, 0xFF, 0xE7, 0xDB, 0xDF, 0xDF, 0xDF, 0xDF, 0xDB, 0xE7, 0xFF, 0x7E, 0x3C))
-    return out + rows("mring", (0x3C, 0x42, *[0x81] * 10, 0x42, 0x3C))
+def tables(levels, cubes, tints, rows):
+    """everything counts down: the lowest line first. cubes: 4 angles, 12 lines from the top"""
+    logo = [regs(".".join(FONT[c].split()[r] for c in "POCKETDASH").center(40, ".")) for r in range(4, -1, -1)]
+    pats = [regs(v + "." * 20)[:3] for _, v in PATTERNS]
+    corner = [c for c in range(5, 11) for _ in range(3)]
+    select = corner + [4] * SELECT
+    up = lambda pic: [0] * 2 + [bits(v) for v in pic[::-1]] + [0] * 2
+    arrow = [1, 1, 2, 3, 3, 4, 3, 3, 2, 1, 1]            # how far it reaches from dot 4
+    names = []
+    for lv in levels:
+        one, two = (word(w) for w in lv["name"])
+        for k in range(6):
+            names += [two[r][k] for r in range(4, -1, -1)] + [one[r][k] for r in range(4, -1, -1)]
+    # in the first half: 128 bytes for the cartridge's RAM for each screen
+    far = [[("mlogo", [v[k] for k in range(6) for v in logo]), ("mlogoC", (0xC6, 0xC8, 0xCA, 0xCC, 0xCE)), ("mtiles", TILES[:44]),
+            ("mbutG1", CROSS), ("mbutC", [0xC6] * 6 + [0xCC] * 6), ("mbutG0", TRIANGLE),
+            ("mbutP2", [0x30 if v == 0x3C else 0 for v in CROSS])],
+           [("mnames", names), ("mhop", (1, 3, 5, 6, 7, 6, 5, 3))]]
+    data, text = "        .align 256\nmdata:\n", ""
+    for screen in far:
+        n = 0
+        for name, v in screen:
+            text += f"{name} = SCR + {n}\n"
+            data += rows("f" + name, v)
+            n += len(v)
+        assert n <= 128, n
+        data += rows(f"fpad{len(data)}", [0] * (128 - n)) if n < 128 else ""
+    text += "".join(f"X{k.upper()} = {v}\n" for k, v in X.items())
+    text += f"MPATS = {len(PATTERNS)}\nMTOP = {len(select) - 1}\n"
+    text += rows("mthird", [i // 3 for i in range(18)]) + "        .assert >mthird = >(mthird + 14), error, \"menu: page\"\n"
+    text += rows("mnameAt", (f"<mnames + {60 * i + 5}" for i in range(2))) + rows("mangle", (f"<mcubes + {12 * i}" for i in range(4)))
+    text += rows("mskies", [lv["sky"] for lv in levels]) + rows("mhues", (0x80, 0x70, 0x60, 0x50, 0x60, 0x70, 0x80, 0x90))
+    text += rows("mpatCol", [c for c, _ in PATTERNS])
+    text += "".join(rows(f"mpatP{k}", [p[k] for p in pats]) for k in range(3))
+    text += rows("mbit", [1 << i for i in range(8)]) + rows("mjump", JUMP)
+    text += rows("mcubes", [v for c in cubes for v in c[::-1]]) + rows("mtint", [v for t in tints for v in t[::-1]])
+    text += "        .assert >mcubes = >(mtint + 23), error, \"menu: page\"\n"
+    text += rows("marrow0", [0xE0 & 0xFF << 8 - min(w - 1, 3) if w > 1 else 0 for w in arrow])
+    text += rows("mring", up(RING)) + rows("mfull", up(FULL))
+    x = X["coin"]
+    return data, text + rows("mcoinN", (0, 0, 0, 1, 0, 2, 1, 3)) + rows("mcoinX", (x, x, x + 16, x, x + 32, x, x + 16, x))
+
+
+SELECT = 18                                              # double lines above the corners
+X = {"tri": 84, "cross": 74, "cube": 50, "name": 67, "coin": 70, "hop": 82}   # (`mpos` counts from 10)

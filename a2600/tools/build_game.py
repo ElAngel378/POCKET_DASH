@@ -44,7 +44,7 @@ use(0)
 
 def rows(name, vals, per=16):
     vals = list(vals)
-    return f"{name}:" + "".join("\n        .byte " + ", ".join(f"${v & 255:02X}" for v in vals[i:i + per])
+    return f"{name}:" + "".join("\n        .byte " + ", ".join(v if isinstance(v, str) else f"${v & 255:02X}" for v in vals[i:i + per])
                                for i in range(0, len(vals), per)) + "\n"
 
 
@@ -384,6 +384,7 @@ KINDS = {                                                # shape, colour
     "chain": ([(g, 0) for g in (0, 0, 0x06, 0x09, 0x06, 0, 0x06, 0x09, 0x06, 0, 0x0F, 0x0F)], 0xCC),
 }
 COPIES = {1: 0, 2: 1, 3: 3}
+CUBES = {}                                               # 8 angles, 12 lines from the top: for the menu
 
 
 def shapes(objs):
@@ -432,6 +433,7 @@ def shapes(objs):
                 lines.append(b)
             if lines[:3] == [0x10, 0x38, 0x24]:          # its tips a dot wider: see stella_guess.py
                 lines[0] = lines[11] = 0x18
+        CUBES[f] = lines
         cube_at.append(len(cube) - 12)
         cube += lines[::-1] + [0] * 12
         core = (4, 10) if not f else (3, 9)
@@ -605,7 +607,8 @@ def half(i):
     objs = objects(cells)
     at, cube_at = shapes(objs)
     (B / "kernel.inc").write_text(gen_kernel.generate())
-    (B / "menu.inc").write_text(menu.tables(L))
+    tints = [[GREEN] * 4 + [CYAN] * 6 + [GREEN] * 2, [GREEN if y < 3 or y > 8 else CYAN for y in range(12)]]
+    (B / "menu.inc").write_text(menu.tables(LEVELS, [CUBES[f] for f in (0, 2, 4, 6)], tints, rows)[i])
     src = (A / "src" / "musictest.s").read_text()
     a = src.index("music:  dec wait,x")
     (B / "player.inc").write_text(src[a:src.index("half:   .byte", a)].replace("music:  dec", "tick:   dec"))
