@@ -14,6 +14,7 @@ import xml.etree.ElementTree as ET
 import gb_rules
 import gen_kernel
 import menu
+import stella_guess
 import tia_song
 import tia_view
 from build_musictest import A, CC65, REPO, run
@@ -429,6 +430,8 @@ def shapes(objs):
                             hit += d < .46 or .7 < d < 1
                     b |= (hit >= 18) << 7 - xx
                 lines.append(b)
+            if lines[:3] == [0x10, 0x38, 0x24]:          # its tips a dot wider: see stella_guess.py
+                lines[0] = lines[11] = 0x18
         cube_at.append(len(cube) - 12)
         cube += lines[::-1] + [0] * 12
         core = (4, 10) if not f else (3, 9)
@@ -664,6 +667,7 @@ def main():
     """the cartridge, the labels of each half"""
     made = [half(i) for i in range(len(LEVELS))]
     rom = b"".join(r for r, _ in made)
+    assert stella_guess.joystick(rom) and not stella_guess.paddles(rom), ("Stella would plug in paddles", stella_guess.paddles(rom))
     out = A / "bin" / "pocketdash.a26"
     out.write_bytes(rom)
     print(out)

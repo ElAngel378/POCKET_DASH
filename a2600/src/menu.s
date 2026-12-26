@@ -215,10 +215,11 @@ mframe: lda #2
         eor #2
         ora mtmp                        ; not zero: the other level
         tax
-        lda INPT4
-        eor #$80
-        and #$80
-        sta mtmp                        ; the button
+        lda #$80                        ; the button. (`bit INPT4`, `bpl`: Stella looks for these to know that this is a
+        bit INPT4                       ; game for the joystick; without them it plugged in paddles)
+        bpl :+
+        lda #0
+:       sta mtmp
         txa
         ora mtmp
         ldy mheld
