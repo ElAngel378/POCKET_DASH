@@ -1,6 +1,7 @@
-; Pocket Dash for the Atari 2600: Dry Out. 16 KB cartridge (F6) with 128 bytes of RAM (SC).
-; Banks: 0 drawing (kernel.inc: tools/gen_kernel.py), 1 the frame, what is on screen, 2 music, 3 the level, the
-; player's rules (those of src/player.c and src/sp_draw.c: tools/check_hits.py), scrolling.
+; Pocket Dash for the Atari 2600. 32 KB cartridge (F4) with 128 bytes of RAM (SC). Assembled once for each level, HALF = 0
+; or 1 (tools/build_game.py, LEVELS); a half's banks: 0 drawing (kernel.inc: tools/gen_kernel.py), 1 the frame, what is on
+; screen, 2 music and the menu (menu.s), 3 the level, the player's rules (those of src/player.c and src/sp_draw.c:
+; tools/check_hits.py), scrolling. TALL: see LEVELS.
 ; Heights: the player's y (`cy`) counts Game Boy pixels down from map row 48, as the Game Boy's collision window; rows of
 ; blocks count from the ground up (0 = map row 63). The camera (`cam`) is in double lines (3 = 4 pixels).
         .p02
@@ -36,7 +37,10 @@ HMOVE = $2A
 INPT4 = $3C
 INTIM = $284
 TIM64T = $296
-BANK0 = $1FF6
+SWCHA = $280
+SWCHB = $282
+T1024T = $297
+BANK0 = $1FF4 + 4 * HALF
 
 
 ; ---- cartridge RAM: read at $F080, written at $F000
@@ -64,6 +68,7 @@ wreg = SCR + 127        ; the row with teeth below a ceiling, FF: none
 W = SCW - SCR           ; add this to write
 TOPCOL = $0E
 CUBEX = 40
+BOOTREST = 15
 
         .segment "ZEROPAGE"
 ptr:    .res 4          ; music (see musictest.s)
@@ -137,13 +142,15 @@ spk:    .res 1
 spm:    .res 1
 spc:    .res 1
 bb:     .res 6
+saved:  .res 1          ; the coins brought home, see menu.s
 ground = bb + 5
+many = spm
 kp = t0                 ; the picture: the player's colours
 
 ; ---- the same in every bank: the ways from one to another
 .macro common
-        sta BANK0 + 1           ; reset
-        jmp boot
+        sta $1FF6               ; reset: the first level's menu
+        jmp menuCold
         sta BANK0 + 2           ; +6: music
         jsr music
         sta BANK0 + 1
@@ -160,13 +167,16 @@ kp = t0                 ; the picture: the player's colours
         jsr update
         sta BANK0 + 1
         rts
-        .res $3A - 46, $FF
+        sta $1FFA - 4 * HALF    ; +46: the other level's menu
+        jmp menuSwitch
+        .res $3A - 52, $FF      ; (FFF4 - FFFB switch banks: no code there)
         .word $FFC0, $FFC0, $FFC0
 .endmacro
 doMusic = $FFC6
 doStart = $FFD0
 doDraw = $FFDA
 doUpdate = $FFE4
+doOther = $FFEE
         .segment "COMMON0"
         common
         .segment "COMMON1"
@@ -180,7 +190,11 @@ doUpdate = $FFE4
         .segment "KERNEL"
 shapes: .include "shapes.inc"           ; pages 1: GRP1 of the objects, 2: NUSIZ1, 3: the cube, 4: the player's colours,
         .include "tints.inc"            ; 5: the ship
+        .if TALL
+pitRow: .byte 10, 10, 10, 10, 9, 9, 9, 9, 0, 0, 0, 0
+        .else
 pitRow: .byte 10, 10, 10, 10, 9, 9, 9, 0, 0, 0, 0, 0
+        .endif
 draw:
         lda #>shapes
         sta gp+1
@@ -209,8 +223,9 @@ draw:
 ; ==================================================================== bank 1
         .segment "LOGIC"
         .include "screen.inc"           ; tables, each inside a page
-boot:   sei
-        cld
+boot:   lda #19                         ; from the menu, after VSYNC: this takes a frame without a picture
+        sta T1024T
+        ldy saved
         ldx #0
         txa
 @clear: dex
@@ -219,6 +234,9 @@ boot:   sei
         bne @clear
         dex
         txs
+        sty saved
+        lda #2
+        sta VBLANK
         ldx #$7F
         lda #0
 @ram:   sta SCW,x
@@ -231,6 +249,12 @@ boot:   sei
         jsr place
         jsr doStart
         jsr restart
+:       lda INTIM
+        bne :-
+        ldx #BOOTREST
+:       sta WSYNC
+        dex
+        bne :-
 
 frame:  lda #2
         sta WSYNC
@@ -241,7 +265,7 @@ frame:  lda #2
         sta WSYNC
         lda #0
         sta VSYNC
-        lda #42
+        lda #TIME1                      ; both waits together: 66 lines
         sta TIM64T
         inc frames
         lda dead
@@ -266,7 +290,7 @@ frame:  lda #2
         jsr build
         jsr doDraw
         sta WSYNC
-        lda #35                         ; to the middle of a line, away from its ends
+        lda #TIME2                      ; to the middle of a line, away from its ends
         sta TIM64T
         lda dead
         ora over
@@ -277,11 +301,16 @@ frame:  lda #2
         beq @dead
         cmp #150
         bcc @over
-        lda #0
-        sta over
-        lda #3
-        sta dead
-        bne @over
+        lda coins                       ; brought home; back to the menu
+        .if HALF
+        asl
+        asl
+        asl
+        .endif
+        ora saved
+        ora #$40 << HALF
+        sta saved
+        jsr doStart
 @dead:  dec dead                        ; the last two frames: the song's start, then the level's
         beq @again
         lda dead
@@ -290,8 +319,15 @@ frame:  lda #2
         jsr doStart
         jmp @over
 @again: jsr restart
-@over:  lda INTIM
-        bne @over
+@over:  lda SWCHB                       ; Select, Reset: the menu
+        and #3
+        cmp #3
+        beq :+
+        sta over
+        inc over
+        jsr doStart
+:       lda INTIM
+        bne :-
         sta WSYNC
         jmp frame
 
@@ -356,6 +392,7 @@ goOn:   lda pos
         jsr doUpdate                    ; blocks, spikes, scrolling
         lda dead
         bne @out
+        jsr turn
         lda spk
         sta held
         jsr camera
@@ -403,7 +440,7 @@ touch:  ldx tnext
         lda #0
         sta tused
 @no:    rts
-@jump:  .word cube-1, shipIn-1, gdown-1, gup-1, pad-1, orb-1, coin1-1, coin2-1, coin3-1
+@jump:  .word cube-1, shipIn-1, gdown-1, gup-1, pad-1, orb-1, coin1-1, coin2-1, coin3-1, shipHigh-1
 coin1:  lda #1
         bne coin
 coin2:  lda #2
@@ -415,11 +452,14 @@ coin:   ora coins
 cube:   lda #0
         sta ship
         beq used
-shipIn: bit ship
-        bmi used
-        lda #$80
+shipHigh:
+        lda #$80 | LIFT                 ; its corridor starts that far above the ground
+        bne :+
+shipIn: lda #$80
+:       bit ship
         sta ship
-        bne halve
+        bmi used
+        bpl halve
 gdown:  lda #0
         beq :+
 gup:    lda #$80
@@ -462,6 +502,39 @@ noTouch: rts
 forceLo: .byte <-1424, <-1984, <1424, <1984
 forceHi: .byte >-1424, >-1984, >1424, >1984
 
+; ---- the cube turns, or jumps
+turn:   lda held                        ; (on the ground?)
+        beq @turn
+        lda angle                       ; on to the next side
+        and #63
+        beq :+
+        lda angle
+        clc
+        adc #11
+        sta angle
+        and #63
+        cmp #11
+        bcs :+
+        lda #0
+        sta angle
+:       bit spk
+        bpl @done
+        bit ship
+        bmi @done
+        lda #<-1424
+        ldx #>-1424
+        bit flip
+        bpl :+
+        lda #<1424
+        ldx #>1424
+:       sta vyl
+        stx vyh
+@done:  rts
+@turn:  clc
+        lda angle
+        adc #5
+        sta angle
+        rts
 ; ---- gravity (include/player.h), then the move
 speed:  bit ship
         bmi @ship
@@ -572,7 +645,18 @@ camera: sec                             ; the player's top above the ground, dou
 :       cmp cam
         bcs @fit
         bcc @to
-@ship:  sec                             ; the ship: its place in the corridor
+@ship:  .if LIFT
+        sta t1
+        lda ship
+        and #$7F
+        sta t2
+        lda t1
+        sec
+        sbc t2
+        bcs :+
+        lda #0
+:       .endif
+        sec                             ; the ship: its place in the corridor
         sbc #12
         bcs :+
         lda #0
@@ -582,6 +666,10 @@ camera: sec                             ; the player's top above the ground, dou
         lsr
         clc
         adc t1
+        .if LIFT
+        clc
+        adc t2
+        .endif
 @to:    sec                             ; there, a half (6 at most, 1 at least) of the way
         sbc cam
         beq @fit
@@ -928,7 +1016,14 @@ build:  lda #NOTHING
         cmp #10
         bcs :+
         inc on
-:       lda frames
+:       .if TALL
+        lda frames                      ; the frame of the timetable (t1)
+        and #3
+        tax
+        lda bit4,x
+        sta t1
+        .endif
+        lda frames
         lsr
         bcs @down
         ldy on
@@ -945,11 +1040,19 @@ build:  lda #NOTHING
         iny
         bne @dn1
 
+        .if TALL
+bit4:   .byte 1, 2, 4, 8
+        .endif
 objBack: ldy t4
 objOut: rts
 
 object: lda (ot),y
         tax
+        .if TALL
+        lda tyWhen,x
+        and t1
+        beq objOut
+        .endif
         sec
         lda tyRow,x                     ; its band
         sbc base
@@ -968,7 +1071,7 @@ object: lda (ot),y
         sbc t3
         sta t0                          ; its first column on screen
         lda tyNum,x                     ; how many of it
-        sta t1
+        sta many
         lda tyCol,x
         sta spc
         lsr
@@ -984,7 +1087,7 @@ object: lda (ot),y
         sec
         sbc t2
         bpl @in
-@left:  dec t1                          ; the first one has left
+@left:  dec many                        ; the first one has left
         beq objBack
         inc t0
         clc
@@ -996,11 +1099,11 @@ object: lda (ot),y
         lda #10                         ; what fits on the right
         sec
         sbc t0
-        cmp t1
+        cmp many
         bcs :+
-        sta t1
+        sta many
 :       lda tyShape,x
-        ldy t1
+        ldy many
         clc
         adc times12-1,y
         ldx t5
@@ -1028,7 +1131,11 @@ object: lda (ot),y
 
 ; ==================================================================== bank 2
         .segment "MUSIC"
-musicStart:
+musicStart:                             ; (over: the way to the menu)
+        lda over
+        beq musicGo
+        jmp menuBack
+musicGo:
         ldx #2
 @ch:    lda starts,x
         sta ptr,x
@@ -1059,6 +1166,7 @@ music:  ldx #2
         .include "player.inc"           ; from musictest.s
 half:   .byte 0, 0, 1
         .include "song.inc"
+        .include "menu.s"
 
 ; ==================================================================== bank 3
         .segment "SPARE"
@@ -1126,11 +1234,29 @@ move:   ldy #0                          ; the two columns, as seen through 8 of 
         adc #16
         jsr below
         beq @front
+        .if TALL                        ; on a lower half: 8 pixels further down
+        lda t3
+        and #8
+        beq @whole
+        ldy t1                          ; (the first column that holds it decides)
+        lda lower,y
+        and bits,x
+        bne :+
+        ldy t2
+:       lda upper,y
+        and bits,x
+        bne @whole
+        lda t3
+        and #$F0
+        sec
+        sbc #8
+        jmp @stand
+@whole: .endif
         lda t3
         and #$F0
         sec
         sbc #16
-        sta cy
+@stand: sta cy
         lda #0
         sta yf
         sta vyl
@@ -1204,38 +1330,8 @@ move:   ldy #0                          ; the two columns, as seen through 8 of 
         lda #$80
         jsr spikes
         bne @die
-        ; turn, jump
-        lda ground
-        beq @turn
-        lda angle                       ; on to the next side
-        and #63
-        beq :+
-        lda angle
-        clc
-        adc #11
-        sta angle
-        and #63
-        cmp #11
-        bcs :+
-        lda #0
-        sta angle
-:       bit spk
-        bpl @done
-        bit ship
-        bmi @done
-        lda #<-1424
-        ldx #>-1424
-        bit flip
-        bpl :+
-        lda #<1424
-        ldx #>1424
-:       sta vyl
-        stx vyh
-@done:  rts
-@turn:  clc
-        lda angle
-        adc #5
-        sta angle
+        lda ground                      ; (goOn turns the cube and jumps)
+        sta held
         rts
 @die:
 die:    lda #45
@@ -1273,8 +1369,16 @@ spikes: sta spx                         ; column Y: not zero if one kills
         ldx #0
         jsr @kind
         bne @out
+        .if TALL
+        ldx small,y
+        lda smallSort,x
+        sta spm
+        lda smallBits,x
+        ldx spm
+        .else
         ldx smallKind,y
         lda small,y
+        .endif
 @kind:  and spr
         beq @out
         sta spc
@@ -1344,6 +1448,19 @@ scroll: lda #1
         bpl @bits                       ; the pit: teeth, then a dark floor
         ldy #2
         txa
+        .if TALL
+        ; big ones: the middle two of 4 dots, small ones: every other
+        lda cflag
+        and #$20
+        beq :+
+        inx
+        txa
+        dex
+        and #2
+        lsr
+        bpl @tooth
+:       txa
+@tooth: .endif
         lsr
         bcc @bits
         iny
@@ -1363,9 +1480,25 @@ scroll: lda #1
         iny
 :       bit cflag
         bvc @bits
+        .if TALL                        ; small ones every other dot
+        lda cflag
+        and #$10
+        beq :+
         lda sub
         lsr
         bcc @bits
+        bcs @hang
+:       lda sub                         ; big ones: the row itself all 4 dots wide, row 9 the middle two
+        clc
+        adc #1
+        and #2
+        beq @hang
+        ldy #1
+@hang:  .else
+        lda sub
+        lsr
+        bcc @bits
+        .endif
         sec
         lda wreg
         sbc base
@@ -1378,6 +1511,63 @@ scroll: lda #1
         bne @bits
 :       inc t1
 @bits:  sty t2
+        .if TALL                        ; rows 0 - 7 in two rounds (shorter, 60 cycles more), then the other three
+        ldx #0
+@round: .repeat 4, I
+        lsr t0
+        lda pfP2R+I,x
+        ror
+        sta pfP2R+W+I,x
+        lda pfP1R+I,x
+        rol
+        sta pfP1R+W+I,x
+        lda pfP0R+I,x
+        ror
+        sta pfP0R+W+I,x
+        and #8
+        cmp #8
+        lda pfP2L+I,x
+        ror
+        sta pfP2L+W+I,x
+        lda pfP1L+I,x
+        rol
+        sta pfP1L+W+I,x
+        lda pfP0L+I,x
+        ror
+        sta pfP0L+W+I,x
+        .endrepeat
+        cpx #4
+        beq @three
+        ldx #4
+        jmp @round
+@three: .repeat 3, J
+        .if J = 0
+        lsr t1
+        .else
+        lsr t2
+        .endif
+        lda pfP2R+8+J
+        ror
+        sta pfP2R+W+8+J
+        lda pfP1R+8+J
+        rol
+        sta pfP1R+W+8+J
+        lda pfP0R+8+J
+        ror
+        sta pfP0R+W+8+J
+        and #8
+        cmp #8
+        lda pfP2L+8+J
+        ror
+        sta pfP2L+W+8+J
+        lda pfP1L+8+J
+        rol
+        sta pfP1L+W+8+J
+        lda pfP0L+8+J
+        ror
+        sta pfP0L+W+8+J
+        .endrepeat
+        .else
         .repeat 11, I
         .if I < 8
         lsr t0
@@ -1407,13 +1597,20 @@ scroll: lda #1
         ror
         sta pfP0L+W+I
         .endrepeat
+        .endif
         rts
 column: ldy #0                          ; column rcol: its blocks from the bottom row on screen up
         lda (rp),y
         tax
+        .if TALL
+        lda flags,x
+        sta cflag
+        lda drawHi,x
+        .else
         lda drawHi,x                    ; (bits 7 and 6: its flags; no blocks that high)
         sta cflag
         and #$3F
+        .endif
         sta cin+1
         lda drawLo,x
         ldx base
@@ -1470,8 +1667,14 @@ tasks:  lda fresh
         jmp pits
 :       inc did
         ldx wreg
+        .if TALL
+        lda #$40
+        ldy #6
+        jsr spec2
+        .else
         lda #0
         jsr spec
+        .endif
         ldx #9
         jsr row
         lda #$80
@@ -1543,19 +1746,21 @@ newRow: and #15                         ; the row that came in, a frame later
         cpx wreg
         bne :+
         lda #$40
-:       ldy #5
+:       ldy #5 + 10 * TALL
         jsr spec2
         ldx spx
         jmp row
 
 ; ---- row X on screen anew: blocks where the map has them in row t1 / t2 (bits), spc where the flags spm are set
+        .if !TALL
 spec:   ldy #0
+        .endif
 spec2:  sta spm                         ; row X of the map; A: flags, Y: 4 dots
         sty spc
         lda #0
         sta t1
         sta t2
-        cpx #14
+        cpx #14 + 2 * TALL
         bcs @high
         cpx #8
         bcs :+
@@ -1584,11 +1789,36 @@ row:    stx spy
         lda drawHi,x
         and t2
         bne @full
+        .if TALL
+        lda flags,x
+        and spm
+        beq :+
+        lda flags,x
+        bit spm
+        bpl @hangs
+        and #$20                        ; the pit's middle: big spikes there?
+        beq @same
+        lda spc
+        cmp #5
+        bne :+
+        lda #6
+        bne :+
+@hangs: and #$10                        ; small ones below a ceiling: every other dot, nothing in row 9
+        beq @same
+        lda spc
+        eor #6
+        beq :+
+        lda #5
+        bne :+
+@same:  lda spc
+        bne :+
+        .else
         lda drawHi,x
         and spm
         beq :+
         lda spc
         bne :+
+        .endif
 @full:  lda #15
 :       sta t0
         tya

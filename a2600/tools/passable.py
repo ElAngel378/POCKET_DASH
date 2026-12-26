@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
-"""A way through the whole level: found with gb_rules.py, then played by the ROM itself, picture, music and all.
-Every frame has to have 262 lines, the player has to arrive, the music has to be DryOut.fur."""
+"""A way through each whole level: found with gb_rules.py, then played by the ROM itself, picture, music and all.
+Every frame has to have 262 lines, the player has to arrive, the music has to be the song.
+
+    python a2600/tools/passable.py [level 0, 1]"""
+import sys
+
 import build_game
 import gb_rules
 import tia_song
-from tia_view import View
+from tia_view import View, start
 
 
-def search():
-    """the frames with the button held"""
+def search(high=False):
+    """the frames with the button held; high: Stereo Madness's last ship part on its upper way"""
     p = gb_rules.Player(build_game.collision(), sorted(gb_rules.things()), gb_rules.ATARI)
     keep = "x y v flipped ship last buffered ground dead".split()
     end = (build_game.COLS - 10) * 16
@@ -42,7 +46,7 @@ def search():
                 st = tuple(getattr(p, k) for k in keep), frozenset(p.used)
                 todo.append((st, n, (way, n, not fire), not fire))
             p.step(fire)
-            if p.dead:
+            if p.dead or high and p.x > 800 * 16 and p.y > 104 << 8:
                 if p.x > best:
                     best = p.x
                 break
@@ -51,10 +55,11 @@ def search():
     return None
 
 
-def play(rom, lab, held):
+def play(rom, lab, held, level):
     """the ROM, frame by frame: lines per frame, the time left in both halves, the music"""
     held = set(held)
     m = View(rom)
+    start(m, level)
     g = lambda n: m.ram[lab[n] - 128]
     read, left, asked = m.rd, {}, [None]
 
@@ -62,9 +67,7 @@ def play(rom, lab, held):
         if a == 0x284:
             if asked[0] != m.t_at:
                 asked[0] = m.t_at
-                left[m.t_val] = min(left.get(m.t_val, 9999), m.t_val * 64 - (m.cyc - m.t_at))
-            if m.t_val * 64 < m.cyc - m.t_at:
-                return 0
+                left[m.t_val] = min(left.get(m.t_val, 9999), (m.t_val - 1) * 64 - (m.cyc - m.t_at))
         return read(a)
     m.rd = rd
     n, sound, now, lines = 0, [], bytearray(6), set()
@@ -79,7 +82,7 @@ def play(rom, lab, held):
         if n > 3:
             lines.add(m.frames[-1] - m.frames[-2])
     print(f"the ROM: {n} frames, {'arrives' if g('over') else 'CRASHES'}, lines per frame {lines}, least time left {left}")
-    song = [(a[0], b[0], a[1], b[1], a[2], b[2]) for a, b in zip(*tia_song.frames(build_game.A / "music" / "DryOut.fur"))]
+    song = [(a[0], b[0], a[1], b[1], a[2], b[2]) for a, b in zip(*tia_song.frames(build_game.A / "music" / f"{build_game.L['song']}.fur"))]
     heard = lambda t: tuple(v if i > 3 or t[4 + i % 2] else 0 for i, v in enumerate(t))
     wrong = min(sum(heard(s) != heard(w) for s, w in zip(sound[o:n], song)) for o in range(6))
     print(f"music: {wrong} of {n} frames differ from the song")
@@ -87,10 +90,15 @@ def play(rom, lab, held):
 
 
 def main():
-    rom, lab = build_game.main()
-    held, p = search()
-    print(f"a way: {len(held)} frames with the button down, {len(p.used)} things touched")
-    return not play(rom, lab, held)
+    rom, labs = build_game.main()
+    ok = True
+    for i in map(int, sys.argv[1:] or range(len(labs))):
+        build_game.use(i)
+        held, p = search()
+        print(f"{build_game.L['key']}, a way: {len(held)} frames with the button down, {len(p.used)} things touched")
+        (build_game.B / "way.txt").write_text(repr(held))
+        ok &= play(rom, labs[i], held, i)
+    return not ok
 
 
 if __name__ == "__main__":

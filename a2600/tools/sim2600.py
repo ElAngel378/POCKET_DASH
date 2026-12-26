@@ -4,29 +4,30 @@ WR = {}
 
 class Sim:
     def __init__(self, rom, joy=0xFF):
+        self.first = 0x1FF4 if len(rom) == 32768 else 0x1FF6             # the bank switches: F4 or F6
         self.rom, self.bank, self.ram = rom, 3, bytearray(128)
         self.a = self.x = self.y = 0
         self.s, self.n, self.z, self.c, self.v, self.d = 0xFF, 0, 0, 0, 0, 0
         self.cyc = 0
-        self.t_at, self.t_val = 0, 0
+        self.t_at, self.t_val, self.t_len = 0, 0, 64
         self.joy, self.tia, self.frames, self.aud = joy, bytearray(64), [], []
-        self.latch = None
+        self.latch, self.switches = None, 255
         self.worst = 0                                   # latest WSYNC cycle in a line
         self.pc = self.rd(0xFFFC) | self.rd(0xFFFD) << 8
 
     def rd(self, a):
         a &= 0x1FFF
         if a & 0x1000:
-            if 0x1FF6 <= a <= 0x1FF9:
-                self.bank = a - 0x1FF6
+            if self.first <= a <= 0x1FF9 + (self.first == 0x1FF4) * 2:
+                self.bank = a - self.first
             return self.rom[self.bank * 4096 + (a & 4095)]
         if a & 0x280 == 0x80:
             return self.ram[a & 127]
         if a & 0x280 == 0x280:
             if a & 7 == 4:
-                left = self.t_val * 64 - (self.cyc - self.t_at) + 63
-                return left // 64 & 255 if left >= 0 else 255
-            return self.joy if a & 7 == 0 else 255
+                k, e = self.t_len, self.cyc - self.t_at      # (as Stella: N - 1 at once, 0 after N - 1 steps; then fast)
+                return self.t_val - 1 - e // k if e < self.t_val * k else self.t_val * k - 1 - e & 255
+            return self.joy if a & 7 == 0 else self.switches if a & 7 == 2 else 255
         return 0x80 if a & 15 == 12 else 0               # INPT4: not pressed
 
     def wr(self, a, v):
@@ -36,8 +37,8 @@ class Sim:
         elif a & 0x280 == 0x80:
             self.ram[a & 127] = v
         elif a & 0x280 == 0x280:
-            if a == 0x296:
-                self.t_val, self.t_at = v, self.cyc
+            if a in (0x296, 0x297):
+                self.t_val, self.t_at, self.t_len = v, self.cyc, 64 if a == 0x296 else 1024
         else:
             r = a & 63
             if r == 2:

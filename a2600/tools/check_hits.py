@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Does the player land, crash, jump, fly and touch things exactly where the Game Boy's does? The ROM's own `goOn` runs
 through the whole level several times with random buttons and random pushes up and down, never dying; after every frame
-its state is compared with gb_rules.py's (the Game Boy's rules point by point). Two of 57,252 frames differ, both only
-after a push: a speed of exactly 1792 (never reached by falling), and a push 15 pixels deep into a ceiling."""
+its state is compared with gb_rules.py's (the Game Boy's rules point by point). Of about 118,000 frames in
+both levels 16 differ, all after a push: a speed of exactly 1792 (never reached by falling), a push deep into a ceiling."""
 import random
+import sys
 
 import build_game
 import gb_rules
-from tia_view import View
+from tia_view import View, start
 
 END = 0xF0F0                                             # a return address nothing uses
 
@@ -18,7 +19,7 @@ class Game:
         self.m = View(rom)
         names = "coins stage buff base12 gbright wreg".split()               # (game.s: in the cartridge's RAM)
         self.lab = lab | {n: 0xF0FA + i for i, n in enumerate(names)}
-        self.m.frame(), self.m.frame()
+        start(self.m, build_game.LEVELS.index(build_game.L))
 
     def __getitem__(self, n):
         a = self.lab[n]
@@ -43,7 +44,7 @@ class Game:
 
     def step(self, fire):
         m = self.m
-        m.bank, m.s, m.pc, m.fire = 1, 0xFD, self.lab["goOn"], fire
+        m.bank, m.s, m.pc, m.fire = build_game.LEVELS.index(build_game.L) * 4 + 1, 0xFD, self.lab["goOn"], fire
         m.ram[0x7E], m.ram[0x7F] = END - 1 & 255, END - 1 >> 8
         m.low = 255
         c = m.cyc
@@ -58,7 +59,14 @@ def g16(hi, lo):
 
 
 def main():
-    rom, lab = build_game.main()
+    rom, labs = build_game.main()
+    return any([level(rom, labs[i], i) for i in map(int, sys.argv[1:] or range(len(labs)))])
+
+
+def level(rom, lab, i):
+    build_game.use(i)
+    print(build_game.L["key"])
+    dry = not i
     cells, things = build_game.collision(), sorted(gb_rules.things())
     rnd = random.Random(1)
     count = {k: 0 for k in ("frames", "crashes", "landings", "ship", "flipped", "touches", "worst")}
@@ -74,12 +82,12 @@ def main():
                 g.put(min(max(y + rnd.randrange(-60, 60) * 256, 2048), 240 * 256), rnd.randrange(-1424, 1700), fl, sh)
             if rnd.random() < .004:
                 y, v, fl, sh = g.state()
-                g.put(y, v, not fl if g.x // 16 < 290 else fl, sh)
+                g.put(y, v, not fl if dry and g.x // 16 < 290 else fl, sh)
             p.y, p.v, p.flipped, p.ship = g.state()
-            if p.flipped and g.x // 16 > 440:            # (the ship never flies upside down)
+            if dry and p.flipped and g.x // 16 > 440:            # (the ship never flies upside down)
                 p.flipped = False
                 g.put(p.y, p.v, False, p.ship)
-            if p.ship and g.x // 16 > 712:               # (nor does it get past its last portal)
+            if dry and p.ship and g.x // 16 > 712:               # (nor does it get past its last portal)
                 p.ship = False
                 g.put(p.y, p.v, p.flipped, False)
             if p.y < 0:

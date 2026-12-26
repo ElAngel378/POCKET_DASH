@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dry Out by the Game Boy's rules (src/player.c player_update, src/sp_draw.c touch_object: cube and ship), point by
+"""A level by the Game Boy's rules (src/player.c player_update, src/sp_draw.c touch_object: cube and ship), point by
 point: what the 2600's code is compared with (check_hits.py). Run alone it checks itself against a run recorded on
 the GBC (ngpc/tools/compare.py's gbc_dryout.txt).
 
@@ -38,7 +38,7 @@ class Player:
 
     def solid(self, x, y):
         c = self.at(x, y)
-        return c in WIDE or c == 5 and y & 15 < 8
+        return c in WIDE or c == 5 and y & 15 < 8 or c == 6 and y & 15 >= 8
 
     def touch(self, fire):
         px, py = self.x + 1, (self.y >> 8) + 1
@@ -105,7 +105,8 @@ class Player:
         if v >= 0:
             foot = (y >> 8) + 16
             if any(self.solid(x + o, foot) for o in (0, 7, 15)) and (not self.flipped or self.ship):
-                y, v = (foot & ~15) - 16 << 8, 0
+                first = next(self.at(x + o, foot) for o in (0, 7, 15) if self.solid(x + o, foot))
+                y, v = (foot & ~15) - 16 + 8 * (first == 6) << 8, 0
                 if not self.flipped:
                     self.ground, self.buffered = True, False
         if v < 0:
@@ -125,9 +126,10 @@ class Player:
 
 
 def things():
-    from build_game import REPO
+    import build_game
+    key = build_game.L["key"]
     names = {0: "cube", 1: "ship", 8: "down", 9: "up", 10: "pad", 11: "orb", 7: "coin", 26: "coin", 27: "coin"}
-    text = (REPO / "src" / "sprites" / "dryout_sprites.c").read_text().split("dryout_sp[] = {")[1].split("};")[0]
+    text = (build_game.REPO / "src" / "sprites" / f"{key}_sprites.c").read_text().split(f"{key}_sp[] = {{")[1].split("};")[0]
     return [(int(x), int(y), names[int(o)]) for x, y, o in re.findall(r"\{(\d+), (\d+), (\d+)\}", text) if int(o) in names]
 
 

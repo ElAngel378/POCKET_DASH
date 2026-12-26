@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Build a2600/bin/dryout.a26, Dry Out.
+"""Build a2600/bin/pocketdash.a26: a menu, Dry Out and Stereo Madness. 32 KB (F4) with 128 bytes of RAM (SC).
 
     python a2600/tools/build_game.py
 
-The level comes from the Game Boy game's own files (levels/), the song from a2600/music/DryOut.fur."""
+A level has half of the cartridge to itself: src/game.s is assembled once for each. The levels come from the Game Boy
+game's own files (levels/), the songs from a2600/music."""
+import functools
 import json
 import math
 import re
@@ -11,13 +13,32 @@ import xml.etree.ElementTree as ET
 
 import gb_rules
 import gen_kernel
+import menu
 import tia_song
 import tia_view
 from build_musictest import A, CC65, REPO, run
 
-B = A / "build"
-COLS = 841                                               # the map's columns
+# tall: long rows of big spikes, drawn by the playfield (below a ceiling, on the ground); half blocks in the lower half
+# of a cell; objects that share a row by a timetable
+LEVELS = [
+    {"key": "dryout", "song": "DryOut", "name": ("DRY", "OUT"), "tall": 0, "sky": 0x40,
+     "deco": {"10044": "ball", "10045": "ball", "10046": "chain"}},
+    {"key": "stereomadness", "song": "StereoMadness", "name": ("STEREO", "MADNESS"), "tall": 1, "sky": 0x80,
+     "deco": {"6145": "ball", "6146": "ball", "6148": "ball", "6147": "hang", "6163": "hang"}},
+]
 CUBEX = 40
+L = B = COLS = None                                      # the level at hand, its build folder, its columns
+
+
+def use(i):
+    global L, B, COLS
+    L = LEVELS[i]
+    B = A / "build" / L["key"]
+    B.mkdir(parents=True, exist_ok=True)
+    COLS = (REPO / "levels" / "level_data" / f"{L['key']}.bin").stat().st_size // 64
+
+
+use(0)
 
 
 def rows(name, vals, per=16):
@@ -27,11 +48,12 @@ def rows(name, vals, per=16):
 
 
 # ---------------------------------------------------------------- the level
-def collision():
+@functools.cache
+def cells_of(key):
     """[column][row 0-63]: src/level_collision.c kinds, as the Game Boy build made them"""
     data = REPO / "levels" / "level_data"
-    raw = (data / "dryout.bin").read_bytes()
-    novel = json.loads((data / "dryout_novel.json").read_text())
+    raw = (data / f"{L['key']}.bin").read_bytes()
+    novel = json.loads((data / f"{L['key']}_novel.json").read_text())
     names = {n: int(v, 16) for n, v in re.findall(r"#define (COL_\w+)\s+(0x[0-9A-Fa-f]+)",
                                                   (REPO / "include" / "collision.h").read_text())}
     table = None
@@ -47,17 +69,27 @@ def collision():
     return [[table[raw[x * 64 + r]] for r in range(64)] for x in range(COLS)]
 
 
+def collision():
+    return cells_of(L["key"])
+
+
 # spikes as src/player.c has them (spike_shape): where in its cell each kind kills, x and y from - to
 SPIKES = {8: ((4, 8), (4, 11)), 0x10: ((5, 7), (11, 15)), 0x17: ((0, 15), (11, 15)),
           0x34: ((2, 5), (8, 15)), 0x35: ((10, 12), (8, 15)), 0x11: ((5, 7), (0, 5))}
 OUTER, MIDDLE = ((3, 12), (3, 14)), ((6, 15), (8,))      # the cube's points: x, y
 
 
+def spikes():
+    """the kinds this level has"""
+    here = {v for col in collision() for v in col} | {8, 0x10}
+    return [k for k in SPIKES if k in here]
+
+
 def spike_tables():
     """game.s spikes: per kind and y (x) of the cube in its row (column), which points can hit: 1, 2 the outer ones
     in the upper, lower row, 4, 8 the middle ones; x: 10, 20 outer, middle ones in the first column, 40, 80 in the second"""
-    at = [0] * 128
-    for k, ((x0, x1), (y0, y1)) in enumerate(SPIKES.values()):
+    at = [0] * 16 * len(spikes())
+    for k, ((x0, x1), (y0, y1)) in enumerate(SPIKES[k] for k in spikes()):
         for p in range(16):
             for bit, (px, py) in ((1, OUTER), (4, MIDDLE)):
                 for q in py:
@@ -71,8 +103,9 @@ def spike_tables():
 
 ROWS = range(48, 64)                                     # the map rows the game knows
 WINDOWS = (48, 52, 56)                                   # ... and sees 8 of at a time
-SOLID = (5, 7, 9)
+SOLID = (5, 6, 7, 9)                                     # 5 the upper half, 6 the lower half
 PIT = 0x100                                              # small spikes (0x10) that look like a pit
+TALL, TEETH, SPRITE = 0x200, 0x400, 0x800                # `tall` levels, added to a spike: how it is drawn
 
 
 def level(cells):
@@ -83,34 +116,55 @@ def level(cells):
         col = [v if v not in (0x0A, 0x0B) else 0 for v in cells[x][48:]]
         if x in as_pit:
             col[15] = PIT
+        if L["tall"]:
+            for i, v in enumerate(col):
+                if v in (8, 0x11):
+                    k = long_rows(cells).get((15 - i, x))
+                    col[i] |= {"floor": TALL, "ceiling": TEETH, None: SPRITE if v == 0x11 else 0}[k]
         ids.append(find.setdefault(tuple(col), len(find)))
     views, view = {}, [[], [], []]                       # (solid upper half, lower half, hazards, small ones, their kind)
-    lo, hi = [], []
+    lo, hi, flags = [], [], []
     for col in find:
-        draw = sum(1 << 15 - i for i, v in enumerate(col) if v in SOLID)
+        draw = sum(1 << 15 - i for i, v in enumerate(col) if v in SOLID and (v != 6 or not L["tall"]))
         lo.append(draw & 255)
-        draw &= 0x3FFF                                   # (the two top rows never come on screen)
-        hi.append(draw >> 8 | 0x80 * (col[15] in (0x17, PIT)) | 0x40 * (0x11 in col))
+        if L["tall"]:
+            hi.append(draw >> 8)
+            flags.append(0x80 * (col[15] in (0x17, PIT) or col[15] & TALL > 0) | 0x40 * any(v & TEETH for v in col) |
+                         0x10 * (TEETH | 0x11 in col) |
+                         0x20 * (col[15] & TALL > 0))
+        else:
+            draw &= 0x3FFF                               # (the two top rows never come on screen)
+            hi.append(draw >> 8 | 0x80 * (col[15] in (0x17, PIT)) | 0x40 * (0x11 in col))
         for w, top in enumerate(WINDOWS):
-            c = col[top - 48:top - 40]
+            c = [v if v == PIT else v & 255 for v in col[top - 48:top - 40]]
+            if 0x10 in c and 0x11 in c:                  # only one kind fits: five of the teeth in the long rows do not kill
+                assert L["tall"]
+                c = [0 if v == 0x11 else v for v in c]
             up, low, haz, small, kind = 0, 0, 0, 0, set()
             for i, v in enumerate(c):
-                up |= (v in SOLID) << i
-                low |= (v in (7, 9)) << i
+                up |= (v in (5, 7, 9)) << i
+                low |= (v in (6, 7, 9)) << i
                 haz |= (v == 8) << i
                 if v and v not in SOLID and v != 8:
                     small |= 1 << i
                     kind.add(0x10 if v == PIT else v)
             assert len(kind) < 2, (col, kind)
-            k = list(SPIKES).index(kind.pop()) * 16 if kind else 0
+            k = spikes().index(kind.pop()) * 16 if kind else 0
             view[w].append(views.setdefault((up, low, haz, small, k), len(views)))
-    assert not any(5 in cells[x][48:] for x in range(290, COLS)), "a half block where gravity is upwards"
+    assert L["tall"] or not any(5 in cells[x][48:] for x in range(290, COLS)), "a half block where gravity is upwards"
     print(f"{len(find)} different columns, {len(views)} different views")
-    text = rows("drawLo", lo) + rows("drawHi", hi)
+    text = rows("drawLo", lo) + rows("drawHi", hi) + (rows("flags", flags) if L["tall"] else "")
     text += "".join(rows(f"window{w}", v) for w, v in enumerate(view))
-    text += "".join(rows(n, v) for n, v in zip(("upper", "lower", "hazard", "small", "smallKind"), zip(*views)))
+    if L["tall"]:                                        # the small ones and their kind: one table, by a few pairs
+        pairs = sorted({v[3:] for v in views})
+        text += rows("smallBits", [p[0] for p in pairs]) + rows("smallSort", [p[1] for p in pairs])
+        text += "".join(rows(n, v) for n, v in zip(("upper", "lower", "hazard", "small"),
+                                                   zip(*((*v[:3], pairs.index(v[3:])) for v in views))))
+    else:
+        text += "".join(rows(n, v) for n, v in zip(("upper", "lower", "hazard", "small", "smallKind"), zip(*views)))
     # stretches of teeth below a ceiling
-    rowsOf = [next((63 - r for r in range(48, 64) if cells[x][r] == 0x11), None) for x in range(COLS)]
+    rowsOf = [next((63 - r for r in range(48, 64) if (long_rows(cells).get((63 - r, x)) == "ceiling" if L["tall"] else
+                                                      cells[x][r] == 0x11)), None) for x in range(COLS)]
     spans, x = [], 0
     marks = [x for x in range(COLS) if rowsOf[x] is not None]
     for x in marks:
@@ -139,6 +193,32 @@ def steps(col, *names_rows):
     return rows(col, [o[0] for o in out]) + "".join(rows(n, [o[1 + i] for o in out]) for i, n in enumerate(names))
 
 
+def long_rows(cells, memo={}):
+    """`tall` levels: {(row from the ground up, column): "floor" or "ceiling"}, spikes the playfield draws"""
+    if L["key"] in memo:
+        return memo[L["key"]]
+    out, taken = {}, []
+    runs = []
+    for r in range(48, 64):
+        for kind in (8, 0x11):
+            x = 0
+            while x < COLS:
+                n = 0
+                while x + n < COLS and cells[x + n][r] == kind:
+                    n += 1
+                if n > 3:
+                    runs.append((-n, x, r, cells[x][r - 1] in SOLID))
+                x += n + 1
+    for n, x, r, below in sorted(runs):
+        if below and r < 58 and all(r == q or x - n + 14 < a or b + 14 < x for a, b, q in taken):  # one row at a time, not with pits
+            taken.append((x, x - n, r))
+            out |= {(63 - r, x + i): "ceiling" for i in range(-n)}
+        elif not below and r == 63:
+            out |= {(0, x + i): "floor" for i in range(-n)}
+    memo[L["key"]] = out
+    return out
+
+
 def drawn_as_pit(cells):
     """columns of long rows of small spikes on the ground: like pits, the playfield draws them"""
     low = [cells[x][63] == 0x10 for x in range(COLS)]
@@ -158,6 +238,11 @@ def objects(cells):
                                     "left" if is_solid(at(x + 1, r)) else "right" if is_solid(at(x - 1, r)) else "up")
             elif v == 0x10 or 0x20 <= v < 0x3A:
                 found[63 - r, x] = "low"
+            elif L["tall"] and v in (6, 0x11):
+                found[63 - r, x] = "slab" if v == 6 else "high"
+    if L["tall"]:
+        for k in long_rows(cells):
+            found.pop(k, None)
     for x in drawn_as_pit(cells):
         del found[0, x]
     for r, x in sorted(found):                           # a spike between two halves of small ones: one picture
@@ -171,9 +256,12 @@ def objects(cells):
             k = found.get((r, x))
             n = 1
             if k:
-                while k not in ("left", "right", "trio") and n < 3 and found.get((r, x + n)) == k:
+                while k not in ("left", "right", "trio") and n < (6 if L["tall"] else 3) and found.get((r, x + n)) == k:
                     n += 1
-                objs.append((x, r, k, n))
+                most = 2 if k == "high" else 3           # (no room for a shape of three)
+                if n > most:                             # two objects that overlap: only their ends take turns
+                    objs.append((x + n - most, r, k, most))
+                objs.append((x, r, k, min(n, most)))
             x += n
     # portals, pads, orbs and coins
     coin = 0
@@ -193,15 +281,15 @@ def objects(cells):
     busy = {(r, x) for x, r, k, n in objs}
     # the antennas and chains (TMX sprites)
     deco = {}
-    root = ET.parse(REPO / "levels" / "chr_data" / "tmx" / "dryout.tmx").getroot()
+    root = ET.parse(REPO / "levels" / "chr_data" / "tmx" / f"{L['key']}.tmx").getroot()
     for o in root.iter("object"):
-        kind = {"10044": "ball", "10045": "ball", "10046": "chain"}.get(o.get("gid"))
+        kind = L["deco"].get(o.get("gid"))
         x, r = int(float(o.get("x"))) // 16, 27 - int(float(o.get("y"))) // 16   # its row, from the ground up
         if kind and x < COLS and 0 <= r < 16:
             deco[r, x] = kind
     kept = 0
     for (r, x), k in sorted(deco.items(), key=lambda d: d[0][1]):
-        near = any((r, x + d) in busy for d in range(-12, 13))
+        near = any((r, x + d) in busy for d in range(-12, 13)) or L["tall"] and long_rows(cells).get((r, x))
         if not near and at(x, 63 - r) not in SOLID:      # a decoration never makes a spike flicker
             objs.append((x, r, k, 1))
             busy.add((r, x))
@@ -220,6 +308,29 @@ def objects(cells):
 # an object: per double line (top first, 12; the first two stay empty: its colour comes after them) (left edge, right edge) from its middle:
 # GRP1 is 8 clocks, the middle after the 6th; the missile goes on from there, 1, 2, 4 or 8 wide
 WIDE = {0: 0, 3: 1, 4: 2, 6: 4, 10: 8}
+
+
+def timetable(objs):
+    """which of 4 frames each object is drawn in, so that all that share a row on screen get their turn"""
+    out = []
+    for i, a in enumerate(objs):
+        near = [j for j, b in enumerate(objs) if j != i and a[1] == b[1] and b[0] - a[0] - a[3] < 9 and a[0] - b[0] - b[3] < 9]
+        out.append(near)
+    when = [0] * len(objs)
+    for i in range(len(objs)):                           # everyone one frame, then what is left over
+        free = [f for f in range(4) if not any(when[j] >> f & 1 for j in out[i])]
+        assert free, objs[i]
+        when[i] = 1 << (2 if free[0] == 1 and 2 in free else free[0])
+    for again in range(3):
+        for i in range(len(objs)):
+            busy = 0
+            for j in out[i]:
+                busy |= when[j]
+            free = [f for f in range(4) if not (busy | when[i]) >> f & 1]
+            if free:
+                old = next(f for f in range(4) if when[i] >> f & 1)
+                when[i] |= 1 << (old ^ 2 if old ^ 2 in free else free[0])
+    return when
 
 
 def spike(widths, right=None):
@@ -266,6 +377,9 @@ KINDS = {                                                # shape, colour
     "orb": ([(g, 0) for g in (0, 0, 0x3C, 0x7E, 0xC3, 0xDB, 0xDB, 0xC3, 0x7E, 0x3C, 0, 0)], 0x1C),
     "coin0": (COIN, 3), "coin1": (COIN, 5), "coin2": (COIN, 9),
     "ball": ([(g, 0) for g in (0, 0, 0x06, 0x0F, 0x0F, 0x06, 0, 0x06, 0, 0x06, 0, 0x06)], 0xCC),
+    "hang": ([(g, 0) for g in (0, 0, 0x06, 0, 0x06, 0, 0x06, 0x0F, 0x0F, 0x06, 0, 0)], 0xCC),
+    "high": (spike([0, 0, 6, 6, 3, 2, 1] + [0] * 5), 0x0E),
+    "slab": ([(0, 0)] * 6 + [(0xFF, 8)] * 6, 0x5A),
     "chain": ([(g, 0) for g in (0, 0, 0x06, 0x09, 0x06, 0, 0x06, 0x09, 0x06, 0, 0x0F, 0x0F)], 0xCC),
 }
 COPIES = {1: 0, 2: 1, 3: 3}
@@ -273,9 +387,10 @@ COPIES = {1: 0, 2: 1, 3: 3}
 
 def shapes(objs):
     grp, nus, at, same = [0] * 12, [0] * 12, {}, {}
+    kinds = {k: KINDS[k] for k in KINDS if any(o[2] == k for o in objs)}
     # empty lines are shared: those at the end of one with those at the start of the next
     blank = lambda k: next((i for i, (g, _) in enumerate(reversed(KINDS[k][0])) if g), 12)
-    for k in sorted(KINDS, key=lambda k: -blank(k)):
+    for k in sorted(kinds, key=lambda k: -blank(k)):
         shape = KINDS[k][0]
         if (key := (tuple(shape), DOUBLE(k))) in same:
             at[k] = same[key]
@@ -284,14 +399,15 @@ def shapes(objs):
         while n and not grp[-1]:
             grp.pop(), nus.pop()
             n -= 1
-        same[key] = at[k] = len(grp)
-        for n in range(1, max((o[3] for o in objs if o[2] == k), default=1) + 1):
+        many = [o[3] for o in objs if o[2] == k]
+        same[key] = at[k] = len(grp) - 12 * (min(many) - 1)
+        for n in range(min(many), max(many) + 1):
             for g, w in reversed(shape):                 # Y counts down
                 # the missile shows when bit 4 of GRP1 is set (ENAM1 takes GRP1 / 8)
                 assert not w or g & 0x10, (k, g, w)
                 grp.append(g)
                 nus.append(5 if DOUBLE(k) else 7 if k == "trio" else ({0: 0, 1: 0, 2: 1, 4: 2, 8: 3}[w] << 4) | COPIES[n])
-    for g, (shape, _) in KINDS.items():
+    for g, (shape, _) in kinds.items():
         for v, w in shape:
             assert w or DOUBLE(g) or g == "trio" or not v & 0x10, (g, hex(v))
     # the cube, a square in a square, 8 angles of a quarter turn: 12 empty lines around each; its colours, a line each
@@ -370,11 +486,48 @@ def hue(rgb):
     return min((c for c in range(0x10, 0x100) if not c & 1), key=dist) & 0xF0
 
 
+def faded():
+    """the stages of a level by its own colours, the slow fades in steps"""
+    root = ET.parse(REPO / "levels" / "chr_data" / "tmx" / f"{L['key']}.tmx").getroot()
+    prop = lambda o, n: next((p.get("value") for p in o.iter("property") if p.get("name") == n), None)
+    rgb = lambda c: tuple(bytes.fromhex(c[3:]))
+    top = root.find("properties")
+    now = {"sky": rgb(prop(top, "BG colour")), "floor": rgb(prop(top, "Ground colour"))}
+    turns = {}
+    for o in root.iter("object"):
+        if o.get("gid") in ("6359", "6360"):
+            turns.setdefault(int(float(o.get("x"))) // 16, {})["sky" if o.get("gid") == "6359" else "floor"] = \
+                rgb(prop(o, "Colour")), float(prop(o, "Fade").split()[0])
+    out = []
+
+    def shown(c):                                        # Stella's reds are one step further
+        return {0x30: 0x40, 0x40: 0x50}.get(hue(c), hue(c))
+
+    def stage(x):
+        sky, floor = now["sky"], now["floor"]
+        h = shown(sky) if max(sky) > 24 else 0
+        light = "black" if not h else ["light", "light", "mid", "mid", "dark"][min(len(out), 4)] if x < 120 else "mid"
+        g = 0x04 if max(floor) < 30 else shown(floor) | (2 if max(floor) < 60 else 6)
+        if not out or out[-1][1:] != (h, light, h, g):
+            out.append((x, h, light, h, g))
+    stage(0)
+    for x, change in sorted(turns.items()):
+        was, n = dict(now), max(1, round(max(t for _, t in change.values()) * 1.2))
+        for i in range(1, n + 1):
+            for k, (c, _) in change.items():
+                now[k] = tuple(round(a + (b - a) * i / n) for a, b in zip(was[k], c))
+            stage(x + 7 + (i - 1) * 9)
+    print("colours:", [(x, hex(a), b, hex(g)) for x, a, b, _, g in out])
+    return out
+
+
 def stages():
     """the rest from the level's own colour changes, 7 columns ahead of the player: the right edge"""
+    if L["key"] != "dryout":
+        return faded()
     sky, floor = (0, 0, 0), (0, 0, 0)
     change = {}
-    root = ET.parse(REPO / "levels" / "chr_data" / "tmx" / "dryout.tmx").getroot()
+    root = ET.parse(REPO / "levels" / "chr_data" / "tmx" / f"{L['key']}.tmx").getroot()
     for o in root.iter("object"):
         c = next((p.get("value") for p in o.iter("property") if p.get("name") == "Colour"), None)
         x = int(float(o.get("x"))) // 16
@@ -415,6 +568,11 @@ def views():
     return "".join(rows(n, v) for n, v in zip(("viewTop", "viewYs", "viewStop", "viewGround"), zip(*out)))
 
 
+def lift(y):
+    """src/gameplay.c update_camera_y: how high above the ground a ship's corridor starts, in double lines"""
+    return max(0, (1024 - ((y - 40 & ~15) + 160)) * 3 // 4)
+
+
 KIND = {"cube": 0, "ship": 1, "down": 2, "up": 3, "pad": 4, "orb": 5, "coin": 6}
 
 
@@ -427,7 +585,7 @@ def touches():
                         "pad": (0, 15, 13, 3), "orb": (0, 16, -1, 18), "coin": (1, 15, 1, 15)}[what]
         x0, x1, y0, y1 = x + xo - 16, x + xo + w - 1, y + yo - 16, y + yo + h - 1
         assert y0 >= 0 and (not out or x0 > out[-1][0] + out[-1][1] + 8), (x, what)
-        out.append((x0 - CUBEX, x1 - x0 + 1, y0, min(y1 - y0 + 1, 255), KIND[what] + coin * (what == "coin")))
+        out.append((x0 - CUBEX, x1 - x0 + 1, y0, min(y1 - y0 + 1, 255), 9 if what == "ship" and lift(y + 768) else KIND[what] + coin * (what == "coin")))
         coin += what == "coin"
     out.append((0x7000, 1, 0, 1, 0))
     x, w, y, h, k = zip(*out)
@@ -435,17 +593,20 @@ def touches():
             rows("tkind", k))
 
 
-def main():
-    B.mkdir(exist_ok=True)
+def half(i):
+    """a level's 16 KB, its labels"""
+    use(i)
+    print(f"---- {L['key']}")
     cells = collision()
     map_text = level(cells)
     objs = objects(cells)
     at, cube_at = shapes(objs)
     (B / "kernel.inc").write_text(gen_kernel.generate())
+    (B / "menu.inc").write_text(menu.tables(L))
     src = (A / "src" / "musictest.s").read_text()
     a = src.index("music:  dec wait,x")
     (B / "player.inc").write_text(src[a:src.index("half:   .byte", a)].replace("music:  dec", "tick:   dec"))
-    regs = tia_song.frames(A / "music" / "DryOut.fur")
+    regs = tia_song.frames(A / "music" / f"{L['song']}.fur")
     # bank 3
     lums = [v for s in SETS.values() for v in (s + [s[-1]] * 24)[:24]]
     st = steps("stLo", "stSky", "stSet", "stBlock", "stGround",
@@ -455,12 +616,19 @@ def main():
         map_text + spike_tables() +
         rows("bits", [1 << i for i in range(8)] + [0, 0]) + rows("mirrorLo", rev) + rows("mirrorHi", [v << 4 for v in rev]))
     # bank 1
-    types = sorted({o[1:] for o in objs})
-    text = rows("obcol", [o[0] for o in objs] + [COLS + 100]) + rows("obtype", [types.index(o[1:]) for o in objs] + [0])
+    when = timetable(objs) if L["tall"] else [15] * len(objs)
+    print("objects by how many of 4 frames they show in:", [sum(f"{w:b}".count("1") == n for w in when) for n in (1, 2, 3, 4)])
+    typed = [(*o[1:], w) for o, w in zip(objs, when)]
+    types = sorted(set(typed))
+    text = rows("obcol", [o[0] for o in objs] + [COLS + 100]) + rows("obtype", [types.index(t) for t in typed] + [0])
     text += rows("tyRow", [t[0] for t in types]) + rows("tyShape", [at[t[1]] for t in types])
     text += rows("tyCol", [KINDS[t[1]][1] for t in types]) + rows("tyNum", [t[2] for t in types])
+    if L["tall"]:
+        text += rows("tyWhen", [t[3] for t in types])
     text += touches() + st + rows("shades", lums) + rows("blockShade", BLOCK[::-1])
+    text += f"TIME1 = {38 if L['tall'] else 43}\nTIME2 = {41 if L['tall'] else 36}\n"
     text += f"SPEED = 711\nENDX = {(COLS - 10) * 16 - CUBEX}\n"
+    text += f"LIFT = {max(lift(y) for x, y, what in gb_rules.things() if what == 'ship')}\n"
     text += rows("times12", (0, 12, 24)) + rows("cubeAt", cube_at) + views()
     text += rows("band", [i // 12 for i in range(120)]) + rows("band12", [12 * i + 12 for i in range(10)])
     text += rows("rightHm", [(-v & 15) << 4 for v in range(8)])
@@ -468,27 +636,40 @@ def main():
     lab = {f"slot{s}": 0 for s in gen_kernel.SLOTS} | {"stream": 0xF300}
     fly = next(i for i in range(200) if sum(min(k // 8, 7) for k in range(1, i + 1)) > 112)
     text += f"NOTHING = 0\nCUBENONE = 0\nCUBECOL = $CE\nCUBEHM = $E0\nCOINCOL = $1E\nFLIGHT = {fly}\n"
-    for _ in range(3):
-        pairs, starts, phr, data = tia_song.pack(regs, lab["stream"]) if lab["stream"] != 0xF300 or _ == 0 else song
-        song = pairs, starts, phr, data
+    at_ = None
+    for _ in range(4):
+        if at_ != lab["stream"]:
+            at_ = lab["stream"]
+            pairs, starts, phr, data = tia_song.pack(regs, at_)
         pad = pairs + [(0, 0)] * (tia_song.PAIRS - len(pairs))
         (B / "song.inc").write_text(
             f"starts: .word {starts[0]}, {starts[1]}\n" + rows("audc", (c for c, _ in pad)) +
             rows("audf", (f for _, f in pad)) + rows("phlo", (p & 255 for p in phr)) +
             rows("phhi", (p >> 8 for p in phr)) + rows("stream", data))
         (B / "screen.inc").write_text(text + slot_tables(lab))
-        run(CC65 / "ca65.exe", "-g", "-I", B, "-o", "g.o", A / "src" / "game.s")
-        run(CC65 / "ld65.exe", "-C", A / "src" / "game.cfg", "-Ln", "g.lbl", "-m", "g.map", "-o", "g.bin", "g.o")
-        lab = {l.split()[2][1:]: int(l.split()[1], 16) for l in (B / "g.lbl").read_text().splitlines()}
-    rom = (B / "g.bin").read_bytes()
+        key = L["key"]
+        run(CC65 / "ca65.exe", "-g", "-D", f"HALF={i}", "-D", f"TALL={L['tall']}", "-I", B, "-o", f"{key}.o", A / "src" / "game.s")
+        run(CC65 / "ld65.exe", "-C", A / "src" / "game.cfg", "-Ln", f"{key}.lbl", "-m", f"{key}.map", "-o", f"{key}.bin", f"{key}.o")
+        lab = {l.split()[2][1:]: int(l.split()[1], 16) for l in (A / "build" / f"{key}.lbl").read_text().splitlines()}
+    rom = (A / "build" / f"{key}.bin").read_bytes()
     assert len(rom) == 16384, len(rom)
-    out = A / "bin" / "dryout.a26"
-    out.write_bytes(rom)
-    for seg, size in re.findall(r"^(KERNEL|LOGIC|MUSIC|SPARE|ZEROPAGE)\s+\w+\s+\w+\s+(\w+)", (B / "g.map").read_text(), re.M):
-        print(f"{seg}: {int(size, 16)} bytes")
-    print(out)
+    assert at_ == lab["stream"]
+    print(", ".join(f"{seg} {int(size, 16)}" for seg, size in re.findall(
+        r"^(KERNEL|LOGIC|MUSIC|SPARE|ZEROPAGE)\s+\w+\s+\w+\s+(\w+)", (A / "build" / f"{key}.map").read_text(), re.M)),
+        "bytes (a bank: 3776)")
     return rom, lab
 
 
+def main():
+    """the cartridge, the labels of each half"""
+    made = [half(i) for i in range(len(LEVELS))]
+    rom = b"".join(r for r, _ in made)
+    out = A / "bin" / "pocketdash.a26"
+    out.write_bytes(rom)
+    print(out)
+    return rom, [lab for _, lab in made]
+
+
 if __name__ == "__main__":
-    main()
+    import build_game                                    # (the copy that gb_rules.py asks for the level)
+    build_game.main()

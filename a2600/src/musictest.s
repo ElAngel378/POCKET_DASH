@@ -102,7 +102,7 @@ frame:  lda #2
         sta WSYNC
         lda #0
         sta VSYNC
-        lda #43                 ; 37 lines
+        lda #44                 ; 37 lines
         sta TIM64T
 
         ldx #2
@@ -155,7 +155,7 @@ frame:  lda #2
 @drawn: sta WSYNC
         lda #2
         sta VBLANK
-        lda #33                 ; 29 lines
+        lda #34                 ; 29 lines
         sta TIM64T
 
         ldy song                ; joystick

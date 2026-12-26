@@ -53,6 +53,22 @@ class View(Sim):
         return log
 
 
+def start(m, level):
+    """through the menu into a level"""
+    m.fire, m.joy = False, 0xFF
+    for _ in range(6):
+        m.frame()
+    for _ in range(level):                               # the stick to the right
+        for m.joy in (0x7F, 0xFF):
+            for _ in range(4):
+                m.frame()
+    m.fire = True
+    while m.t_len != 1024:                               # the level's first instructions
+        m.step()
+    m.fire = False
+    m.frame()
+
+
 def follow(log, state):
     """a frame that is not looked at: only what it leaves behind"""
     r = state.setdefault("r", bytearray(64))
