@@ -1,5 +1,8 @@
-; Pocket Dash for the Atari 2600: Dry Out, graphics test. 16 KB cartridge (F6) with 128 bytes of RAM (SC).
-; Banks: 0 drawing (kernel.inc: tools/gen_kernel.py), 1 the game and the level, 2 music, 3 free.
+; Pocket Dash for the Atari 2600: Dry Out. 16 KB cartridge (F6) with 128 bytes of RAM (SC).
+; Banks: 0 drawing (kernel.inc: tools/gen_kernel.py), 1 the frame, what is on screen, 2 music, 3 the level, the
+; player's rules (those of src/player.c and src/sp_draw.c: tools/check_hits.py), scrolling.
+; Heights: the player's y (`cy`) counts Game Boy pixels down from map row 48, as the Game Boy's collision window; rows of
+; blocks count from the ground up (0 = map row 63). The camera (`cam`) is in double lines (3 = 4 pixels).
         .p02
 VSYNC = $00
 VBLANK = $01
@@ -35,30 +38,29 @@ INTIM = $284
 TIM64T = $296
 BANK0 = $1FF6
 
+
 ; ---- cartridge RAM: read at $F080, written at $F000
 SCR = $F080
 SCW = $F000
-PFROWS = 9              ; rows 0 (bottom) - 6; 7, 8: the bottom row's middle and lowest part (pits)
+PFROWS = 11             ; rows on screen 0 (bottom) - 8; 9, 10: see `have`
 pfP0L = SCR
-pfP1L = SCR + 9
-pfP2L = SCR + 18
-pfP0R = SCR + 27
-pfP1R = SCR + 36
-pfP2R = SCR + 45
-wP0L = SCW
-wP1L = SCW + 9
-wP2L = SCW + 18
-wP0R = SCW + 27
-wP1R = SCW + 36
-wP2R = SCW + 45
-grplo = SCR + 54        ; per row: the object's shape
-cublo = SCR + 61        ; the cube's lines
-veclo = SCR + 68        ; which line A strobes the object
-vechi = SCR + 75
-hmv = SCR + 82          ; its fine position
-col1 = SCR + 89         ; its colour (9: see PFROWS)
-bk = SCR + 98           ; the sky
-blk = SCR + 105         ; block colours per double line (12)
+pfP1L = SCR + PFROWS
+pfP2L = SCR + PFROWS * 2
+pfP0R = SCR + PFROWS * 3
+pfP1R = SCR + PFROWS * 4
+pfP2R = SCR + PFROWS * 5
+grplo = SCR + 66        ; per row: the object's shape
+veclo = SCR + 75        ; which line A strobes the object
+vechi = SCR + 84
+hmv = SCR + 93          ; its fine position
+col1 = SCR + 102        ; its colour (11: see PFROWS)
+bk = SCR + 113          ; the sky
+coins = SCR + 122       ; those taken
+stage = SCR + 123
+buff = SCR + 124        ; pressed in the air: for the next orb
+base12 = SCR + 125
+gbright = SCR + 126     ; the ground's edge
+wreg = SCR + 127        ; the row with teeth below a ceiling, FF: none
 W = SCW - SCR           ; add this to write
 TOPCOL = $0E
 CUBEX = 40
@@ -75,41 +77,67 @@ gp:     .res 2          ; drawing
 np:     .res 2
 cp:     .res 2
 vp:     .res 2
-tmp:    .res 1
-gphase: .res 1
-gbright: .res 1
+bv:     .res 2          ; line B of the next band
+topn:   .res 1          ; the top band, the double line it starts with, the colour of that
+ys:     .res 1
+topcol: .res 1
+stop:   .res 1          ; the bottom band: the double line that is not shown any more
+botm:   .res 1          ; 80: no pits in it
+gcnt:   .res 1          ; lines of the ground's tiles - 1, 80: no ground
+wrow:   .res 1          ; the band with teeth below a ceiling
+cublo:  .res 9          ; per band: the cube's lines
+blk:    .res 12         ; block colours per double line
 gdark:  .res 1
-posf:   .res 1          ; the camera, Game Boy pixels (= colour clocks)
+tmp:
+frames: .res 1
+; all below: 0 at the level's start
+level:
+gphase: .res 1
+posf:   .res 1          ; the camera's x, Game Boy pixels (= colour clocks)
 pos:    .res 1
 posh:   .res 1
-rcol:   .res 1          ; column at the right edge, and which quarter of it
+rcol:   .res 1          ; column at the right edge (its low byte), and which quarter of it
 sub:    .res 1
-csol:   .res 1          ; that column: blocks, 80: a pit
-cpit:   .res 1
-yf:     .res 1          ; the cube's top, Game Boy pixels from the top row
+rp:     .res 2          ; its place in the map
+mp:     .res 2          ; the place of the column the player's left edge is in
+cin:    .res 2          ; column rcol: blocks from the bottom row on screen up
+cflag:  .res 1          ; 80: a pit, 40: teeth below a ceiling
+yf:     .res 1          ; the player's top
 cy:     .res 1
 vyl:    .res 1
 vyh:    .res 1
-ground: .res 1
+flip:   .res 1          ; 80: gravity upwards
+ship:   .res 1          ; 80: the ship
+held:   .res 1          ; the button a frame before; 80: pressed
+tnext:  .res 1          ; the next portal, pad, orb, coin
+tused:  .res 1
 angle:  .res 1
-stage:  .res 1
+wnext:  .res 1          ; where the next stretch of teeth starts or ends
+have:   .res 1          ; rows 9 and 10 hold: 0 the pits (middle, lowest part of row 0), 80 row wreg without its teeth
+base:   .res 1          ; the bottom row on screen
+cam:    .res 1
+fresh:  .res 1          ; the row on screen to draw anew after the rows moved: 80 + its number
+did:    .res 1          ; this frame's work: 0 none, 80: the rows moved, 1: something else
 dead:   .res 1
-nextob: .res 1
-slots:  .res 8          ; objects on screen (their number, FF: none)
-frames: .res 1
+over:   .res 1          ; frames since the end of the level
+op:     .res 2          ; the first object on screen, how many
+ot:     .res 2
+on:     .res 1
+levelEnd:
 t0:     .res 1
 t1:     .res 1
 t2:     .res 1
 t3:     .res 1
 t4:     .res 1
 t5:     .res 1
-colx:   .res 1
 spx:    .res 1          ; spikes: x in the column (80: the second one),
 spy:    .res 1          ; y in the row, both rows, and scratch
 spr:    .res 1
 spk:    .res 1
 spm:    .res 1
 spc:    .res 1
+bb:     .res 6
+ground = bb + 5
 
 ; ---- the same in every bank: the ways from one to another
 .macro common
@@ -127,12 +155,17 @@ spc:    .res 1
         jsr draw
         sta BANK0 + 1
         rts
-        .res $3A - 36, $FF
+        sta BANK0 + 3           ; +36: the game goes on
+        jsr update
+        sta BANK0 + 1
+        rts
+        .res $3A - 46, $FF
         .word $FFC0, $FFC0, $FFC0
 .endmacro
 doMusic = $FFC6
 doStart = $FFD0
 doDraw = $FFDA
+doUpdate = $FFE4
         .segment "COMMON0"
         common
         .segment "COMMON1"
@@ -144,24 +177,35 @@ doDraw = $FFDA
 
 ; ==================================================================== bank 0
         .segment "KERNEL"
-shapes: .include "shapes.inc"           ; page 1: GRP1 of the objects, page 2: NUSIZ1, page 3: the cube
+shapes: .include "shapes.inc"           ; page 1: GRP1 of the objects, page 2: NUSIZ1, page 3: the cube, page 4: the ship
         .include "ground.inc"
+pitRow: .byte 10, 10, 10, 10, 9, 9, 9, 0, 0, 0, 0, 0
 draw:
-@wait:  lda INTIM
-        bne @wait
         lda #>shapes
         sta gp+1
         lda #>(shapes+256)
         sta np+1
         lda #>(shapes+512)
-        sta cp+1
+        bit ship
+        bpl :+
+        lda #>(shapes+768)
+:       sta cp+1
+        ldx topn                        ; the top band's line B
+        lda #<topB
+        cpx wrow
+        bne :+
+        lda #<topTeeth
+:       sta bv
+        lda #>topB
+        sta bv+1
+@wait:  lda INTIM
+        bne @wait
         sta WSYNC
         .include "kernel.inc"
-        rts
 
 ; ==================================================================== bank 1
         .segment "LOGIC"
-        .include "level.inc"            ; tables, each inside a page
+        .include "screen.inc"           ; tables, each inside a page
 boot:   sei
         cld
         ldx #0
@@ -179,7 +223,449 @@ boot:   sei
         bpl @ram
         lda #5                          ; the cube: twice as wide
         sta NUSIZ0
-        lda #$80                        ; what a late HMOVE does not move
+        lda #CUBECOL
+        sta COLUP0
+        jsr place
+        jsr doStart
+        jsr restart
+
+frame:  lda #2
+        sta WSYNC
+        sta VBLANK
+        sta VSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        lda #0
+        sta VSYNC
+        lda #42
+        sta TIM64T
+        inc frames
+        lda dead
+        bne @crash
+        lda over
+        bne @won
+        jsr doMusic
+        jmp @on
+@crash: lsr
+        lsr
+        sta AUDV0
+        eor #15
+        sta AUDF0
+        lda #8
+        bne @one
+@won:   jsr finish
+        lda #4
+@one:   sta AUDC0
+        lda #0
+        sta AUDV1
+@on:    jsr view
+        jsr build
+        jsr doDraw
+        sta WSYNC
+        lda #35                         ; to the middle of a line, away from its ends
+        sta TIM64T
+        lda dead
+        ora over
+        bne @still
+        jsr goOn
+        jmp @over
+@still: lda over
+        beq @dead
+        cmp #150
+        bcc @over
+        lda #0
+        sta over
+        lda #3
+        sta dead
+        bne @over
+@dead:  dec dead                        ; the last two frames: the song's start, then the level's
+        beq @again
+        lda dead
+        cmp #1
+        bne @over
+        jsr doStart
+        jmp @over
+@again: jsr restart
+@over:  lda INTIM
+        bne @over
+        sta WSYNC
+        jmp frame
+
+goOn:   lda pos
+        sta t5
+        clc
+        lda posf
+        adc #<SPEED
+        sta posf
+        lda pos
+        adc #>SPEED
+        sta pos
+        bcc :+
+        inc posh
+:       ; the player's column, x inside it
+        clc
+        adc #8
+        and #15
+        sta t0
+        lda t5
+        clc
+        adc #8
+        and #15
+        cmp t0
+        bcc :+
+        beq :+
+        inc mp
+        bne :+
+        inc mp+1
+:       ; the end
+        lda posh
+        cmp #>ENDX
+        bcc @go
+        lda pos
+        cmp #<ENDX
+        bcc @go
+        lda #<ENDX
+        sta pos
+        lda #1
+        sta over
+        rts
+@go:    ; the button; pressed in the air: for an orb
+        lda INPT4
+        eor #$80
+        and #$80
+        tax
+        beq @orbless
+        bit held
+        bmi @orbless
+        bit ship
+        bmi @orbless
+        lda vyl
+        ora vyh
+        beq @orbless
+        stx buff+W
+@orbless:
+        stx spk                         ; (the button, all through the frame)
+        jsr touch
+        jsr speed
+        lda dead
+        bne @out
+        jsr doUpdate                    ; blocks, spikes, scrolling
+        lda dead
+        bne @out
+        lda spk
+        sta held
+        jsr camera
+        lda did                         ; colours: with the rows, or when there is time
+        bpl :+
+        jmp colours
+:       bne @out
+        ldx stage
+        lda rcol
+        sec
+        sbc stLo+1,x
+        bmi @out
+        jmp newStage
+@out:   rts
+
+; ---- portals, pads, orbs and coins, one after another (src/sp_draw.c touch_object)
+touch:  ldx tnext
+        sec
+        lda pos
+        sbc txlo,x
+        tay
+        lda posh
+        sbc txhi,x
+        bcc @no                         ; not there yet
+        bne @past
+        tya
+        cmp txw,x
+        bcs @past
+        lda tused
+        bne @no
+        sec
+        lda cy
+        sbc tylo,x
+        cmp tyh,x
+        bcs @no
+        lda tkind,x
+        asl
+        tay
+        lda @jump+1,y
+        pha
+        lda @jump,y
+        pha
+        rts
+@past:  inc tnext
+        lda #0
+        sta tused
+@no:    rts
+@jump:  .word cube-1, shipIn-1, gdown-1, gup-1, pad-1, orb-1, coin1-1, coin2-1, coin3-1
+coin1:  lda #1
+        bne coin
+coin2:  lda #2
+        bne coin
+coin3:  lda #4
+coin:   ora coins
+        sta coins+W
+        bne used
+cube:   lda #0
+        sta ship
+        beq used
+shipIn: bit ship
+        bmi used
+        lda #$80
+        sta ship
+        bne halve
+gdown:  lda #0
+        beq :+
+gup:    lda #$80
+:       cmp flip
+        beq used
+        sta flip
+halve:  lda vyh                         ; half the speed, towards 0
+        asl
+        ror vyh
+        ror vyl
+        bcc used
+        lda vyh
+        bpl used
+        inc vyl
+        bne used
+        inc vyh
+used:   inc tused
+        rts
+pad:    ldx #1
+        bne launch
+orb:    bit spk
+        bpl noTouch
+        bit held
+        bpl :+
+        lda buff
+        beq noTouch
+:       lda #0
+        sta buff+W
+        inc tused
+        ldx #0
+launch: bit flip
+        bpl :+
+        inx
+        inx
+:       lda forceLo,x
+        sta vyl
+        lda forceHi,x
+        sta vyh
+noTouch: rts
+forceLo: .byte <-1424, <-1984, <1424, <1984
+forceHi: .byte >-1424, >-1984, >1424, >1984
+
+; ---- gravity (include/player.h), then the move
+speed:  bit ship
+        bmi @ship
+        bit flip
+        bmi @up
+        lda vyh
+        bmi @plus
+        cmp #7
+        bcs @minus
+@plus:  ldx #0
+        beq @add
+@up:    lda vyh
+        bpl @minus
+        cmp #$F9
+        bcc @plus
+@minus: ldx #1
+        bne @add
+@ship:  ldx #2                          ; 2 held, rising, 3 held, falling, 4 not held, falling, 5 rising
+        lda vyh
+        bmi @rises
+        ora vyl
+        beq @rises
+        inx
+        bit spk
+        bmi @add
+        inx
+        bne @add
+@rises: bit spk
+        bmi @add
+        ldx #5
+@add:   clc
+        lda vyl
+        adc pullLo,x
+        sta vyl
+        lda vyh
+        adc pullHi,x
+        sta vyh
+        clc
+        lda yf
+        adc vyl
+        sta yf
+        lda cy
+        adc vyh
+        sta cy
+        ror t1                          ; (carry)
+        lda t1
+        eor vyh                         ; out at the top or the bottom: the carry must be the speed's sign
+        bpl :+
+        lda #45
+        sta dead
+        rts
+:       bit ship
+        bpl @done
+        lda vyh                         ; the ship's fastest
+        bmi @fast
+        cmp #>1091
+        bcc @done
+        bne @down
+        lda vyl
+        cmp #<1091
+        bcc @done
+@down:  lda #<1091
+        ldx #>1091
+        bne @set
+@fast:  cmp #>-873
+        bcc @upm
+        bne @done
+        lda vyl
+        cmp #<-873
+        bcs @done
+@upm:   lda #<-873
+        ldx #>-873
+@set:   sta vyl
+        stx vyh
+@done:  rts
+pullLo: .byte 107, <-107, <-42, <-52, 34, 50
+pullHi: .byte 0, >-107, >-42, >-52, 0, 0
+
+; ---- the camera follows the player (src/gameplay.c update_camera_y, for a screen of 95 double lines)
+camera: sec                             ; the player's top above the ground, double lines
+        lda #0
+        sbc cy
+        sta t1
+        lsr
+        lsr
+        sta t2
+        sec
+        lda t1
+        sbc t2
+        bit ship
+        bmi @ship
+        sta t1                          ; not above t1 - 22, not below t1 - 69
+        sec
+        sbc #69
+        bcs :+
+        lda #0
+:       cmp #100
+        bcc :+
+        lda #100
+:       cmp cam
+        beq :+
+        bcs @to
+:       lda t1
+        sec
+        sbc #22
+        bcs :+
+        lda #0
+:       cmp cam
+        bcs @fit
+        bcc @to
+@ship:  sec                             ; the ship: its place in the corridor
+        sbc #12
+        bcs :+
+        lda #0
+:       lsr
+        lsr
+        sta t1
+        lsr
+        clc
+        adc t1
+@to:    sec                             ; there, a half (6 at most, 1 at least) of the way
+        sbc cam
+        beq @fit
+        bcc @less
+        lsr
+        bne :+
+        lda #1
+:       cmp #6
+        bcc :+
+        lda #6
+:       clc
+        adc cam
+        jmp @set
+@less:  sec
+        ror
+        cmp #$FA
+        bcs :+
+        lda #$FA
+:       clc
+        adc cam
+@set:   sta cam
+@fit:   ; it waits for the rows that are there (base12 + 11 .. + 22)
+        sec
+        lda cam
+        sbc base12
+        bcc @under
+        bit fresh                       ; (a row at the top or the bottom still to be drawn: not onto it)
+        bmi @wait
+        cmp #24
+        bcc @ok
+        lda #23
+@at:    clc
+        adc base12
+        sta cam
+@ok:    rts
+@under: lda base
+        beq @ok
+        lda #10
+        bne @at
+@wait:  ldx fresh
+        cpx #$88
+        bne @low
+        cmp #13
+        bcc @ok
+        lda #12
+        bcs @at
+@low:   cmp #22
+        bcs @ok
+        lda #22
+        bne @at
+
+; ---- colours: a new stage of the level's, and the sky for the rows on screen
+newStage: inx
+        stx stage+W
+        lda stBlock,x
+        sta t1
+        lda stGround,x
+        sta gbright+W
+        and #$F0
+        ora #2
+        sta gdark
+        ldx #11
+@blk:   lda blockShade,x
+        cpx #11
+        beq @white
+        cmp #2
+        bcc @white
+        ora t1
+@white: sta blk,x
+        dex
+        bpl @blk
+colours: ldx stage
+        lda stSky,x
+        sta t0
+        lda stSet,x
+        clc
+        adc base
+        tay
+        .repeat 9, I
+        lda shades+I,y
+        ora t0
+        sta bk+W+I
+        .endrepeat
+        rts
+
+; ---- the cube to its place
+place:  lda #$80                        ; what a late HMOVE does not move
         sta HMP0
         sta HMM0
         sta HMBL
@@ -204,571 +690,340 @@ boot:   sei
         bne @hw3
         lda #$80
         sta HMP0
-        lda #CUBECOL
-        sta COLUP0
-        jsr doStart
-        jsr restart
+        rts
 
-frame:  lda #2
-        sta WSYNC
-        sta VBLANK
-        sta VSYNC
-        sta WSYNC
-        sta WSYNC
-        sta WSYNC
-        lda #0
-        sta VSYNC
-        lda #40
-        sta TIM64T
-        inc frames
-        lda dead
-        bne @crash
-        jsr doMusic
-        jmp @on
-@crash: lsr
+; ---- the level is done: the cube flies on into the wall at its end, turning, faster and faster
+finish: inc over
+        lda over
         lsr
-        sta AUDV0
-        eor #15
-        sta AUDF0
-        lda #8
-        sta AUDC0
-        lda #0
-        sta AUDV1
-@on:    jsr build
-        jsr doDraw
-        lda #37                         ; to the middle of a line, away from its ends
-        sta TIM64T
-        jsr update
-@over:  lda INTIM
-        bne @over
+        lsr
+        lsr
+        cmp #7
+        bcc :+
+        lda #7
+:       tax
+        lda over
+        cmp #FLIGHT
+        bcs @gone
+        lda rightHm,x
+        sta HMP0
         sta WSYNC
-        jmp frame
+        sta HMOVE
+        lda angle
+        clc
+        adc #7
+        sta angle
+        nop
+        nop
+        nop
+        nop
+        lda #$80
+        sta HMP0
+@gone:  lda over                        ; and a tune: up, then a chord that fades
+        lsr
+        lsr
+        lsr
+        tax
+        cpx #16
+        bcc :+
+        ldx #15
+:       lda tune,x
+        sta AUDF0
+        lda tuneVol,x
+        sta AUDV0
+        rts
 
 ; ---- from the start
 restart:
-        ldx #colx - posf
+        jsr place
+        ldx #levelEnd - level - 1
         lda #0
-@z:     sta posf,x
+@z:     sta level,x
         dex
         bpl @z
-        ldx #53
-@pf:    sta wP0L,x
+        sta coins+W
+        sta buff+W
+        sta base12+W
+        ldx #PFROWS * 6 - 1
+@pf:    sta pfP0L+W,x
         dex
         bpl @pf
-        ldx #7
         lda #$FF
-@sl:    sta slots,x
-        dex
-        bpl @sl
-        sta stage                       ; FF: set below
+        sta wreg+W
         lda #9
         sta rcol
         lda #3
         sta sub
-        lda #96
+        lda #240
         sta cy
-        jmp nextStage
+        lda #<(MAP + 9)
+        sta rp
+        lda #>(MAP + 9)
+        sta rp+1
+        lda #<(MAP + 2)
+        sta mp
+        lda #>(MAP + 2)
+        sta mp+1
+        lda #<obcol
+        sta op
+        lda #>obcol
+        sta op+1
+        lda #<obtype
+        sta ot
+        lda #>obtype
+        sta ot+1
+        ldx #$FF
+        jmp newStage
 
-; ---- colours of the next part of the level
-nextStage:
-        inc stage
-        lda stage
-        asl
-        asl
-        asl
-        tay
-        ldx #0
-@sky:   lda skies,y
-        sta bk+W,x
-        iny
-        inx
-        cpx #7
-        bne @sky
-        ldy stage
-        lda grounds,y
-        sta gbright
-        and #$F0
-        ora #2
-        sta gdark
-        lda stageHue,y
-        sta t0
-        ldx #11
-@blk:   lda blockShade,x
-        cpx #11
-        beq @white
-        cmp #2
-        bcc @white
-        ora t0
-@white: sta blk+W,x
-        dex
-        bpl @blk
-        rts
-
-; ---- a frame of the game
-update: lda dead
-        beq @alive
-        dec dead                        ; the last two frames: the song's start, then the level's
-        beq @again
-        lda dead
-        cmp #1
-        bne @rts
-        jmp doStart
-@again: jmp restart
-@rts:   rts
-@alive: lda pos
-        sta t0
-        clc
-        lda posf
-        adc #<SPEED
-        sta posf
-        lda pos
-        adc #>SPEED
-        sta pos
-        bcc :+
-        inc posh
-:       eor t0
-        and #4
-        beq :+
-        jsr scroll
-:
-        ; gravity (Game Boy: include/player.h), then the move
-        lda vyh
-        bmi @pull
-        cmp #7
-        bcs @brake
-@pull:  clc
-        lda vyl
-        adc #107
-        sta vyl
-        bcc @move
-        inc vyh
-        jmp @move
-@brake: sec
-        lda vyl
-        sbc #107
-        sta vyl
-        bcs @move
-        dec vyh
-@move:  clc
-        lda yf
-        adc vyl
-        sta yf
-        lda cy
-        adc vyh
-        sta cy
-        ; the columns the cube is in: t1, t2; t0 = x inside the first
-        clc
-        lda pos
-        adc #CUBEX
-        sta t0
-        lda posh
-        adc #0
-        sta t1
-        jsr column
-        sta t1                          ; (up to column 255)
-        lda t0
-        and #15
-        sta t0
-        ldx t1
-        cmp #1
-        bcc :+
-        inx
-:       stx t2
-        ; the floor: a block under any of its feet carries it, however deep (src/player.c)
-        lda #0
-        sta ground
-        lda vyh
-        bmi @air
-        clc
-        lda cy
-        adc #16
-        sta t3
-        ldy t1
-        jsr blocks
-        sta t4
-        ldy t2
-        jsr blocks
-        ora t4
-        sta t4
-        lda t3
-        lsr
-        lsr
-        lsr
-        lsr
-        tax
-        lda bits,x
-        and t4
-        beq @air
-        lda t3
-        and #$F0
-        sec
-        sbc #16
-        sta cy
-        lda #0
-        sta yf
-        sta vyl
-        sta vyh
-        inc ground
-@air:   ; the middle of its front in a block
-        clc
-        lda cy
-        adc #8
-        sta t3
-        ldy t2
-        jsr blocks
-        sta t4
-        lda t3
-        lsr
-        lsr
-        lsr
-        lsr
-        tax
-        lda bits,x
-        and t4
-        bne @die
-        ; spikes: six points of the cube against the middle of each (src/player.c spike_shape)
-        lda cy
-        and #15
-        sta spy
-        lda cy
-        lsr
-        lsr
-        lsr
-        lsr
-        tax
-        lda bits,x
-        sta t3                          ; its upper row, its lower row
-        lda bits+1,x
-        sta t4
-        ora t3
-        and #$7F
-        sta spr
-        ldy t1
-        lda t0
-        jsr spikes
-        bne @die
-        ldy t2
-        lda t0
-        ora #$80
-        jsr spikes
-        beq @safe
-@die:   lda #45
-        sta dead
-        rts
-@safe:  ; jump, turn
-        lda ground
-        beq @turn
-        lda angle                       ; on to the next side
-        and #63
-        beq :+
-        lda angle
-        clc
-        adc #11
-        sta angle
-
-        and #63
-        cmp #11
+; ---- which part of the rows the camera sees: 95 double lines, those of the ground included
+view:   sec
+        lda cam
+        sbc base12
         bcs :+
         lda #0
-        sta angle
-:       bit INPT4
-        bmi @done
-        lda #<-1424
-        sta vyl
-        lda #>-1424
-        sta vyh
-@done:  lda t1                          ; the end of this test
-        cmp #LASTCOL
+:       cmp #22
         bcc :+
-        lda #2
-        sta dead
-:       rts
-@turn:  clc
-        lda angle
-        adc #5
-        sta angle
-        jmp @done
-
-column: lda t0                          ; t1:t0 / 16
-        lsr
-        lsr
-        lsr
-        lsr
-        sta t5
-        lda t1
-        asl
-        asl
-        asl
-        asl
-        ora t5
-        rts
-blocks: lda t3                          ; column Y's blocks at height t3: half ones only have a top half
-        and #8
+        lda #22
+:       ldx base
         beq :+
-        lda hazard,y
-        bpl :+
+        cmp #11
+        bcs :+
+        lda #11
+:       tax
+        lda viewTop,x
+        sta topn
+        ldy viewYs,x
+        sty ys
+        lda blk,y
+        sta topcol
+        lda viewStop,x
+        sta stop
+        lda viewGround,x
+        sta gcnt
+        lda have                        ; the bottom band: with pits?
+        ldy base
+        beq :+
         lda #$80
-        rts
-:       lda solid,y
-        rts
-spikes: sta spx                         ; column Y: not zero if one kills
-        lda hazard,y
-        ldx #0
-        jsr @kind
-        bne @out
-        lda kinds,y
-        and #$70
-        tax
-        lda small,y
-@kind:  and spr
-        beq @out
-        sta spc
-        stx spk
-        txa
-        ora spy
-        tax
-        lda spikeY,x                    ; which points are at its height: 1, 2 the outer ones, 4, 8 the middle ones
-        sta spm                         ; (upper row, lower row)
-        lda spk
-        ora spx
-        tax
-        lda spikeX,x                    ; and which at its x
-        and spm
-        beq @out
-        sta spm
-        and #5
-        beq :+
-        lda spc
-        and t3
-        bne @out
-:       lda spm
-        and #10
-        beq @out
-        lda spc
-        and t4
-@out:   rts
-
-; ---- the playfield 4 clocks to the left
-scroll: inc gphase
-        ldx sub
-        inx
-        cpx #4
-        bcc @same
-        inc rcol
-        ldx rcol
-        lda solid,x
-        and #$7F
-        sta csol
-        lda kinds,x
-        and #$80
-        sta cpit
-        ldy stage                       ; new colours?
-        txa
-        cmp stageCol+1,y
-        bcc :+
-        jsr nextStage
-:
-@spawn: ldy nextob                      ; new objects?
-        lda obcol,y
-        cmp rcol
-        bne @none
-        ldx #7
-@free:  lda slots,x
-        bmi @put
-        dex
-        bpl @free
-        bmi @next
-@put:   sty slots,x
-@next:  inc nextob
-        bne @spawn
-@none:  ldx #0
-@same:  stx sub
-        lda csol
-        sta t0
-        ldx #0
-@row:   lsr t0
-        jsr shift
-        inx
-        cpx #7
-        bne @row
-        ; the pit: teeth, then a dark floor
-        lda csol
-        lsr
-        bcs @both
-        lda cpit
-        beq @both                       ; (C = 0)
-        lda sub
-        lsr
-        bcc :+
-        clc
-        bcc @teeth
-:       sec
-@teeth: jsr shift
-        inx
+:       sta botm
+        lda #$FF                        ; the band with teeth
+        bit have
+        bpl :+
         sec
-        jmp shift
-@both:  php
-        jsr shift
-        inx
-        plp
-        ; falls into shift
-shift:  lda pfP2R,x
-        ror
-        sta wP2R,x
-        lda pfP1R,x
-        rol
-        sta wP1R,x
-        lda pfP0R,x
-        ror
-        sta wP0R,x
-        and #8
-        cmp #8
-        lda pfP2L,x
-        ror
-        sta wP2L,x
-        lda pfP1L,x
-        rol
-        sta wP1L,x
-        lda pfP0L,x
-        ror
-        sta wP0L,x
+        lda wreg
+        sbc base
+:       sta wrow
         rts
 
 ; ---- what the drawing needs, per row
-build:  ldx #6
-@empty: lda #NOTHING
-        sta grplo+W,x
-        lda #<slot23
-        sta veclo+W,x
-        lda #>slot23
-        sta vechi+W,x
+build:  lda #NOTHING
+        ldy #<slot23
+        ldx #>slot23
+        .repeat 9, I
+        sta grplo+W+I
+        sty veclo+W+I
+        stx vechi+W+I
+        .endrepeat
+        ; the player: 3/4 double line per pixel
+        lda #CUBENONE
+        ldx #8
+@none:  sta cublo,x
         dex
-        bpl @empty
-        ; the cube: 3/4 double line per pixel
+        bpl @none
         lda dead
         beq @show
         cmp #41
-        bcs @show
-        lda #100                        ; crashed: gone
-        bne @cy
-@show:  lda cy                          ; cy * 3 / 4, cy >= -64
-        clc
-        adc #64
-        sta t0
+        bcc @objects                    ; crashed: gone
+@show:  lda over
+        cmp #FLIGHT
+        bcs @objects
+        sec                             ; its top above the ground: (256 - cy) * 3 / 4
+        lda #0
+        sbc cy
+        bit flip
+        bpl :+
+        sbc #2                          ; on a ceiling it rests 2 pixels in it
+:       sta t0
+        lsr
         lsr
         sta t1
-        lsr
-        clc
-        adc t1
         sec
-        sbc #48 - 12
-@cy:    sta t0                          ; lines from the row's top, + 12
+        lda t0
+        sbc t1
+        sec
+        sbc base12
+        sta t0
+        cmp #12 * 10
+        bcs @objects
+        tax                             ; the lower of its two bands: (top - 12) / 12
+        ldy band,x
         lda angle
         and #63
         lsr
         lsr
         lsr
-        tay
-        lda cubeAt,y
-        sta t1
-        ldx #6
-@cube:  lda t0
-        cmp #24
-        bcs @away
-        adc t1                          ; (C = 0)
-        bcc @set
-@away:  lda #CUBENONE
-@set:   sta cublo+W,x
-        sec
-        lda t0
-        sbc #12
-        sta t0
-        dex
+        bit ship
         bpl @cube
-        ; objects; two in a row take turns
-        lda pos
-        and #12
-        sta t2
-        lda pos
-        sta t0
-        lda posh
-        sta t1
-        jsr column
-        sta t3                          ; first column on screen
-        lda frames
+        lda #9                          ; the ship: up, level, down
+        ldx vyh
+        inx
+        beq @cube
+        bmi @climb
+        dex
+        beq @cube
+        lda #10
+        bne @cube
+@climb: lda #8
+@cube:  tax
+        lda band12,y                    ; 12 * band + 24 - top + its shape
+        clc
+        adc cubeAt,x
+        sec
+        sbc t0
+        cpy #0                          ; (band 0 of `band`: one below the screen)
+        beq :+
+        sta cublo-1,y
+:       cpy #9
+        bcs @objects
+        clc
+        adc #12
+        sta cublo,y
+@objects:                               ; two in a row take turns
+        sec                             ; the first column on screen, and how far it has left
+        lda rcol
+        ldx sub
+        cpx #3
+        bne :+
+        sbc #9
+        ldx #0
+        beq @left
+:       sec
+        sbc #10
+        inx
+@left:  sta t3
+        stx t2
+        ldy #0                          ; the first object has left?
+        lda (ot),y
+        tay
+        lda tyNum,y
+        ldy #0
+        clc
+        adc (op),y
+        sec
+        sbc t3
+        beq @drop
+        bpl @keep
+@drop:  inc op
+        bne :+
+        inc op+1
+:       inc ot
+        bne :+
+        inc ot+1
+:       lda on
+        beq @keep
+        dec on
+@keep:  ldy on                          ; the next one on screen?
+        lda (op),y
+        sec
+        sbc t3
+        cmp #10
+        bcs :+
+        inc on
+:       lda frames
         lsr
         bcs @down
-        ldx #7
+        ldy on
+        beq @no
+        dey
 @up1:   jsr object
-        dex
+        dey
         bpl @up1
-        rts
-@down:  ldx #0
-@dn1:   jsr object
-        inx
-        cpx #8
-        bne @dn1
 @no:    rts
-object: ldy slots,x
-        bmi @no2
-        lda obnum,y
-        sta t4                          ; how many of it
+@down:  ldy #0
+@dn1:   cpy on
+        bcs @no
+        jsr object
+        iny
+        bne @dn1
+
+objBack: ldy t4
+objOut: rts
+
+object: lda (ot),y
+        tax
         sec
-        lda obcol,y
-        sbc t3
+        lda tyRow,x                     ; its band
+        sbc base
+        bcc objOut
+        cmp #9
+        bcs objOut
         sta t5
+        tax
+        lda grplo,x                     ; that one is taken
+        bne objOut
+        sty t4
+        lda (ot),y
+        tax
+        lda (op),y
+        sec
+        sbc t3
+        sta t0                          ; its first column on screen
+        lda tyNum,x                     ; how many of it
+        sta t1
+        lda tyCol,x
+        sta spc
+        lsr
+        bcc :+
+        and coins                       ; a coin: taken?
+        bne objBack
+        lda #COINCOL
+        sta spc
+:
+        lda t0
         asl                             ; its x / 4
         asl
-        sta t0
-        lda t2
-        lsr
-        lsr
-        sta t1
-        lda t0
         sec
-        sbc t1
+        sbc t2
         bpl @in
-@left:  dec t4                          ; the first one has left
-        beq @gone
-        inc t5
+@left:  dec t1                          ; the first one has left
+        beq objBack
+        inc t0
         clc
         adc #4
         bmi @left
 @in:    cmp #35
-        bcs @no2
-        sta t0
+        bcs objBack
+        sta spk
         lda #10                         ; what fits on the right
         sec
-        sbc t5
-        cmp t4
+        sbc t0
+        cmp t1
         bcs :+
-        sta t4
-:       stx colx
-        ldx obrow,y
-        lda obkind,y
-        tay
-        lda kindCol,y
-        sta col1+W,x
-        cpx #0
-        bne :+
-        sta col1+W+7
-        sta col1+W+8
-:       lda kindAt,y
-        ldy t4
+        sta t1
+:       lda tyShape,x
+        ldy t1
         clc
         adc times12-1,y
+        ldx t5
         sta grplo+W,x
-        ldy t0
+        lda spc
+        sta col1+W,x
+        cpx wrow
+        bne :+
+        sta col1+W+9
+:       cpx #0
+        bne :+
+        bit have
+        bmi :+
+        sta col1+W+9
+        sta col1+W+10
+:       ldy spk
         lda slotLo,y
         sta veclo+W,x
         lda slotHi,y
         sta vechi+W,x
         lda slotHm,y
         sta hmv+W,x
-        ldx colx
-@no2:   rts
-@gone:  lda #$FF
-        sta slots,x
+        ldy t4
         rts
 
 ; ==================================================================== bank 2
@@ -804,3 +1059,617 @@ music:  ldx #2
         .include "player.inc"           ; from musictest.s
 half:   .byte 0, 0, 1
         .include "song.inc"
+
+; ==================================================================== bank 3
+        .segment "SPARE"
+        .include "level.inc"            ; tables, each inside a page
+update: jsr move
+        lda dead
+        bne @out
+        lda pos                         ; 4 pixels further?
+        eor t5
+        and #4
+        beq @calm
+        jmp scroll
+@calm:  jmp tasks
+@out:   rts
+
+; ---- blocks and spikes (src/player.c player_update)
+move:   ldy #0                          ; the two columns, as seen through 8 of the 16 rows
+        lda (mp),y
+        tax
+        iny
+        lda (mp),y
+        sta t2
+        lda cy
+        lsr
+        lsr
+        lsr
+        lsr
+        cmp #7
+        beq @mid
+        bcs @low
+        lda window0,x
+        sta t1
+        ldx t2
+        ldy window0,x
+        lda #0
+        beq @win
+@mid:   lda window1,x
+        sta t1
+        ldx t2
+        ldy window1,x
+        lda #$40
+        bne @win
+@low:   lda window2,x
+        sta t1
+        ldx t2
+        ldy window2,x
+        lda #$80
+@win:   sta spr                         ; the window's top
+        sty t2
+        lda t0
+        bne :+
+        ldy t1                          ; all of it in the first column
+        sty t2
+:       lda #0
+        sta ground
+        lda vyh
+        bmi @rise
+        ; its feet: a block under any of them carries it, however deep
+        bit flip
+        bpl :+
+        bit ship
+        bpl @front
+:       clc
+        lda cy
+        adc #16
+        jsr below
+        beq @front
+        lda t3
+        and #$F0
+        sec
+        sbc #16
+        sta cy
+        lda #0
+        sta yf
+        sta vyl
+        sta vyh
+        bit flip
+        bmi @front
+@land:  lda #0
+        sta buff+W
+        inc ground
+        bne @front
+@rise:  ; its head
+        bit flip
+        bmi :+
+        bit ship
+        bpl @front
+:       clc
+        lda cy
+        adc #2
+        jsr below
+        beq @front
+        lda t3
+        and #$F0
+        clc
+        adc #14
+        bit ship
+        bpl :+
+        sbc #0                          ; (C = 0: one less)
+:       sta cy
+        lda #0
+        sta yf
+        sta vyl
+        sta vyh
+        bit flip
+        bmi @land
+@front: ; the middle of its front in a block
+        lda t1
+        ldy t2
+        sty t1
+        sta t4
+        clc
+        lda cy
+        adc #8
+        jsr below
+        ldx t4
+        stx t1
+        tax
+        bne @die
+        ; spikes: six points of the player against the middle of each (spike_shape)
+        lda cy
+        and #15
+        sta spy
+        lda cy
+        sec
+        sbc spr
+        lsr
+        lsr
+        lsr
+        lsr
+        tax
+        lda bits,x
+        sta t3                          ; its upper row, its lower row
+        lda bits+1,x
+        sta t4
+        ora t3
+        sta spr
+        ldy t1
+        lda #0
+        jsr spikes
+        bne @die
+        ldy t2
+        lda #$80
+        jsr spikes
+        bne @die
+        ; turn, jump
+        lda ground
+        beq @turn
+        lda angle                       ; on to the next side
+        and #63
+        beq :+
+        lda angle
+        clc
+        adc #11
+        sta angle
+        and #63
+        cmp #11
+        bcs :+
+        lda #0
+        sta angle
+:       bit spk
+        bpl @done
+        bit ship
+        bmi @done
+        lda #<-1424
+        ldx #>-1424
+        bit flip
+        bpl :+
+        lda #<1424
+        ldx #>1424
+:       sta vyl
+        stx vyh
+@done:  rts
+@turn:  clc
+        lda angle
+        adc #5
+        sta angle
+        rts
+@die:
+die:    lda #45
+        sta dead
+        rts
+below:  sta t3                          ; blocks in columns t1, t2 at height A; half ones only have a top half
+        bcs @solid                      ; below the map
+        sec
+        sbc spr
+        lsr
+        lsr
+        lsr
+        lsr
+        tax
+        lda t3
+        and #8
+        bne @low
+        ldy t1
+        lda upper,y
+        ldy t2
+        ora upper,y
+        and bits,x
+        rts
+@low:   ldy t1
+        lda lower,y
+        ldy t2
+        ora lower,y
+        and bits,x
+        rts
+@solid: lda #1
+        rts
+widen:  .byte 0, 3, 12, 15
+spikes: sta spx                         ; column Y: not zero if one kills
+        lda hazard,y
+        ldx #0
+        jsr @kind
+        bne @out
+        ldx smallKind,y
+        lda small,y
+@kind:  and spr
+        beq @out
+        sta spc
+        txa
+        ora t0
+        sta bb
+        txa
+        ora spy
+        tax
+        lda spikeAt,x                    ; which points are at its height: 1, 2 the outer ones, 4, 8 the middle ones
+        sta spm                         ; (upper row, lower row)
+        ldx bb
+        lda spikeAt,x                   ; and which at its x: bits 4, 5 in the first column, 6, 7 in the second
+        bit spx
+        bmi :+
+        asl
+        asl
+:       asl
+        rol
+        rol
+        and #3
+        tax
+        lda widen,x
+        and spm
+        beq @out
+        sta spm
+        and #5
+        beq :+
+        lda spc
+        and t3
+        bne @out
+:       lda spm
+        and #10
+        beq @out
+        lda spc
+        and t4
+@out:   rts
+
+; ---- the playfield 4 clocks to the left
+scroll: lda #1
+        sta did
+        inc gphase
+        ldx sub
+        inx
+        cpx #4
+        bcc @same
+        inc rcol
+        inc rp
+        bne :+
+        inc rp+1
+:       jsr column
+        ldx #0
+@same:  stx sub
+        lda cin
+        sta t0
+        lda cin+1
+        sta t1
+        ldy #0                          ; rows 9 and 10
+        bit have
+        bmi @teeth
+        lda t0
+        and #1
+        beq :+
+        ldy #3                          ; a block
+        bne @bits
+:       bit cflag
+        bpl @bits                       ; the pit: teeth, then a dark floor
+        ldy #2
+        txa
+        lsr
+        bcc @bits
+        iny
+        bne @bits
+@teeth: sec                             ; row wreg without its teeth, which go into the row itself
+        lda wreg
+        sbc base
+        bcc @bits
+        tax
+        lda t0
+        cpx #8
+        bne :+
+        ldx #0
+        lda t1
+:       and bits,x
+        beq :+
+        iny
+:       bit cflag
+        bvc @bits
+        lda sub
+        lsr
+        bcc @bits
+        sec
+        lda wreg
+        sbc base
+        tax
+        cpx #8
+        beq :+
+        lda t0
+        ora bits,x
+        sta t0
+        bne @bits
+:       inc t1
+@bits:  sty t2
+        .repeat 11, I
+        .if I < 8
+        lsr t0
+        .elseif I = 8
+        lsr t1
+        .else
+        lsr t2
+        .endif
+        lda pfP2R+I
+        ror
+        sta pfP2R+W+I
+        lda pfP1R+I
+        rol
+        sta pfP1R+W+I
+        lda pfP0R+I
+        ror
+        sta pfP0R+W+I
+        and #8
+        cmp #8
+        lda pfP2L+I
+        ror
+        sta pfP2L+W+I
+        lda pfP1L+I
+        rol
+        sta pfP1L+W+I
+        lda pfP0L+I
+        ror
+        sta pfP0L+W+I
+        .endrepeat
+        rts
+column: ldy #0                          ; column rcol: its blocks from the bottom row on screen up
+        lda (rp),y
+        tax
+        lda drawHi,x                    ; (bits 7 and 6: its flags; no blocks that high)
+        sta cflag
+        and #$3F
+        sta cin+1
+        lda drawLo,x
+        ldx base
+        beq :+
+@down:  lsr cin+1
+        ror
+        dex
+        bne @down
+:       sta cin
+        rts
+
+; ---- between two steps to the left there is time for one of: another row, rows 9 and 10, new colours
+tasks:  lda fresh
+        bpl :+
+        jmp newRow
+:
+        lda #0
+        sta did
+        lda rcol                        ; teeth below a ceiling start or end here?
+        ldx wnext
+        sec
+        sbc wcol,x
+        bmi :+
+        lda wval,x
+        sta wreg+W
+        inc wnext
+:       sec
+        lda cam
+        sbc base12
+        bcc @lower
+        cmp #11
+        bcc @lower
+        cmp #23
+        bcc @rest
+        jmp higher
+@lower: ldx base
+        beq @rest
+        jmp lower1
+@rest:  lda #0                          ; rows 9 and 10: which should they hold?
+        ldx wreg
+        bmi :+
+        cpx base
+        bcc :+
+        txa
+        sbc base
+        cmp #9
+        lda #0
+        bcs :+
+        lda #$80
+:       cmp have
+        beq pitsOk
+        eor #$80                        ; the other ones first (then nobody looks at them)
+        bpl :+
+        jmp pits
+:       inc did
+        ldx wreg
+        lda #0
+        jsr spec
+        ldx #9
+        jsr row
+        lda #$80
+        sta have
+        rts
+pitsOk: rts
+pits:   inc did                         ; rows 9 and 10 for the pits, one at a time
+        ldx #0
+        bit have
+        bpl :+
+        lda #$80
+        ldy #15
+        jsr spec2
+        ldx #10
+        jsr row
+        lda #1
+        sta have
+        rts
+:       lda #$80
+        ldy #5
+        jsr spec2
+        ldx #9
+        jsr row
+        lda #0
+        sta have
+        rts
+; one row up
+higher: ldx #0
+@move:  .repeat 6, I
+        lda pfP0L+PFROWS*I+1,x
+        sta pfP0L+W+PFROWS*I,x
+        .endrepeat
+        inx
+        cpx #8
+        bne @move
+        inc base
+        lda base12
+        clc
+        adc #12
+        sta base12+W
+        ldx #$88
+        bne moved
+lower1: ldx #7
+@move:  .repeat 6, I
+        lda pfP0L+PFROWS*I,x
+        sta pfP0L+W+PFROWS*I+1,x
+        .endrepeat
+        dex
+        bpl @move
+        dec base
+        lda base12
+        sec
+        sbc #12
+        sta base12+W
+        ldx #$80
+moved:  stx fresh
+        lda #$80
+        sta did
+        jmp column
+newRow: and #15                         ; the row that came in, a frame later
+        sta spx
+        clc
+        adc base
+        tax
+        lda #1
+        sta did
+        lda #0
+        sta fresh
+        cpx wreg
+        bne :+
+        lda #$40
+:       ldy #5
+        jsr spec2
+        ldx spx
+        jmp row
+
+; ---- row X on screen anew: blocks where the map has them in row t1 / t2 (bits), spc where the flags spm are set
+spec:   ldy #0
+spec2:  sta spm                         ; row X of the map; A: flags, Y: 4 dots
+        sty spc
+        lda #0
+        sta t1
+        sta t2
+        cpx #14
+        bcs @high
+        cpx #8
+        bcs :+
+        lda bits,x
+        sta t1
+        rts
+:       lda bits-8,x
+        sta t2
+@high:  rts
+row:    stx spy
+        lda #0
+        sta bb+5
+        sec                             ; from the column that has just left on: 11
+        lda rp
+        sbc #10
+        sta t3
+        lda rp+1
+        sbc #0
+        sta t4
+        ldy #10
+@col:   lda (t3),y
+        tax
+        lda drawLo,x
+        and t1
+        bne @full
+        lda drawHi,x
+        and t2
+        bne @full
+        lda drawHi,x
+        and spm
+        beq :+
+        lda spc
+        bne :+
+@full:  lda #15
+:       sta t0
+        tya
+        lsr
+        tax
+        bcs @odd
+        lda t0                          ; an even one: the upper 4 dots of byte X
+        asl
+        asl
+        asl
+        asl
+        ora bb,x
+        sta bb,x
+        dey
+        bpl @col
+        bmi @shift
+@odd:   lda t0
+        sta bb,x
+        dey
+        bpl @col
+@shift: ldy sub                         ; sub + 1 dots have left
+@one:   asl bb+5
+        rol bb+4
+        rol bb+3
+        rol bb+2
+        rol bb+1
+        rol bb
+        dey
+        bpl @one
+        ldy spy
+        lda bb
+        jsr high
+        sta pfP0L+W,y
+        lda bb+1
+        and #15
+        tax
+        lda mirrorLo,x
+        sta t0
+        lda bb+2
+        jsr high
+        ora t0
+        sta pfP2L+W,y
+        lda bb
+        asl
+        asl
+        asl
+        asl
+        sta t0
+        lda bb+1
+        lsr
+        lsr
+        lsr
+        lsr
+        ora t0
+        sta pfP1L+W,y
+        lda bb+2
+        and #15
+        tax
+        lda mirrorHi,x
+        sta pfP0R+W,y
+        lda bb+3
+        sta pfP1R+W,y
+        lda bb+4
+        lsr
+        lsr
+        lsr
+        lsr
+        tax
+        lda mirrorLo,x
+        sta t0
+        lda bb+4
+        and #15
+        tax
+        lda mirrorHi,x
+        ora t0
+        sta pfP2R+W,y
+        rts
+high:   lsr
+        lsr
+        lsr
+        lsr
+        tax
+        lda mirrorHi,x
+        rts

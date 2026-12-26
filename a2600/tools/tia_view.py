@@ -107,6 +107,8 @@ def picture(m, log, state):
                 k = (clk - pos[17] - o) % 160
                 if r[5] & 7 == 5:
                     k = (k - 1) % 160 // 2
+                if r[5] & 7 == 7:
+                    k = (k - 1) % 160 // 4
                 if k < 8 and r[28] >> 7 - k & 1:
                     c = r[7]
                 if r[30] & 2 and (clk - pos[19] - o) % 160 < 1 << (r[5] >> 4 & 3):

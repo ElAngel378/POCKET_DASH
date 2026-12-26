@@ -1,51 +1,97 @@
 #!/usr/bin/env python3
-"""Can the section be beaten? Runs the ROM's own game code and searches for the jumps."""
+"""A way through the whole level: found with gb_rules.py, then played by the ROM itself, picture, music and all.
+Every frame has to have 262 lines, the player has to arrive, the music has to be DryOut.fur."""
 import build_game
+import gb_rules
+import tia_song
 from tia_view import View
+
+
+def search():
+    """the frames with the button held"""
+    p = gb_rules.Player(build_game.collision(), sorted(gb_rules.things()), gb_rules.ATARI)
+    keep = "x y v flipped ship last buffered ground dead".split()
+    end = (build_game.COLS - 10) * 16
+    xs = [build_game.CUBEX + (711 * n >> 8) for n in range(6000)]
+    seen, best = set(), 0
+    root = (tuple(getattr(p, k) for k in keep), frozenset())
+    todo = [(root, 1, None, False)]                      # state, frame, (way, frame of change), button
+    while todo:
+        (state, used), n, way, fire = todo.pop()
+        for k, v in zip(keep, state):
+            setattr(p, k, v)
+        p.used = set(used)
+        hold = 0
+        while True:
+            p.x = xs[n]
+            if p.x >= end:
+                out, w, last = [], way, n
+                while w:
+                    w, at, was = w
+                    if was:
+                        out += range(at, last)
+                    last = at
+                return sorted(out), p
+            key = n, p.y >> 9, p.v >> 5, p.flipped, p.ship, p.last, p.buffered, fire, len(p.used)
+            if key in seen:
+                break
+            seen.add(key)
+            # the other choice, for later: the cube on the ground or by an orb; the ship every few frames
+            orb = any(what == "orb" and -20 < ox - p.x < 24 for ox, _, what in p.things)
+            if p.ship and n % 6 == 0 or not p.ship and (p.ground or orb or p.last):
+                st = tuple(getattr(p, k) for k in keep), frozenset(p.used)
+                todo.append((st, n, (way, n, not fire), not fire))
+            p.step(fire)
+            if p.dead:
+                if p.x > best:
+                    best = p.x
+                break
+            n += 1
+    print("NOT passable: furthest column", best // 16)
+    return None
+
+
+def play(rom, lab, held):
+    """the ROM, frame by frame: lines per frame, the time left in both halves, the music"""
+    held = set(held)
+    m = View(rom)
+    g = lambda n: m.ram[lab[n] - 128]
+    read, left, asked = m.rd, {}, [None]
+
+    def rd(a):                                           # the first look at the timer: what was left
+        if a == 0x284:
+            if asked[0] != m.t_at:
+                asked[0] = m.t_at
+                left[m.t_val] = min(left.get(m.t_val, 9999), m.t_val * 64 - (m.cyc - m.t_at))
+            if m.t_val * 64 < m.cyc - m.t_at:
+                return 0
+        return read(a)
+    m.rd = rd
+    n, sound, now, lines = 0, [], bytearray(6), set()
+    while g("over") < 2 and not g("dead"):
+        m.fire = n + 1 in held
+        x = g("pos")
+        for _, a, v in m.frame():
+            if 0x15 <= a <= 0x1A:
+                now[a - 0x15] = v
+        sound.append(tuple(now))
+        n += g("pos") != x
+        if n > 3:
+            lines.add(m.frames[-1] - m.frames[-2])
+    print(f"the ROM: {n} frames, {'arrives' if g('over') else 'CRASHES'}, lines per frame {lines}, least time left {left}")
+    song = [(a[0], b[0], a[1], b[1], a[2], b[2]) for a, b in zip(*tia_song.frames(build_game.A / "music" / "DryOut.fur"))]
+    heard = lambda t: tuple(v if i > 3 or t[4 + i % 2] else 0 for i, v in enumerate(t))
+    wrong = min(sum(heard(s) != heard(w) for s, w in zip(sound[o:n], song)) for o in range(6))
+    print(f"music: {wrong} of {n} frames differ from the song")
+    return bool(g("over")) and lines == {262} and not wrong
 
 
 def main():
     rom, lab = build_game.main()
-    m = View(rom)
-    m.frame(), m.frame()
-    at = lambda n: lab[n] - 0x80
-    stop = 0xF0F0                                        # a return address nothing uses
-
-    def frame(state, press):
-        ram, m.sc[:] = state[0], state[1]
-        m.ram[:] = ram
-        m.s, m.pc, m.fire = 0xF7, lab["update"], press
-        m.ram[0x78], m.ram[0x79] = stop - 1 & 255, stop - 1 >> 8
-        while m.pc != stop:
-            m.step()
-        m.log.clear()
-        return bytes(m.ram), bytes(m.sc)
-
-    m.bank = 1
-    start = bytes(m.ram), bytes(m.sc)
-    seen, best = set(), 0
-    todo = [(start, ())]
-    while todo:
-        s, jumps = todo.pop()
-        while True:
-            r = s[0]
-            x = r[at("pos")] | r[at("posh")] << 8
-            if r[at("dead")]:
-                best = max(best, x)
-                break
-            if x // 16 >= build_game.LAST - 3:
-                print(f"passable, {len(jumps)} jumps, at x = {jumps}")
-                return jumps
-            on_ground = r[at("ground")]
-            key = x, r[at("cy")], r[at("vyl")], r[at("vyh")]
-            if key in seen:
-                break
-            seen.add(key)
-            if on_ground or len(jumps) == 0 and x < 8:
-                todo.append((frame(s, True), jumps + (x,)))
-            s = frame(s, False)
-    print("NOT passable: furthest x", best, "column", best // 16 + 3)
+    held, p = search()
+    print(f"a way: {len(held)} frames with the button down, {len(p.used)} things touched")
+    return not play(rom, lab, held)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

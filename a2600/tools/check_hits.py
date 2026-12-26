@@ -1,95 +1,114 @@
 #!/usr/bin/env python3
-"""Does the cube land, crash and jump exactly where the Game Boy's does? The ROM's own `update` against src/player.c's
-rules written out point by point, from cube positions all over the section. Also the most cycles `update` takes."""
+"""Does the player land, crash, jump, fly and touch things exactly where the Game Boy's does? The ROM's own `goOn` runs
+through the whole level several times with random buttons and random pushes up and down, never dying; after every frame
+its state is compared with gb_rules.py's (the Game Boy's rules point by point). Two of 57,252 frames differ, both only
+after a push: a speed of exactly 1792 (never reached by falling), and a push 15 pixels deep into a ceiling."""
 import random
 
 import build_game
+import gb_rules
 from tia_view import View
 
-GRAVITY, JUMP, FALL = 107, -1424, 0x700                  # Famidash's, as the Game Boy game scales them to its frame rate
-TOP = build_game.TOP
+END = 0xF0F0                                             # a return address nothing uses
 
 
-def spike(col, xin, iy):
-    """src/player.c spike_shape"""
-    if col == 0x17:
-        return iy > 10
-    if col == 8:
-        return 4 <= xin <= 8 and 4 <= iy <= 11
-    if col == 0x10:
-        return 5 <= xin <= 7 and iy > 10
-    if col == 0x34:
-        return iy >= 8 and 2 <= xin <= 5
-    if col == 0x35:
-        return iy >= 8 and 10 <= xin <= 12
-    return False
+class Game:
+    """the game's rules in the ROM, a frame at a time, without the picture"""
+    def __init__(self, rom, lab):
+        self.m = View(rom)
+        names = "coins stage buff base12 gbright wreg".split()               # (game.s: in the cartridge's RAM)
+        self.lab = lab | {n: 0xF0FA + i for i, n in enumerate(names)}
+        self.m.frame(), self.m.frame()
+
+    def __getitem__(self, n):
+        a = self.lab[n]
+        return self.m.sc[a & 127] if a > 255 else self.m.ram[a - 128]
+
+    def __setitem__(self, n, v):
+        a = self.lab[n]
+        if a > 255:
+            self.m.sc[a & 127] = v & 255
+        else:
+            self.m.ram[a - 128] = v & 255
+
+    x = property(lambda g: (g["pos"] | g["posh"] << 8) + build_game.CUBEX)
+
+    def state(self):
+        y, v = g16(self["cy"], self["yf"]), g16(self["vyh"], self["vyl"])
+        return (y - 65536 if y > 0xF800 else y), (v - 65536 if v > 32767 else v), bool(self["flip"]), bool(self["ship"])
+
+    def put(self, y, v, flipped, ship):
+        self["yf"], self["cy"], self["vyl"], self["vyh"] = y, y >> 8, v, v >> 8
+        self["flip"], self["ship"] = flipped * 128, ship * 128
+
+    def step(self, fire):
+        m = self.m
+        m.bank, m.s, m.pc, m.fire = 1, 0xFD, self.lab["goOn"], fire
+        m.ram[0x7E], m.ram[0x7F] = END - 1 & 255, END - 1 >> 8
+        m.low = 255
+        c = m.cyc
+        while m.pc != END:
+            m.step()
+        m.log.clear()
+        return m.cyc - c
 
 
-def game_boy(cells, x, y, v):
-    """x, y (8.8), speed -> y, speed, on the ground, dead (src/player.c player_update, the cube)"""
-    def at(px, py):
-        r = (py >> 4) + TOP
-        return 7 if r > 63 else cells[px >> 4][r]
-
-    def solid(px, py):
-        c = at(px, py)
-        return c == 7 or c == 5 and py & 15 < 8
-    v += -GRAVITY if v >= FALL else GRAVITY
-    y += v
-    ground = False
-    if v >= 0:
-        foot = (y >> 8) + 16
-        if any(solid(x + o, foot) for o in (0, 7, 15)):
-            y, v, ground = (foot & ~15) - 16 << 8, 0, True
-    py = y >> 8
-    dead = solid(x + 15, py + 8) or any(spike(at(x + a, py + b), x + a & 15, py + b & 15)
-                                        for a, b in ((3, 3), (12, 3), (3, 14), (12, 14), (6, 8), (15, 8)))
-    return y, v, ground, dead
+def g16(hi, lo):
+    return hi << 8 | lo
 
 
 def main():
     rom, lab = build_game.main()
-    cells = build_game.collision()
-    m = View(rom)
-    m.frame(), m.frame()
-    at = lambda n: lab[n] - 0x80
-    m.bank = 1
-    start, sc = bytes(m.ram), bytes(m.sc)
+    cells, things = build_game.collision(), sorted(gb_rules.things())
     rnd = random.Random(1)
-    worst, bad, hits, lands, n = 0, [], 0, 0, 0
-    near = [x for x in range(4, build_game.LAST - 2) for r in range(TOP, 64) if cells[x][r]]
-    for n in range(120000):
-        x = (rnd.choice(near) - 1) * 16 + rnd.randrange(32) if n % 8 else rnd.randrange(64, (build_game.LAST - 3) * 16)
-        x = min(max(x, 60), (build_game.LAST - 2) * 16)
-        row = rnd.choice([r for c in (x >> 4, (x >> 4) + 1) for r in range(TOP, 64) if cells[c][r]] or [63]) - TOP
-        y = min(max(row * 16 + rnd.randrange(-20, 20), 0), 96) << 8 | rnd.randrange(256)
-        v = rnd.randrange(JUMP, 0x780)
-        fire = rnd.random() < .5
-        m.ram[:], m.sc[:] = start, sc
-        cam = x - build_game.CUBEX  # posf = 0: 711 / 256 is 2 more pixels
-        for k, val in (("posf", 0), ("pos", cam & 255), ("posh", cam >> 8), ("yf", y & 255), ("cy", y >> 8),
-                       ("vyl", v & 255), ("vyh", v >> 8 & 255), ("dead", 0), ("angle", rnd.randrange(256))):
-            m.ram[at(k)] = val
-        m.s, m.pc, m.fire = 0xF7, lab["update"], fire
-        m.ram[0x78], m.ram[0x79] = 0xEF, 0xF0
-        c = m.cyc
-        while m.pc != 0xF0F0:
-            m.step()
-        worst = max(worst, m.cyc - c)
-        m.log.clear()
-        g = lambda k: m.ram[at(k)]
-        dead = g("dead") > 2
-        want = game_boy(cells, x + 2, y, v)
-        hits += dead
-        lands += want[2]
-        speed = (g("vyl") | g("vyh") << 8 ^ 0x8000) - 0x8000 if g("vyh") < 128 else (g("vyl") | g("vyh") << 8) - 0x10000
-        height = g("yf") | (g("cy") << 8) - (0x10000 if g("cy") > 200 else 0)
-        have = height, speed, bool(g("ground")), dead
-        if want[2] and not want[3] and fire:
-            want = want[0], JUMP, want[2], want[3]
-        if have != want:
-            bad.append((x + 2, y / 256, v, fire, "GB", want, "here", have))
-    print(f"{n + 1} positions, {hits} crashes, {lands} landings, {len(bad)} different; update takes up to {worst} cycles")
+    count = {k: 0 for k in ("frames", "crashes", "landings", "ship", "flipped", "touches", "worst")}
+    bad = []
+    for run in range(12):
+        g, p = Game(rom, lab), gb_rules.Player(cells, things, gb_rules.ATARI)
+        fire = False
+        while not g["over"]:
+            if rnd.random() < .12:
+                fire = not fire
+            if rnd.random() < .05:                       # pushed somewhere else
+                y, v, fl, sh = g.state()
+                g.put(min(max(y + rnd.randrange(-60, 60) * 256, 2048), 240 * 256), rnd.randrange(-1424, 1700), fl, sh)
+            if rnd.random() < .004:
+                y, v, fl, sh = g.state()
+                g.put(y, v, not fl if g.x // 16 < 290 else fl, sh)
+            p.y, p.v, p.flipped, p.ship = g.state()
+            if p.flipped and g.x // 16 > 440:            # (the ship never flies upside down)
+                p.flipped = False
+                g.put(p.y, p.v, False, p.ship)
+            if p.ship and g.x // 16 > 712:               # (nor does it get past its last portal)
+                p.ship = False
+                g.put(p.y, p.v, p.flipped, False)
+            if p.y < 0:
+                p.y = 0
+                g.put(p.y, p.v, p.flipped, p.ship)
+            if p.flipped and not p.ship and g["cy"] > 239:
+                g["cy"], p.y = 200, 200 << 8 | p.y & 255
+            before, was = g.state(), len(p.used)
+            count["worst"] = max(count["worst"], g.step(fire))
+            if g["over"]:
+                break
+            p.x = g.x
+            p.step(fire)
+            want = p.y, p.v, p.flipped, p.ship
+            count["frames"] += 1
+            count["ship"] += p.ship
+            count["flipped"] += p.flipped
+            count["crashes"] += p.dead
+            count["landings"] += p.ground
+            count["touches"] += len(p.used) - was
+            if bool(g["dead"]) != p.dead or not p.dead and (g.state() != want or (g["buff"] > 0) != p.buffered):
+                bad.append((run, p.x, p.x // 16, before, fire, "GB", want, p.dead, p.buffered, "here", g.state(), g["dead"],
+                            g["buff"]))
+            if p.dead:                                   # on: over the crash
+                g["dead"], g["held"] = 0, fire * 128
+                g["buff"] = 128 * p.buffered
+                if p.y >= 0:
+                    g.put(max(p.y, 0), p.v, p.flipped, p.ship)
+    print(", ".join(f"{v} {k}" for k, v in count.items()), "-", len(bad), "different")
     for b in bad[:12]:
         print(b)
     return bool(bad)
