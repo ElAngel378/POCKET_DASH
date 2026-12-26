@@ -238,8 +238,10 @@ def spike(widths, right=None):
 COIN = [(g, 0) for g in (0, 0, 0x3C, 0x7E, 0xE7, 0xDF, 0xDF, 0xE7, 0x7E, 0x3C, 0, 0)]
 PORTALS = {"cube": 0xCA, "ship": 0x5A, "up": 0x1C, "down": 0x9A}
 DOUBLE = lambda k: k in ("left", "right", "pad", "orb") or k[:4] in ("coin", "cube", "ship") or k[:2] == "up" and k != "up" or k[:4] == "down" and k != "down"
-SHIP = ["........", "..####..", "..#..#..", "..#..#..", "..####..", "#.......", "##.####.", "########", ".#######", "..####..", "........",
-        "........"]
+GREEN, CYAN = 0xCE, 0xAE
+CUBE = ["#######", "#.....#", *["#.###.#"] * 6, "#.....#", "#######"]
+SHIP = ["........", "........", "...###..", "...#.#..", "...###..", "#..###..", "##......", "###.####", "########", ".#######", "..#####.",
+        "...##..."]
 
 
 def portal(h):
@@ -292,29 +294,31 @@ def shapes(objs):
     for g, (shape, _) in KINDS.items():
         for v, w in shape:
             assert w or DOUBLE(g) or g == "trio" or not v & 0x10, (g, hex(v))
-    # the cube, 8 angles of a quarter turn, 12 empty lines around each
-    art = ["########", "########", "##....##", "##.##.##", "##.##.##", "##....##", "########", "########"]
-    cube, cube_at = [0] * 12, []
+    # the cube, a square in a square, 8 angles of a quarter turn: 12 empty lines around each; its colours, a line each
+    cube, cube_at, tint = [0] * 12, [], [GREEN] * 12
     for f in range(8):
-        a = math.radians(f * 90 / 8)
-        size = 1 + (math.cos(a) + math.sin(a) - 1) * .62
-        lines = []
-        for yy in range(12):
-            b = 0
-            for xx in range(8):
-                hit = 0
-                for i in range(6):
-                    for j in range(6):
-                        u, v = ((xx + (i + .5) / 6) / 4 - 1) * size, ((yy + (j + .5) / 6) / 6 - 1) * size
-                        p, q = u * math.cos(a) + v * math.sin(a), v * math.cos(a) - u * math.sin(a)
-                        if abs(p) < 1 and abs(q) < 1:
-                            hit += art[int((q + 1) * 4)][int((p + 1) * 4)] == "#"
-                b |= (hit >= 18) << 7 - xx
-            lines.append(b)
+        lines, a = [0, 0, *(int(v.replace("#", "1").replace(".", "0") + "0", 2) for v in CUBE)], math.radians(f * 90 / 8)
+        if f:
+            side = .8 + .06 * abs(f - 4) / 4             # as big as the straight one
+            lines = []
+            for yy in range(12):
+                b = 0
+                for xx in range(8):
+                    hit = 0
+                    for i in range(6):
+                        for j in range(6):
+                            u, v = ((xx + (i + .5) / 6) / 4 - 1) / side, ((yy + (j + .5) / 6) / 6 - 1) / side
+                            p, q = u * math.cos(a) + v * math.sin(a), v * math.cos(a) - u * math.sin(a)
+                            d = max(abs(p), abs(q))
+                            hit += d < .46 or .7 < d < 1
+                    b |= (hit >= 18) << 7 - xx
+                lines.append(b)
         cube_at.append(len(cube) - 12)
         cube += lines[::-1] + [0] * 12
-    cube_at = cube_at[:8]
-    ship = [0] * 12
+        core = (4, 10) if not f else (3, 9)
+        tint += [CYAN if core[0] <= yy < core[1] else GREEN for yy in range(11, -1, -1)] + [GREEN] * 12
+    # the ship: 3 lines before a turned cube's place, where the cube's colours are cyan for its top 6 lines, green below
+    ship = [0] * 33
     for tilt in (1, 0, -1):                              # up, level, down: its columns shifted
         lines = []
         for yy in range(12):
@@ -328,7 +332,12 @@ def shapes(objs):
     print(f"shapes: {len(grp)} lines")
     assert len(grp) <= 256 and len(cube) <= 256
     pad = lambda v: v + [0] * (256 - len(v))
-    (B / "shapes.inc").write_text(rows("s1", pad(grp)) + rows("s2", pad(nus)) + rows("s3", pad(cube)) + rows("s4", ship))
+    edges = ground()
+    page = lambda name, v, *regs: rows(name, v) + "".join(rows("gr" + r, edges[r]) for r in regs) + rows(
+        name + "x", [0] * (208 - len(v)))                # (what is left of the page: the ground's tables)
+    (B / "shapes.inc").write_text(rows("s1", pad(grp)) + rows("s2", pad(nus)) + page("s3", cube, "P0L", "P1L", "P2L"))
+    assert all(tint[33 + 24 * i + 11 - yy] == (CYAN if yy < 6 else GREEN) for i in range(3) for yy in range(2, 12))
+    (B / "tints.inc").write_text(page("s5", tint, "P0R", "P1R", "P2R") + rows("s4", ship))
     return at, cube_at
 
 
@@ -341,7 +350,7 @@ def ground():
             regs["P0" + side].append(sum(d[i] << 4 + i for i in range(4)))
             regs["P1" + side].append(sum(d[4 + i] << 7 - i for i in range(8)))
             regs["P2" + side].append(sum(d[12 + i] << i for i in range(8)))
-    (B / "ground.inc").write_text("".join(rows("gr" + k, v) for k, v in regs.items()))
+    return regs
 
 
 # ---------------------------------------------------------------- colours
@@ -432,7 +441,6 @@ def main():
     map_text = level(cells)
     objs = objects(cells)
     at, cube_at = shapes(objs)
-    ground()
     (B / "kernel.inc").write_text(gen_kernel.generate())
     src = (A / "src" / "musictest.s").read_text()
     a = src.index("music:  dec wait,x")

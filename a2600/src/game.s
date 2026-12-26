@@ -138,6 +138,7 @@ spm:    .res 1
 spc:    .res 1
 bb:     .res 6
 ground = bb + 5
+kp = t0                 ; the picture: the player's colours
 
 ; ---- the same in every bank: the ways from one to another
 .macro common
@@ -177,8 +178,8 @@ doUpdate = $FFE4
 
 ; ==================================================================== bank 0
         .segment "KERNEL"
-shapes: .include "shapes.inc"           ; page 1: GRP1 of the objects, page 2: NUSIZ1, page 3: the cube, page 4: the ship
-        .include "ground.inc"
+shapes: .include "shapes.inc"           ; pages 1: GRP1 of the objects, 2: NUSIZ1, 3: the cube, 4: the player's colours,
+        .include "tints.inc"            ; 5: the ship
 pitRow: .byte 10, 10, 10, 10, 9, 9, 9, 0, 0, 0, 0, 0
 draw:
         lda #>shapes
@@ -188,8 +189,10 @@ draw:
         lda #>(shapes+512)
         bit ship
         bpl :+
-        lda #>(shapes+768)
+        lda #>s4
 :       sta cp+1
+        lda #>s5
+        sta kp+1
         ldx topn                        ; the top band's line B
         lda #<topB
         cpx wrow
@@ -839,10 +842,7 @@ build:  lda #NOTHING
         sec                             ; its top above the ground: (256 - cy) * 3 / 4
         lda #0
         sbc cy
-        bit flip
-        bpl :+
-        sbc #2                          ; on a ceiling it rests 2 pixels in it
-:       sta t0
+        sta t0                          ; (on a ceiling it rests 2 pixels in it: the cube has 2 empty lines there)
         lsr
         lsr
         sta t1

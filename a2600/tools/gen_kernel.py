@@ -74,43 +74,51 @@ def line_a(s):
                 gap = s - 3 - (at + 7)
                 nxt = gap >= 0 and gap != 1
             if not nxt:
+                if not todo and s - 3 - n.c >= 9:
+                    n.op("lda cublo,x", 4).op("sta kp", 3)
                 n.pad(s - 3).op("sta RESP1", 3).op("sta RESM1", 3)
                 strobed = True
                 continue
         n.pf(todo.pop(0))
+    if "sta kp" not in "".join(n.out):                   # the cube's colours in this band
+        n.op("lda cublo,x", 4).op("sta kp", 3)
     n.pad(74)
     return n.op("jmp (bv)", 5).end(79)                   # line B: of the top band, or lineB
 
 
-def l1(start, before=(), first=False):
+def l1(start, before=(), first=False, tint=True, wide=False):
     n = Line("L1", start)
     n.out += before
     n.op(*("lda blk+10", 3) if first else ("lda blk,y", 4)).op("sta COLUPF", 3).pf(*PF)
     n.op("lda (gp),y", 5).op("sta GRP1", 3)
     for _ in range(3):
         n.op("lsr", 2)
-    return n.op("sta ENAM1", 3)
+    n.op("sta a:ENAM1" if wide else "sta ENAM1", 3 + wide)
+    return n.op("lda (kp),y", 5) if tint else n          # the player's colour, for the L2 that comes next
 
 
-def l2(start):
-    n = Line("L2", start).op("lda (cp),y", 5).op("sta GRP0", 3).pf(*PF)
+def l2(start, tint=True):
+    n = Line("L2", start)
+    if tint:
+        n.op("sta COLUP0", 3)
+    n.op("lda (cp),y", 5).op("sta GRP0", 3).pf(*PF)
     return n.op("lda (np),y", 5).op("sta NUSIZ1", 3).op("lda col1,x", 4).op("sta COLUP1", 3)
 
 
 def bottom():
     """the lowest band, after its line B; two versions"""
     o = Line("bottom", -1).op("dey", 2).op("bit botm", 3).op("bmi plainIn", 2).out
-    first = l1(6, first=True).pad(73).op("jmp pitLoop", 3).end()     # (the other version in between: a branch must reach it)
-    for name in ("plain", "pit"):
-        o += first + ["plainIn:"] + l1(7, first=True).pad(76).end() if name == "plain" else []
-        o += [f"{name}Loop:"]
-        n = l2(0).op("dey", 2).op("cpy stop", 3).op(f"beq {name}End", 2)
-        o += n.pad(76).end()
+    o += l1(6, first=True, tint=False).pad(73).op("jmp pitStart", 3).end()
+    o += ["plainIn:"] + l1(7, first=True, tint=False).pad(76).end()
+    for name, wide in (("plain", False), ("pit", True)):
+        # its double line 10 has no time for a colour
+        o += [f"{name}Start:"] + l2(0, tint=False).op("dey", 2).op("cpy stop", 3).op(f"beq {name}Out", 2).pad(76).end()
         n = Line("low", 0)
         if name == "pit":
             n.op("ldx pitRow,y", 4)
-        o += l1(n.c, before=n.out).pad(73).op(f"jmp {name}Loop", 3).end()
-        o += [f"{name}End:", "        jmp floorIn" if name == "plain" else ""]
+        o += [f"{name}Next:"] + l1(n.c, before=n.out, wide=wide).pad(76).end()
+        o += l2(0).op("dey", 2).op("cpy stop", 3).op(f"bne {name}Next", 3).end()
+        o += ["plainOut:", "        jmp floorIn", "        .align 256", "pitOut:", "        jmp floorIn"] if name == "plain" else []
     # the ground, as far as it is on screen: a white line, a bright edge, then tiles (X = how far they have moved)
     o += """floorIn: lda #$0E                    ; (cycle 0)
         ldy gcnt
@@ -200,8 +208,8 @@ def generate():
     o += l2(0).op("dey", 2).pad(76).end()                # 10
     o += l1(0).pad(76).end() + l2(0).op("dey", 2).pad(73).op("jmp row8", 3).end()
     o += ["        .align 256", "teethTo:", "        jmp teethLoop               ; 76"]
-    o += ["row8:"] + l1(0).pad(76).end()
-    o += l2(0).op("dey", 2).op("cpx wrow", 3).op("beq teethTo", 2).pad(76).end()
+    o += ["row8:"] + l1(0, tint=False).pad(76).end()
+    o += l2(0, tint=False).op("dey", 2).op("cpx wrow", 3).op("beq teethTo", 2).pad(76).end()
     o += ["rowLoop:"] + l1(0).pad(76).end()
     n = l2(0).pad(71).op("dey", 2)
     o += n.op("bne rowLoop", 3).end()                    # 75 when it goes on
