@@ -69,7 +69,7 @@ wreg = SCR + 127        ; the row with teeth below a ceiling, FF: none
 W = SCW - SCR           ; add this to write
 TOPCOL = $0E
 CUBEX = 40
-BOOTREST = 15 + HALF
+BOOTREST = 15
 
         .segment "ZEROPAGE"
 ptr:    .res 4          ; music (see musictest.s)
@@ -142,7 +142,11 @@ spr:    .res 1
 spk:    .res 1
 spm:    .res 1
 spc:    .res 1
-bb:     .res 6
+bb      = gp            ; (6: the drawing's, free while the game goes on)
+drift:  .res 1          ; until the song waits a frame (a level's only; the menu may have these)
+paus:   .res 1          ; 20: a pause
+down:   .res 1          ; the stick a frame before: 0 down, 20 not
+        .res 3                  ; free in a level
 saved:  .res 1          ; bits 0 - 5 the coins brought home, 3 a level; 6, 7 the icon
 ground = bb + 5
 many = spm
@@ -153,7 +157,7 @@ kp = t0                 ; the picture: the player's colours
         sta $1FF9               ; reset: the title
         jmp menuCold
         sta BANK0 + 2           ; +6: music
-        jsr music
+        jsr musicIn
         sta BANK0 + 1
         rts
         sta BANK0 + 2           ; +16: the song from its start
@@ -229,6 +233,71 @@ boot:   lda #19                         ; from the menu, after VSYNC: this takes
         dex
         bne :-
 
+.macro viewIn                     ; (in line: 12 cycles)
+        sec
+        lda cam
+        sbc base12
+        bcs :+
+        lda #0
+:       cmp #22
+        bcc :+
+        lda #22
+:       ldx base
+        beq :+
+        cmp #11
+        bcs :+
+        lda #11
+:       tax
+        lda viewTop,x
+        sta topn
+        ldy viewYs,x
+        sty ys
+        lda blk,y
+        sta topcol
+        lda viewStop,x
+        sta stop
+        lda viewGround,x
+        sta gcnt
+        lda have                        ; the bottom band: with pits?
+        ldy base
+        beq :+
+        lda #$80
+:       sta botm
+        lda #$FF                        ; the band with teeth
+        bit have
+        bpl :+
+        sec
+        lda wreg
+        sbc base
+:       sta wrow
+.endmacro
+.macro pagesIn                     ; (in line: 12 cycles)
+        lda #>shapes
+        sta gp+1
+        lda #>(shapes+256)
+        sta np+1
+        lda saved                       ; the icon
+        rol
+        rol
+        rol
+        and #3
+        tay
+        lda iconPage,y
+        bit ship
+        bpl :+
+        lda #>s4
+:       sta cp+1
+        lda iconTint,y
+        sta kp+1
+        ldx topn                        ; the top band's line B
+        lda #<topB
+        cpx wrow
+        bne :+
+        lda #<topTeeth
+:       sta bv
+        lda #>topB
+        sta bv+1
+.endmacro
 frame:  lda #2
         sta WSYNC
         sta VBLANK
@@ -245,6 +314,8 @@ frame:  lda #2
         bne @crash
         lda over
         bne @won
+        lda paus                        ; (20: no volume)
+        bne @quiet
         jsr doMusic
         jmp @on
 @crash: lsr
@@ -254,14 +325,16 @@ frame:  lda #2
         sta AUDF0
         lda #8
         bne @one
+@quiet: sta AUDV0
+        bne @one
 @won:   jsr finish
         lda #4
 @one:   sta AUDC0
         lda #0
         sta AUDV1
-@on:    jsr view
+@on:    viewIn
         jsr build
-        jsr pages
+        pagesIn
         jsr doDraw
         sta WSYNC
         lda #TIME2                      ; to the middle of a line, away from its ends
@@ -269,6 +342,18 @@ frame:  lda #2
         lda dead
         ora over
         bne @still
+        lda SWCHA                       ; the stick down: a pause; again: on
+        and #$20
+        cmp down
+        sta down
+        beq :+
+        tax
+        bne :+
+        lda paus
+        eor #$20
+        sta paus
+:       lda paus
+        bne @over
         jsr goOn
         jmp @over
 @still: lda over
@@ -308,32 +393,6 @@ frame:  lda #2
         jmp frame
 
 ; ---- which pages the picture's pictures come from
-pages:  lda #>shapes
-        sta gp+1
-        lda #>(shapes+256)
-        sta np+1
-        lda saved                       ; the icon
-        rol
-        rol
-        rol
-        and #3
-        tay
-        lda iconPage,y
-        bit ship
-        bpl :+
-        lda #>s4
-:       sta cp+1
-        lda iconTint,y
-        sta kp+1
-        ldx topn                        ; the top band's line B
-        lda #<topB
-        cpx wrow
-        bne :+
-        lda #<topTeeth
-:       sta bv
-        lda #>topB
-        sta bv+1
-        rts
 iconPage: .byte >s3, >faces, >faces, >faces
 iconTint: .byte >s5, >s5, >tint2, >tint3
 
@@ -472,6 +531,12 @@ gup:    lda #$80
 :       cmp flip
         beq used
         sta flip
+        .if FLIPS                       ; from here on it turns the other way: `spin` turns the picture's angle round
+        lda #0
+        sec
+        sbc angle
+        sta angle
+        .endif
 halve:  lda vyh                         ; half the speed, towards 0
         asl
         ror vyh
@@ -754,11 +819,28 @@ colours: ldx stage
         clc
         adc base
         tay
+        .if HALF = 0                    ; (faster)
         .repeat 9, I
         lda shades+I,y
         ora t0
         sta bk+W+I
         .endrepeat
+        .else
+        ldx #0
+@sky:   .repeat 3, I
+        lda shades+I,y
+        ora t0
+        sta bk+W+I,x
+        .endrepeat
+        iny
+        iny
+        iny
+        inx
+        inx
+        inx
+        cpx #9
+        bne @sky
+        .endif
         rts
 
 ; ---- the cube to its place
@@ -873,44 +955,16 @@ restart:
         jmp newStage
 
 ; ---- which part of the rows the camera sees: 95 double lines, those of the ground included
-view:   sec
-        lda cam
-        sbc base12
-        bcs :+
-        lda #0
-:       cmp #22
-        bcc :+
-        lda #22
-:       ldx base
-        beq :+
-        cmp #11
-        bcs :+
-        lda #11
-:       tax
-        lda viewTop,x
-        sta topn
-        ldy viewYs,x
-        sty ys
-        lda blk,y
-        sta topcol
-        lda viewStop,x
-        sta stop
-        lda viewGround,x
-        sta gcnt
-        lda have                        ; the bottom band: with pits?
-        ldy base
-        beq :+
-        lda #$80
-:       sta botm
-        lda #$FF                        ; the band with teeth
-        bit have
+.macro spin
+        lda angle
+        .if FLIPS
+        bit flip
         bpl :+
-        sec
-        lda wreg
-        sbc base
-:       sta wrow
-        rts
-
+        eor #$FF
+        clc
+        adc #1
+:       .endif
+.endmacro
 ; ---- which picture the player has now: A (of cubeAt); Y stays
 pose:   ldx #0
         stx REFP0
@@ -919,13 +973,13 @@ pose:   ldx #0
         lda saved
         cmp #$40
         bcs @face
-        lda angle                       ; icon 0: 8 angles, each quarter turn looks the same
+        spin                            ; icon 0: 8 angles, each quarter turn looks the same
         and #63
         lsr
         lsr
         lsr
         rts
-@face:  lda angle                       ; a face: 12 angles, the last five the other way round
+@face:  spin                            ; a face: 12 angles, the last five the other way round
         lsr
         lsr
         sta t1
@@ -967,10 +1021,16 @@ build:  lda #NOTHING
         .endrepeat
         ; the player: 3/4 double line per pixel
         lda #CUBENONE
+        .if HALF = 0
+        .repeat 9, I
+        sta cublo+I
+        .endrepeat
+        .else
         ldx #8
 @none:  sta cublo,x
         dex
         bpl @none
+        .endif
         lda dead
         beq @show
         cmp #41
@@ -1094,13 +1154,12 @@ object: lda (ot),y
         bcc objOut
         cmp #9
         bcs objOut
-        sta t5
-        tax
-        lda grplo,x                     ; that one is taken
-        bne objOut
         sty t4
-        lda (ot),y
-        tax
+        tay
+        lda grplo,y                     ; that one is taken
+        bne objBack
+        sty t5
+        ldy t4
         lda (op),y
         sec
         sbc t3
@@ -1195,7 +1254,7 @@ menuSwitch:                             ; from the menu to this level: `boot` in
         lda #<(boot - 1)
         pha
         jmp doMusic + 6
-loopGo: jsr musicStart                  ; the menu's song
+loopGo: jsr musicGo                     ; the menu's song
         ldx #3
 :       lda loops,x
         sta ptr,x
@@ -1203,6 +1262,10 @@ loopGo: jsr musicStart                  ; the menu's song
         bpl :-
         rts
 musicStart:
+        .if HOLD
+        lda #HOLD
+        sta drift
+        .endif
         .endif
 musicGo:
         ldx #2
@@ -1218,39 +1281,35 @@ musicGo:
         dex
         bpl @ch
         rts
-music:  ldx #2
-@write: lda ctl,x                       ; last frame's result: always at the same moment
-        ldy half,x
-        sta AUDC0,y
-        lda frq,x
-        sta AUDF0,y
-        lda vol,x
-        sta AUDV0,y
-        dex
-        dex
-        bpl @write
+musicIn:
+        .if HOLD                        ; the song is this little bit faster than the level: now and then it waits a frame
+        lda frames
+        lsr
+        bcs music
+        dec drift
+        bne music
+        lda #HOLD
+        sta drift
+        rts
+        .endif
+music:  .repeat 2, I                    ; last frame's result: always at the same moment
+        lda ctl+2*I
+        sta AUDC0+I
+        lda frq+2*I
+        sta AUDF0+I
+        lda vol+2*I
+        sta AUDV0+I
+        .endrepeat
         ldx #0
         jsr tick
         ldx #2
         .include "player.inc"           ; from musictest.s
-half:   .byte 0, 0, 1
         .include "song.inc"
         .include "menu.s"
 
 ; ==================================================================== bank 3
         .segment "SPARE"
         .include "level.inc"            ; tables, each inside a page
-update: jsr move
-        lda dead
-        bne @out
-        lda pos                         ; 4 pixels further?
-        eor t5
-        and #4
-        beq @calm
-        jmp scroll
-@calm:  jmp tasks
-@out:   rts
-
 ; ---- blocks and spikes (src/player.c player_update)
 move:   ldy #0                          ; the two columns, as seen through 8 of the 16 rows
         lda (mp),y
@@ -1692,6 +1751,15 @@ column: ldy #0                          ; column rcol: its blocks from the botto
         rts
 
 ; ---- between two steps to the left there is time for one of: another row, rows 9 and 10, new colours
+out:    rts
+update: jsr move
+        lda dead
+        bne out
+        lda pos                         ; 4 pixels further?
+        eor t5
+        and #4
+        beq tasks
+        jmp scroll
 tasks:  lda fresh
         bpl :+
         jmp newRow

@@ -8,6 +8,7 @@ game's own files (levels/), the songs from a2600/music."""
 import functools
 import json
 import math
+import random
 import re
 import xml.etree.ElementTree as ET
 
@@ -23,12 +24,15 @@ from build_musictest import A, CC65, REPO, run
 # tall: long rows of big spikes, drawn by the playfield (below a ceiling, on the ground); half blocks in the lower half
 # of a cell; objects that share a row by a timetable
 LEVELS = [
-    {"key": "dryout", "song": "DryOut", "name": ("DRY", "OUT"), "tall": 0, "sky": 0x40,
+    {"key": "dryout", "song": "DryOut", "beat": (145, 24.75), "name": ("DRY", "OUT"), "tall": 0, "sky": 0x40,
      "deco": {"10044": "ball", "10045": "ball", "10046": "chain"}},
-    {"key": "stereomadness", "song": "StereoMadness", "name": ("STEREO", "MADNESS"), "tall": 1, "sky": 0x80,
+    {"key": "stereomadness", "song": "StereoMadness", "beat": (160, 22.5), "name": ("STEREO", "MADNESS"), "tall": 1, "sky": 0x80,
      "deco": {"6145": "ball", "6146": "ball", "6148": "ball", "6147": "hang", "6163": "hang"}},
 ]
 CUBEX = 40
+# the Game Boy's player starts at the level's left edge, here at x = 40: with three more columns the song and the level
+# start together (48 - 40 pixels, 3 frames, are the time the sound takes)
+LEAD = 3
 L = B = COLS = None                                      # the level at hand, its build folder, its columns
 
 
@@ -37,7 +41,7 @@ def use(i):
     L = LEVELS[i]
     B = A / "build" / L["key"]
     B.mkdir(parents=True, exist_ok=True)
-    COLS = (REPO / "levels" / "level_data" / f"{L['key']}.bin").stat().st_size // 64
+    COLS = (REPO / "levels" / "level_data" / f"{L['key']}.bin").stat().st_size // 64 + LEAD
 
 
 use(0)
@@ -55,6 +59,7 @@ def cells_of(key):
     """[column][row 0-63]: src/level_collision.c kinds, as the Game Boy build made them"""
     data = REPO / "levels" / "level_data"
     raw = (data / f"{L['key']}.bin").read_bytes()
+    raw = raw[:64] * LEAD + raw
     novel = json.loads((data / f"{L['key']}_novel.json").read_text())
     names = {n: int(v, 16) for n, v in re.findall(r"#define (COL_\w+)\s+(0x[0-9A-Fa-f]+)",
                                                   (REPO / "include" / "collision.h").read_text())}
@@ -286,7 +291,7 @@ def objects(cells):
     root = ET.parse(REPO / "levels" / "chr_data" / "tmx" / f"{L['key']}.tmx").getroot()
     for o in root.iter("object"):
         kind = L["deco"].get(o.get("gid"))
-        x, r = int(float(o.get("x"))) // 16, 27 - int(float(o.get("y"))) // 16   # its row, from the ground up
+        x, r = int(float(o.get("x"))) // 16 + LEAD, 27 - int(float(o.get("y"))) // 16   # its row, from the ground up
         if kind and x < COLS and 0 <= r < 16:
             deco[r, x] = kind
     kept = 0
@@ -379,18 +384,15 @@ KINDS = {                                                # shape, colour
     "ball": ([(g, 0) for g in (0, 0, 0x06, 0x0F, 0x0F, 0x06, 0, 0x06, 0, 0x06, 0, 0x06)], 0xCC),
     "hang": ([(g, 0) for g in (0, 0, 0x06, 0, 0x06, 0, 0x06, 0x0F, 0x0F, 0x06, 0, 0)], 0xCC),
     "high": (spike([0, 0, 6, 6, 3, 2, 1] + [0] * 5), 0x0E),
-    "slab": ([(0, 0)] * 6 + [(0xFF, 8)] * 6, 0x5A),
+    "slab": ([(0, 0)] * 6 + [(0xFF, 8)] * 6, 0),
     "chain": ([(g, 0) for g in (0, 0, 0x06, 0x09, 0x06, 0, 0x06, 0x09, 0x06, 0, 0x0F, 0x0F)], 0xCC),
 }
 COPIES = {1: 0, 2: 1, 3: 3}
 
 
-def shapes(objs):
-    grp, nus, at, same = [0] * 12, [0] * 12, {}, {}
-    kinds = {k: KINDS[k] for k in KINDS if any(o[2] == k for o in objs)}
-    # empty lines are shared: those at the end of one with those at the start of the next
-    blank = lambda k: next((i for i, (g, _) in enumerate(reversed(KINDS[k][0])) if g), 12)
-    for k in sorted(kinds, key=lambda k: -blank(k)):
+def in_order(order, objs, blank, grp, nus, at, same, alone=True):
+    """alone: also the pictures of one or two of a kind that only comes in threes: at the screen's edges"""
+    for k in order:
         shape = KINDS[k][0]
         if (key := (tuple(shape), DOUBLE(k))) in same:
             at[k] = same[key]
@@ -399,14 +401,41 @@ def shapes(objs):
         while n and not grp[-1]:
             grp.pop(), nus.pop()
             n -= 1
-        many = [o[3] for o in objs if o[2] == k]
+        many = [o[3] for o in objs if o[2] == k] + [1] * alone
         same[key] = at[k] = len(grp) - 12 * (min(many) - 1)
         for n in range(min(many), max(many) + 1):
             for g, w in reversed(shape):                 # Y counts down
                 # the missile shows when bit 4 of GRP1 is set (ENAM1 takes GRP1 / 8)
                 assert not w or g & 0x10, (k, g, w)
                 grp.append(g)
-                nus.append(5 if DOUBLE(k) else 7 if k == "trio" else ({0: 0, 1: 0, 2: 1, 4: 2, 8: 3}[w] << 4) | COPIES[n])
+                nus.append(5 if DOUBLE(k) else 7 if k in ("trio", "flat") else ({0: 0, 1: 0, 2: 1, 4: 2, 8: 3}[w] << 4) | COPIES[n])
+
+
+def shapes(objs):
+    kinds = {k: KINDS[k] for k in KINDS if any(o[2] == k for o in objs)}
+    # empty lines are shared: those at the end of one with those at the start of the next
+    blank = lambda k: next((i for i, (g, _) in enumerate(reversed(KINDS[k][0])) if g), 12)
+    order, luck = sorted(kinds, key=lambda k: -blank(k)), random.Random(1)
+    top = lambda k: next(i for i, (g, _) in enumerate(KINDS[k][0]) if g)
+    pairs = [k for k in kinds if min(o[3] for o in objs if o[2] == k) == 2]
+    tries = 0
+    while True:                                          # an order that fits in a page
+        # no room for the one that is left of a pair at the edge: the pair after the empty lines, so there is nothing
+        alone = tries < 3000
+        tries += 1
+        if not alone:
+            assert len(pairs) == 1 and all(min(o[3] for o in objs if o[2] == k) < 3 for k in kinds) and tries < 9000, pairs
+            order.remove(pairs[0])
+            order.insert(0, pairs[0])
+        grp, nus, at, same = [0] * 12, [0] * 12, {}, {}
+        in_order(order, objs, blank, grp, nus, at, same, alone)
+        if len(grp) <= 256:
+            break
+        rest, order = list(order), []
+        while rest:                                      # the next one: as much in common as there is, or nearly
+            gain = lambda k: min(top(order[-1]) if order else 12, blank(k)) + luck.random() * 3
+            order.append(max(rest, key=gain))
+            rest.remove(order[-1])
     for g, (shape, _) in kinds.items():
         for v, w in shape:
             assert w or DOUBLE(g) or g == "trio" or not v & 0x10, (g, hex(v))
@@ -439,7 +468,8 @@ def shapes(objs):
             lines.append(b)
         ship_at.append(len(ship) - 12)
         ship += lines[::-1] + [0] * 12
-    print(f"shapes: {len(grp)} lines")
+    print(f"shapes: {len(grp)} lines" + ("" if alone else f", no single {pairs[0]}"))
+    assert alone or at[pairs[0]] == 0
     assert len(grp) <= 256 and len(cube) <= 256
     pad = lambda v: v + [0] * (256 - len(v))
     edges = ground()
@@ -536,6 +566,11 @@ def faded():
 
 
 def stages():
+    """by the column at the right edge"""
+    return [(x and x + LEAD, *rest) for x, *rest in level_stages()]
+
+
+def level_stages():
     """the rest from the level's own colour changes, 7 columns ahead of the player: the right edge"""
     if L["key"] != "dryout":
         return faded()
@@ -607,6 +642,14 @@ def touches():
             rows("tkind", k))
 
 
+def hold():
+    """the songs have whole frames per bar: how many times two frames until one of these waits a frame, so that a beat is as
+    long as in the Game Boy's level (714 / 256 pixels in 1 / 59.7275 s; here 711 / 256 a frame). 0: never"""
+    bpm, frames = L["beat"]
+    late = 60 / bpm * 59.7275 * 714 / 711 / frames - 1
+    return round(1 / late / 2) if late > .001 else 0
+
+
 def half(i, first=None):
     """a level's 16 KB, its labels; first: those of the first half"""
     use(i)
@@ -640,7 +683,8 @@ def half(i, first=None):
     if L["tall"]:
         text += rows("tyWhen", [t[3] for t in types])
     text += touches() + st + rows("shades", lums) + rows("blockShade", BLOCK[::-1])
-    text += f"TIME1 = {38 if L['tall'] else 43}\nTIME2 = {41 if L['tall'] else 36}\n"
+    text += f"TIME1 = {38 if L['tall'] else 41}\nTIME2 = {41 if L['tall'] else 38}\n"
+    text += f"HOLD = {hold()}\nFLIPS = {int(any(w == 'up' for _, _, w in gb_rules.things()))}\n"
     text += f"SPEED = 711\nENDX = {(COLS - 10) * 16 - CUBEX}\n"
     text += f"LIFT = {max(lift(y) for x, y, what in gb_rules.things() if what == 'ship')}\n"
     text += rows("times12", (0, 12, 24)) + rows("cubeAt", cube_at) + views()
