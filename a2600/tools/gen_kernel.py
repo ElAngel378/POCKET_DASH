@@ -189,17 +189,27 @@ def z2(nine=False):
     return n.op("lda #<lineB", 2).op("sta bv", 3).op("lda bk,x", 4).pad(71).op("jmp (vp)", 5).end()
 
 
+def branches(o):
+    """a taken branch into another page takes a cycle more: never"""
+    out = []
+    for s in o:
+        out.append(s)
+        b = re.match(r"\s+(bne|bpl|bmi|bcc|bcs|beq)\s+(\w+)", s)
+        if b and b[2] != "noGround":                      # (a cycle does not matter there)
+            out.append(f'        .assert >* = >{b[2]}, error, "branch to {b[2]} crosses a page"')
+    return "\n".join(out) + "\n"
+
+
 def generate():
-    o = []
-    n = Line("top").op("lda #0", 2).op("sta VBLANK", 3).op("ldx topn", 3)
+    """the first line; line A by its strobe; the rest, each piece at the start of a page"""
+    n = Line("top", 3).op("lda #0", 2).op("sta VBLANK", 3).op("ldx topn", 3)
     n.op("lda hmv,x", 4).op("sta HMP1", 3).op("sta HMM1", 3)
     for a, b in (("veclo", "vp"), ("vechi", "vp+1"), ("cublo", "cp")):
         n.op(f"lda {a},x", 4).op(f"sta {b}", 3)
-    o += n.op("ldy topcol", 3).op("lda bk,x", 4).pad(71).op("jmp (vp)", 5).out
-    for s in SLOTS:
-        o += [f"slot{s}:"] + line_a(s)
+    top = n.op("ldy topcol", 3).op("lda bk,x", 4).pad(71).op("jmp (vp)", 5).out
+    slots = {s: "\n".join([f"slot{s}:"] + line_a(s)) + "\n" for s in SLOTS}
     # double line 10 of a row, its first line: just before line B, a branch must reach it
-    o += ["        .align 256"] + line_b("topB") + line_b("topTeeth")
+    o = line_b("topB") + line_b("topTeeth")
     o += ["rowIn:"] + Line("in").op("dey", 2).out + l1(2).pad(73).op("jmp rowRest", 3).end()
     o += line_b("lineB")
     o += ["        .assert >topB = >lineB && >topTeeth = >lineB, error, \"line B: pages\""]
@@ -219,15 +229,16 @@ def generate():
     o += ["        .align 256", "teethLoop:"] + l1(2, before=n.out).pad(76).end()
     n = l2(0).pad(71).op("dey", 2)
     o += n.op("bne teethLoop", 3).end() + z1(0) + z2(True)
-    # a taken branch into another page takes a cycle more: never
-    out = []
-    for s in o:
-        out.append(s)
-        b = re.match(r"\s+(bne|bpl|bmi|bcc|bcs|beq)\s+(\w+)", s)
-        if b and b[2] != "noGround":                      # (a cycle does not matter there)
-            out.append(f'        .assert >* = >{b[2]}, error, "branch to {b[2]} crosses a page"')
-    return "\n".join(out) + "\n"
+    pieces, now = [], []
+    for v in o + ["        .align 256"]:
+        if v.strip() == ".align 256":
+            pieces.append(branches(now))
+            now = []
+        else:
+            now.append(v)
+    return branches(top), slots, pieces
 
 
 if __name__ == "__main__":
-    print(generate())
+    top, slots, pieces = generate()
+    print(top, *slots.values(), *pieces, sep="\n")

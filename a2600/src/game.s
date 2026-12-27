@@ -15,6 +15,7 @@ COLUP1 = $07
 COLUPF = $08
 COLUBK = $09
 CTRLPF = $0A
+REFP0 = $0B
 PF0 = $0D
 PF1 = $0E
 PF2 = $0F
@@ -68,7 +69,7 @@ wreg = SCR + 127        ; the row with teeth below a ceiling, FF: none
 W = SCW - SCR           ; add this to write
 TOPCOL = $0E
 CUBEX = 40
-BOOTREST = 15
+BOOTREST = 15 + HALF
 
         .segment "ZEROPAGE"
 ptr:    .res 4          ; music (see musictest.s)
@@ -142,15 +143,14 @@ spk:    .res 1
 spm:    .res 1
 spc:    .res 1
 bb:     .res 6
-saved:  .res 1          ; the coins brought home, see menu.s
+saved:  .res 1          ; bits 0 - 5 the coins brought home, 3 a level; 6, 7 the icon
 ground = bb + 5
 many = spm
 kp = t0                 ; the picture: the player's colours
-mcopy = gp + 10         ; the menu: where its pictures come from
 
 ; ---- the same in every bank: the ways from one to another
 .macro common
-        sta $1FFA               ; reset: the title
+        sta $1FF9               ; reset: the title
         jmp menuCold
         sta BANK0 + 2           ; +6: music
         jsr music
@@ -189,37 +189,9 @@ doOther = $FFEE
 
 ; ==================================================================== bank 0
         .segment "KERNEL"
-shapes: .include "shapes.inc"           ; pages 1: GRP1 of the objects, 2: NUSIZ1, 3: the cube, 4: the player's colours,
-        .include "tints.inc"            ; 5: the ship
-        .if TALL
-pitRow: .byte 10, 10, 10, 10, 9, 9, 9, 9, 0, 0, 0, 0
-        .else
-pitRow: .byte 10, 10, 10, 10, 9, 9, 9, 0, 0, 0, 0, 0
-        .endif
-draw:
-        lda #>shapes
-        sta gp+1
-        lda #>(shapes+256)
-        sta np+1
-        lda #>(shapes+512)
-        bit ship
-        bpl :+
-        lda #>s4
-:       sta cp+1
-        lda #>s5
-        sta kp+1
-        ldx topn                        ; the top band's line B
-        lda #<topB
-        cpx wrow
-        bne :+
-        lda #<topTeeth
-:       sta bv
-        lda #>topB
-        sta bv+1
-@wait:  lda INTIM
-        bne @wait
-        sta WSYNC
-        .include "kernel.inc"
+shapes: .include "shapes.inc"           ; pages 1: GRP1 of the objects, 2: NUSIZ1, 3: icon 0
+        .include "tints.inc"            ; 5: the colours of icons 0 and 1
+        .include "kernel.inc"           ; the other icons, their colours, the ship, `draw`
 
 ; ==================================================================== bank 1
         .segment "LOGIC"
@@ -289,6 +261,7 @@ frame:  lda #2
         sta AUDV1
 @on:    jsr view
         jsr build
+        jsr pages
         jsr doDraw
         sta WSYNC
         lda #TIME2                      ; to the middle of a line, away from its ends
@@ -309,9 +282,8 @@ frame:  lda #2
         asl
         .endif
         ora saved
-        ora #$40 << HALF
         sta saved
-        jsr doStart
+        jmp @menu
 @dead:  dec dead                        ; the last two frames: the song's start, then the level's
         beq @again
         lda dead
@@ -324,13 +296,46 @@ frame:  lda #2
         and #3
         cmp #3
         beq :+
-        sta over
-        inc over
-        jsr doStart
+@menu:  lda #HALF
+        .if HALF
+        jmp menuBack
+        .else
+        jmp doOther
+        .endif
 :       lda INTIM
         bne :-
         sta WSYNC
         jmp frame
+
+; ---- which pages the picture's pictures come from
+pages:  lda #>shapes
+        sta gp+1
+        lda #>(shapes+256)
+        sta np+1
+        lda saved                       ; the icon
+        rol
+        rol
+        rol
+        and #3
+        tay
+        lda iconPage,y
+        bit ship
+        bpl :+
+        lda #>s4
+:       sta cp+1
+        lda iconTint,y
+        sta kp+1
+        ldx topn                        ; the top band's line B
+        lda #<topB
+        cpx wrow
+        bne :+
+        lda #<topTeeth
+:       sta bv
+        lda #>topB
+        sta bv+1
+        rts
+iconPage: .byte >s3, >faces, >faces, >faces
+iconTint: .byte >s5, >s5, >tint2, >tint3
 
 goOn:   lda pos
         sta t5
@@ -516,7 +521,7 @@ turn:   lda held                        ; (on the ground?)
         and #63
         cmp #11
         bcs :+
-        lda #0
+        eor angle
         sta angle
 :       bit spk
         bpl @done
@@ -906,6 +911,51 @@ view:   sec
 :       sta wrow
         rts
 
+; ---- which picture the player has now: A (of cubeAt); Y stays
+pose:   ldx #0
+        stx REFP0
+        bit ship
+        bmi @ship
+        lda saved
+        cmp #$40
+        bcs @face
+        lda angle                       ; icon 0: 8 angles, each quarter turn looks the same
+        and #63
+        lsr
+        lsr
+        lsr
+        rts
+@face:  lda angle                       ; a face: 12 angles, the last five the other way round
+        lsr
+        lsr
+        sta t1
+        asl
+        adc t1
+        lsr
+        lsr
+        lsr
+        lsr
+        cmp #7
+        bcc :+
+        eor #$FF
+        adc #12
+        ldx #8
+        stx REFP0
+:       clc
+        adc #11
+        rts
+@ship:  lda #9                          ; up, level, down
+        ldx vyh
+        inx
+        beq @out
+        bmi @climb
+        dex
+        beq @out
+        lda #10
+        rts
+@climb: lda #8
+@out:   rts
+
 ; ---- what the drawing needs, per row
 build:  lda #NOTHING
         ldy #<slot23
@@ -945,24 +995,8 @@ build:  lda #NOTHING
         bcs @objects
         tax                             ; the lower of its two bands: (top - 12) / 12
         ldy band,x
-        lda angle
-        and #63
-        lsr
-        lsr
-        lsr
-        bit ship
-        bpl @cube
-        lda #9                          ; the ship: up, level, down
-        ldx vyh
-        inx
-        beq @cube
-        bmi @climb
-        dex
-        beq @cube
-        lda #10
-        bne @cube
-@climb: lda #8
-@cube:  tax
+        jsr pose
+        tax
         lda band12,y                    ; 12 * band + 24 - top + its shape
         clc
         adc cubeAt,x
@@ -1138,18 +1172,38 @@ farMusic:                               ; from the menu in the other half: this 
         sta $1FFA
         rts
 farGo:  sta $1FF6
-        jsr musicGo
+        jsr loopGo
         sta $1FFA
         rts
-farCopy:                                ; a screen's pictures (menu.inc) to the cartridge's RAM
-        sta $1FF6
-        jsr mPictures
-        sta $1FFA
-        rts
-musicStart:                             ; (over: the way to the menu)
+        .if HALF
+musicStart:                             ; (over: from the menu, for its picture)
         lda over
         beq musicGo
-        jmp menuBack
+        jmp menuDraw
+menuSwitch:                             ; from the other half's level: on in bank 5
+        sta z:msel
+        lda #>(menuBack2 - 1)
+        pha
+        lda #<(menuBack2 - 1)
+        pha
+        jmp doMusic + 6
+loopGo:
+        .else
+menuSwitch:                             ; from the menu to this level: `boot` in bank 1, by the end of the music's way back
+        lda #>(boot - 1)
+        pha
+        lda #<(boot - 1)
+        pha
+        jmp doMusic + 6
+loopGo: jsr musicStart                  ; the menu's song
+        ldx #3
+:       lda loops,x
+        sta ptr,x
+        dex
+        bpl :-
+        rts
+musicStart:
+        .endif
 musicGo:
         ldx #2
 @ch:    lda starts,x

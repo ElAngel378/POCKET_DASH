@@ -53,21 +53,19 @@ class View(Sim):
         return log
 
 
-def start(m, level):
-    """through the menu into a level"""
-    m.joy = 0xFF
-    for m.fire in (False, True, False):                  # the title
+def start(m, level, icon=0, state=None):
+    """through the menu into a level; state: as for `picture`"""
+    state = {} if state is None else state
+    ways = [(0xFF, 0)] + [(0xDF, 0), (0xFF, 0)] * icon   # down: the next icon
+    ways += [(0xFF, 1), (0xFF, 0)] + [(0x7F, 0), (0xFF, 0)] * (1 - level)    # Stereo Madness first; right: the other
+    for m.joy, m.fire in ways:
         for _ in range(6):
-            m.frame()
-    for _ in range(1 - level):                           # Stereo Madness first; the stick to the right
-        for m.joy in (0x7F, 0xFF):
-            for _ in range(4):
-                m.frame()
+            follow(m.frame(), state)
     m.fire = True
     while m.t_len != 1024:                               # the level's first instructions
         m.step()
     m.fire = False
-    m.frame()
+    follow(m.frame(), state)
 
 
 def follow(log, state):
@@ -137,7 +135,7 @@ def picture(m, log, state):
                     c = r[7]
             if r[4] & 7 == 5:                            # (pos: of the double one, a dot further)
                 k = (clk - pos[16]) % 160 // 2
-                if k < 8 and grp[0] >> 7 - k & 1:
+                if k < 8 and grp[0] >> (k if r[11] & 8 else 7 - k) & 1:
                     c = r[6]
             else:
                 for o in (0, 16, 32) if r[4] & 7 == 3 else (0,):

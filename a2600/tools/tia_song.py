@@ -88,9 +88,11 @@ def events(reg, pairs):
     return out
 
 
-def pack(regs, base):
-    """(pairs, start addresses, phrase addresses, stream) for an address the stream is put at"""
-    pairs = []
+def pack(regs, base, pairs=None, first=0):
+    """(pairs, start addresses, phrase addresses, stream) for an address the stream is put at. A second song in the same
+    bank: with the first one's pairs and number of phrases; it starts over by phrases that are its channels"""
+    again = pairs is not None
+    pairs = pairs if again else []
     seqs = [events(r, pairs) for r in regs]
     if len(pairs) > PAIRS:
         raise SystemExit(f"{len(pairs)} different sounds, only {PAIRS} fit")
@@ -123,9 +125,9 @@ def pack(regs, base):
             seqs[s][i:i + len(w)] = [len(subs)]
         subs.append(w)
     if inner:
-        subs[:outer] = seqs[2:]
-        seqs = seqs[:2]
-    code = lambda q: b"".join(bytes((0x80, 0x40 + x)) if isinstance(x, int) else x for x in q)
+        subs[:outer] = seqs[len(regs):]
+        seqs = seqs[:len(regs)]
+    code = lambda q: b"".join(bytes((0x80, 0x40 + first + x)) if isinstance(x, int) else x for x in q)
     addr, data = [], bytearray()
     for w in subs:
         addr.append(base + len(data))
@@ -134,5 +136,8 @@ def pack(regs, base):
     for q in seqs:
         starts.append(base + len(data))
         data += code(q)
-        data += b"\x80\xfd"
+        data += bytes((0x80, 0x40 + first + len(addr))) if again else b"\x80\xfd"
+        if again:
+            addr.append(starts[-1])
+    assert first + len(addr) <= PHRASES
     return pairs, starts, addr, bytes(data)

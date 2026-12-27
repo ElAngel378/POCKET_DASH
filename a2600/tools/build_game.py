@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 
 import gb_rules
 import gen_kernel
+import icons
 import menu
 import stella_guess
 import tia_song
@@ -350,8 +351,7 @@ def spike(widths, right=None):
 COIN = [(g, 0) for g in (0, 0, 0x3C, 0x7E, 0xE7, 0xDF, 0xDF, 0xE7, 0x7E, 0x3C, 0, 0)]
 PORTALS = {"cube": 0xCA, "ship": 0x5A, "up": 0x1C, "down": 0x9A}
 DOUBLE = lambda k: k in ("left", "right", "pad", "orb") or k[:4] in ("coin", "cube", "ship") or k[:2] == "up" and k != "up" or k[:4] == "down" and k != "down"
-GREEN, CYAN = 0xCE, 0xAE
-CUBE = ["#######", "#.....#", *["#.###.#"] * 6, "#.....#", "#######"]
+GREEN, CYAN = icons.GREEN, icons.CYAN
 SHIP = ["........", "........", "...###..", "...#.#..", "...###..", "#..###..", "##......", "###.####", "########", ".#######", "..#####.",
         "...##..."]
 
@@ -384,7 +384,6 @@ KINDS = {                                                # shape, colour
     "chain": ([(g, 0) for g in (0, 0, 0x06, 0x09, 0x06, 0, 0x06, 0x09, 0x06, 0, 0x0F, 0x0F)], 0xCC),
 }
 COPIES = {1: 0, 2: 1, 3: 3}
-CUBES = {}                                               # 8 angles, 12 lines from the top: for the menu
 
 
 def shapes(objs):
@@ -412,34 +411,25 @@ def shapes(objs):
     for g, (shape, _) in kinds.items():
         for v, w in shape:
             assert w or DOUBLE(g) or g == "trio" or not v & 0x10, (g, hex(v))
-    # the cube, a square in a square, 8 angles of a quarter turn: 12 empty lines around each; its colours, a line each
+    # icon 0, 8 angles of a quarter turn: 12 empty lines around each; its colours, a line each
     cube, cube_at, tint = [0] * 12, [], [GREEN] * 12
     for f in range(8):
-        lines, a = [0, 0, *(int(v.replace("#", "1").replace(".", "0") + "0", 2) for v in CUBE)], math.radians(f * 90 / 8)
-        if f:
-            side = .8 + .06 * abs(f - 4) / 4             # as big as the straight one
-            lines = []
-            for yy in range(12):
-                b = 0
-                for xx in range(8):
-                    hit = 0
-                    for i in range(6):
-                        for j in range(6):
-                            u, v = ((xx + (i + .5) / 6) / 4 - 1) / side, ((yy + (j + .5) / 6) / 6 - 1) / side
-                            p, q = u * math.cos(a) + v * math.sin(a), v * math.cos(a) - u * math.sin(a)
-                            d = max(abs(p), abs(q))
-                            hit += d < .46 or .7 < d < 1
-                    b |= (hit >= 18) << 7 - xx
-                lines.append(b)
-            if lines[:3] == [0x10, 0x38, 0x24]:          # its tips a dot wider: see stella_guess.py
-                lines[0] = lines[11] = 0x18
-        CUBES[f] = lines
         cube_at.append(len(cube) - 12)
-        cube += lines[::-1] + [0] * 12
-        core = (4, 10) if not f else (3, 9)
-        tint += [CYAN if core[0] <= yy < core[1] else GREEN for yy in range(11, -1, -1)] + [GREEN] * 12
+        cube += icons.square(f * 90 / 8)[::-1] + [0] * 12
+        tint += (icons.TINTS[0] if f else icons.FLAT)[::-1] + [GREEN] * 12
+    # the faces, 7 angles of half a turn, 12 lines further: so their colours go between those of icon 0
+    faces, face_at = [0] * 24, []
+    for f in range(icons.STEPS):
+        face_at.append(len(faces) - 12)
+        faces += icons.face(f * 30)[::-1] + [0] * 12
+        tint[24 + 24 * f:36 + 24 * f] = icons.TINTS[1][::-1]
+    more = [[GREEN] * 24 for _ in (2, 3)]
+    for i, t in zip((2, 3), more):
+        for f in range(icons.STEPS):
+            t += icons.TINTS[i][::-1] + icons.SHIPS[i][::-1] + [GREEN] * 3
+        del t[-12:]
     # the ship: 3 lines before a turned cube's place, where the cube's colours are cyan for its top 6 lines, green below
-    ship = [0] * 33
+    ship, ship_at = [0] * 33, []
     for tilt in (1, 0, -1):                              # up, level, down: its columns shifted
         lines = []
         for yy in range(12):
@@ -448,7 +438,7 @@ def shapes(objs):
                 y = yy + round((xx - 3.5) * .4 * tilt)
                 b |= (0 <= y < 12 and SHIP[y][xx] == "#") << 7 - xx
             lines.append(b)
-        cube_at.append(len(ship) - 12)
+        ship_at.append(len(ship) - 12)
         ship += lines[::-1] + [0] * 12
     print(f"shapes: {len(grp)} lines")
     assert len(grp) <= 256 and len(cube) <= 256
@@ -457,9 +447,29 @@ def shapes(objs):
     page = lambda name, v, *regs: rows(name, v) + "".join(rows("gr" + r, edges[r]) for r in regs) + rows(
         name + "x", [0] * (208 - len(v)))                # (what is left of the page: the ground's tables)
     (B / "shapes.inc").write_text(rows("s1", pad(grp)) + rows("s2", pad(nus)) + page("s3", cube, "P0L", "P1L", "P2L"))
-    assert all(tint[33 + 24 * i + 11 - yy] == (CYAN if yy < 6 else GREEN) for i in range(3) for yy in range(2, 12))
-    (B / "tints.inc").write_text(page("s5", tint, "P0R", "P1R", "P2R") + rows("s4", ship))
-    return at, cube_at
+    assert all(tint[33 + 24 * i + 11 - yy] == (CYAN if yy < 6 else GREEN) for i in range(3) for yy in range(2, 9))
+    (B / "tints.inc").write_text(page("s5", tint, "P0R", "P1R", "P2R"))
+    (B / "kernel.inc").write_text(kernel(faces, more, ship[:93 + 12]))
+    assert not any(cube[:12] + faces[:12] + ship[:12]), "CUBENONE"
+    return at, cube_at + ship_at + face_at
+
+
+def kernel(faces, more, ship):
+    """what comes after the five pages of pictures: every piece where it fits, line A's versions in the gaps"""
+    top, slots, (rows_b, rows_low, rows_8, teeth) = gen_kernel.generate()
+    slots = iter(slots.values())
+    slot = lambda n=1: "".join(next(slots) for _ in range(n))
+    page = "        .align 256\n"
+    out = page + rows("faces", faces) + slot() + "        .res $F4 - (* - faces)\n"
+    out += rows("pitRow", [10] * 4 + ([9] * 4 + [0] * 4 if L["tall"] else [9] * 3 + [0] * 5))
+    out += page + rows("tint2", more[0]) + slot() + page + rows("tint3", more[1]) + slot()
+    out += page + rows_b + slot() + page + rows_low + slot(2)
+    out += page + rows_8 + slot(3)
+    out += page + teeth + "topLine:\n" + top + page
+    out += rows("s4", ship) + slot()     # (its first 12 lines: where the ship is not)
+    out += "draw:   lda INTIM\n        bne draw\n        sta WSYNC\n        jmp topLine\n"
+    assert next(slots, None) is None
+    return out
 
 
 def ground():
@@ -598,21 +608,20 @@ def touches():
             rows("tkind", k))
 
 
-def half(i):
-    """a level's 16 KB, its labels"""
+def half(i, first=None):
+    """a level's 16 KB, its labels; first: those of the first half"""
     use(i)
     print(f"---- {L['key']}")
     cells = collision()
     map_text = level(cells)
     objs = objects(cells)
     at, cube_at = shapes(objs)
-    (B / "kernel.inc").write_text(gen_kernel.generate())
-    tints = [[GREEN] * 4 + [CYAN] * 6 + [GREEN] * 2, [GREEN if y < 3 or y > 8 else CYAN for y in range(12)]]
-    (B / "menu.inc").write_text(menu.tables(LEVELS, [CUBES[f] for f in (0, 2, 4, 6)], tints, rows)[i])
+    (B / "menu.inc").write_text(menu.tables(LEVELS, rows)[i] + (f"MDATA = {first['mdata']}\n" if i else ""))
     src = (A / "src" / "musictest.s").read_text()
     a = src.index("music:  dec wait,x")
     (B / "player.inc").write_text(src[a:src.index("half:   .byte", a)].replace("music:  dec", "tick:   dec"))
     regs = tia_song.frames(A / "music" / f"{L['song']}.fur")
+    loop = None if i else tia_song.frames(A / "music" / "MenuLoop.fur")      # the menu's song, in the first half
     # bank 3
     lums = [v for s in SETS.values() for v in (s + [s[-1]] * 24)[:24]]
     st = steps("stLo", "stSky", "stSet", "stBlock", "stGround",
@@ -647,10 +656,13 @@ def half(i):
         if at_ != lab["stream"]:
             at_ = lab["stream"]
             pairs, starts, phr, data = tia_song.pack(regs, at_)
-        pad = pairs + [(0, 0)] * (tia_song.PAIRS - len(pairs))
+            if loop:
+                more = tia_song.pack(loop, at_ + len(data), pairs, len(phr))
+                phr, data = phr + more[2], data + more[3]
+        song = f"starts: .word {starts[0]}, {starts[1]}\n" + (f"loops: .word {more[1][0]}, {more[1][1]}\n" if loop else "")
         (B / "song.inc").write_text(
-            f"starts: .word {starts[0]}, {starts[1]}\n" + rows("audc", (c for c, _ in pad)) +
-            rows("audf", (f for _, f in pad)) + rows("phlo", (p & 255 for p in phr)) +
+            song + rows("audc", (c for c, _ in pairs)) +
+            rows("audf", (f for _, f in pairs)) + rows("phlo", (p & 255 for p in phr)) +
             rows("phhi", (p >> 8 for p in phr)) + rows("stream", data))
         (B / "screen.inc").write_text(text + slot_tables(lab))
         key = L["key"]
@@ -668,7 +680,8 @@ def half(i):
 
 def main():
     """the cartridge, the labels of each half"""
-    made = [half(i) for i in range(len(LEVELS))]
+    made = [half(0)]
+    made.append(half(1, made[0][1]))
     rom = b"".join(r for r, _ in made)
     assert stella_guess.joystick(rom) and not stella_guess.paddles(rom), ("Stella would plug in paddles", stella_guess.paddles(rom))
     out = A / "bin" / "pocketdash.a26"

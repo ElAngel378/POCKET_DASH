@@ -1,7 +1,9 @@
 """The pictures of the title and the level select (src/menu.s)."""
+import icons
+
 FONT = {
     "A": "### #.# ### #.# #.#", "C": "### #.. #.. #.. ###", "D": "##. #.# #.# #.# ##.", "E": "### #.. ##. #.. ###",
-    "H": "#.# #.# ### #.# #.#", "K": "#.# #.# ##. #.# #.#", "M": "#...# ##.## #.#.# #...# #...#", "N": "#..# ##.# #.## #..# #..#",
+    "H": "#.# #.# ### #.# #.#", "I": "### .#. .#. .#. ###", "K": "#.# #.# ##. #.# #.#", "M": "#...# ##.## #.#.# #...# #...#", "N": "#..# ##.# #.## #..# #..#",
     "O": "### #.# #.# #.# ###", "P": "### #.# ### #.. #..", "R": "### #.# ##. #.# #.#", "S": "### #.. ### ..# ###",
     "T": "### .#. .#. .#. .#.", "U": "#.# #.# #.# #.# ###", "Y": "#.# #.# .#. .#. .#.", " ": ". . . . ."}
 
@@ -46,9 +48,10 @@ def regs(line):
     return out
 
 
-def tables(levels, cubes, tints, rows):
-    """everything counts down: the lowest line first. cubes: 4 angles, 12 lines from the top"""
-    logo = [regs(".".join(FONT[c].split()[r] for c in "POCKETDASH").center(40, ".")) for r in range(4, -1, -1)]
+def tables(levels, rows):
+    """everything counts down: the lowest line first; for each half"""
+    cubes = [icons.square(a) for a in (0, 30, 60)] + [icons.face(30 * i) for i in range(icons.STEPS)]
+    logo = [regs(".".join(FONT[c].split()[r] for c in "ATARIDASH").center(40, ".")) for r in range(4, -1, -1)]
     pats = [regs(v + "." * 20)[:3] for _, v in PATTERNS]
     corner = [c for c in range(5, 11) for _ in range(3)]
     select = corner + [4] * SELECT
@@ -64,7 +67,7 @@ def tables(levels, cubes, tints, rows):
             ("mbutG1", CROSS), ("mbutC", [0xC6] * 6 + [0xCC] * 6), ("mbutG0", TRIANGLE),
             ("mbutP2", [0x30 if v == 0x3C else 0 for v in CROSS])],
            [("mnames", names), ("mhop", (1, 3, 5, 6, 7, 6, 5, 3))]]
-    data, text = "        .align 256\nmdata:\n", ""
+    data, text = "mdata:\n", ""
     for screen in far:
         n = 0
         for name, v in screen:
@@ -75,18 +78,21 @@ def tables(levels, cubes, tints, rows):
         data += rows(f"fpad{len(data)}", [0] * (128 - n)) if n < 128 else ""
     text += "".join(f"X{k.upper()} = {v}\n" for k, v in X.items())
     text += f"MPATS = {len(PATTERNS)}\nMTOP = {len(select) - 1}\n"
-    text += rows("mthird", [i // 3 for i in range(18)]) + "        .assert >mthird = >(mthird + 14), error, \"menu: page\"\n"
-    text += rows("mnameAt", (f"<mnames + {60 * i + 5}" for i in range(2))) + rows("mangle", (f"<mcubes + {12 * i}" for i in range(4)))
+    text += rows("mthird", [i // 3 for i in range(18)]) + "        .assert >mthird = >(mthird + 14), error, \"menu: cubes, page\"\n"
+    text += rows("mnameAt", (f"<mnames + {60 * i + 5}" for i in range(2))) + rows("mangle", (f"<(mcubes + {12 * i})" for i in range(len(cubes))))
     text += rows("mskies", [lv["sky"] for lv in levels]) + rows("mhues", (0x80, 0x70, 0x60, 0x50, 0x60, 0x70, 0x80, 0x90))
     text += rows("mpatCol", [c for c, _ in PATTERNS])
     text += "".join(rows(f"mpatP{k}", [p[k] for p in pats]) for k in range(3))
-    text += rows("mbit", [1 << i for i in range(8)]) + rows("mjump", JUMP)
-    text += rows("mcubes", [v for c in cubes for v in c[::-1]]) + rows("mtint", [v for t in tints for v in t[::-1]])
-    text += "        .assert >mcubes = >(mtint + 23), error, \"menu: page\"\n"
+    text += rows("mbit", [1 << i for i in range(8)]) + rows("mjump", JUMP + (0,)) + rows("mstart", (10, 46, 158, 222))
+    text += rows("mtintAt", (f"<(mtint + {12 * i})" for i in range(4)))
     text += rows("marrow0", [0xE0 & 0xFF << 8 - min(w - 1, 3) if w > 1 else 0 for w in arrow])
     text += rows("mring", up(RING)) + rows("mfull", up(FULL))
     x = X["coin"]
-    return data, text + rows("mcoinN", (0, 0, 0, 1, 0, 2, 1, 3)) + rows("mcoinX", (x, x, x + 16, x, x + 32, x, x + 16, x))
+    text += rows("mcoinN", (0, 0, 0, 1, 0, 2, 1, 3)) + rows("mcoinX", (x, x, x + 16, x, x + 32, x, x + 16, x))
+    # (last: they need one page)
+    text += rows("mcubes", [v for c in cubes for v in c[::-1]]) + rows("mtint", [v for t in icons.TINTS for v in t[::-1]])
+    text += "        .assert >mcubes = >(mtint + 47), error, \"menu: cubes, page\"\n"
+    return data, text
 
 
 SELECT = 18                                              # double lines above the corners

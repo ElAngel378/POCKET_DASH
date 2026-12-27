@@ -1,51 +1,17 @@
-; The title and the level select. All of it is in the music bank of the second half; the first half's has only the ways to
-; and from it (`far...`, at the bank's start, switch in the middle: the same bytes at the same place in both halves).
-; `saved`: the coins of finished levels, 3 bits each, and which are finished. A level's start (boot) clears everything else.
+; The title and the level select: in the second half, the pictures in its music bank, all else (the frame, the stick) in bank
+; 5. The first half has what did not fit: `mdata`, by its boot (128 bytes for the cartridge's RAM for each screen), and the
+; menu's song, by its own. `saved`: the coins of finished levels, 3 bits each, and the icon. A level's start (boot) clears
+; everything else.
         .if HALF = 0
 menuCold = 0
-menuBack:                               ; from this level: A = its number
-        lda #0
-        jmp doOther
-menuSwitch:                             ; and to it
-        lda #>(boot - 1)                ; `boot` in bank 1, by the end of the music's way back
-        pha
-        lda #<(boot - 1)
-        pha
-        jmp doMusic + 6
-mPictures:                              ; a black frame with the time for it
-        lda INTIM
-        bne mPictures
-        sta WSYNC
-        lda #2
-        sta VSYNC
-        sta WSYNC
-        sta WSYNC
-        sta WSYNC
-        lda #0
-        sta VSYNC
-        lda #19
-        sta T1024T
-        lda #>mdata
-        sta mcopy+1
-        ldy #127
-:       lda (mcopy),y
-        sta SCW,y
-        dey
-        bpl :-
-:       lda INTIM
-        bne :-
-        ldx #MREST
-:       sta WSYNC
-        dex
-        bne :-
-        lda #8                          ; the rest: until the next frame begins
-        sta TIM64T
-        rts
-MREST = 10
+menuBack = 0
+menuBack2 = 0
+menuDraw = 0
+        .segment "LOGIC"
         .include "menu.inc"
+        .segment "MUSIC"
 
         .else
-mPictures = 0
 VDELP0 = $25
 VDELP1 = $26
 mvars = gp
@@ -53,7 +19,7 @@ mpat = level + 1       ; the pattern of each double line
 msel = mvars            ; the level
 mscr = mvars + 1        ; 0 the title, 1 the level select
 mheld = mvars + 2       ; nothing counts until everything has been let go
-mgo = mvars + 3
+mgo = mvars + 3         ; to a level
 mt = mvars + 4
 mup = mvars + 5         ; the cube's lowest double line, its picture, its colours
 mcp = mvars + 6
@@ -66,9 +32,16 @@ mg0 = mpat + 48       ; the ground's playfield
 mg1 = mpat + 49
 mg2 = mpat + 50
 ml = mpat + 51
-mptr = mcopy            ; 6 columns of the name
+mptr = mvars + 10       ; 6 columns of the name
 mcol = mvars + 22       ; the colours of the patterns
+mnew = mvars + 33       ; the song starts
+mmask = mvars + 34      ; which dots of the cube show,
+mflip = mvars + 35      ; whether it is mirrored, where it is
+mcx = mvars + 36
 
+
+; ================================================================ bank 5
+        .segment "LOGIC"
 menuCold:
         sei
         cld
@@ -81,28 +54,26 @@ menuCold:
         ldx #$FF
         txs
         inc msel
-        jsr mCopy
-        jsr mGo
-        jmp menuOn
-menuBack:
-        lda #1
-menuSwitch:
+        jmp msong
+menuBack:                               ; from level A
         sta msel
+menuBack2:
         ldx #$FF
         txs
         stx mscr
-        lda #0
-        sta mgo
-        sta mstep
-        sta mseam
-        sta VDELP0
-        jsr mCopy
-        jsr mGo
-@wait:  lda INTIM
-        bne @wait
-        sta WSYNC
-menuOn: lda #$80
+        inx
+        stx mgo
+        stx mstep
+        stx mseam
+        stx VDELP0
+msong:  lda #1
+        sta mnew
+mshow:  lda #$80
         sta mheld
+        jsr mPictures
+mwait:  lda INTIM
+        bne mwait
+        sta WSYNC
 
 mframe: lda #2
         sta VBLANK
@@ -117,22 +88,125 @@ mframe: lda #2
         lda msel
         bne :+
         jmp doOther
-:       lda #>(boot - 1)
-        pha
-        lda #<(boot - 1)
-        pha
-        jmp doMusic + 6
+:       jmp boot
 @stay:  lda #43
         sta TIM64T
         inc frames
         bne :+
         inc mstep
-:       lda msel
+:       lda #1                          ; the picture, by the way of the song's start; the next wait has begun after it
+        sta over
+        jsr doStart
+
+        lda SWCHA
+        eor #$FF
+        and #$F0
+        sta mt
+        lda SWCHB
+        and #3
+        eor #3
+        ora mt                          ; 1: Reset, 2: Select, 10 - 80: up, down, left, right
+        tax
+        lda #$80                        ; the button. (`bit INPT4`, `bpl`: Stella looks for these to know that this is a
+        bit INPT4                       ; game for the joystick; without them it plugged in paddles)
+        bpl :+
+        lda #0
+:       sta mt
+        txa
+        ora mt
+        ldy mheld
+        sta mheld
+        tya
+        bne mwait                       ; still held
+        lda mscr
+        bne @select
+        lda mt                          ; the title: on with the button, any way: another icon
+        bne @other
+        txa
+        and #$F0
+        beq mwait
+@icon:  ldy #$40
+        txa
+        and #$50
         beq :+
-        jsr music
-        jmp @played
+        ldy #$C0
+:       tya
+        clc
+        adc saved
+        sta saved
+@hold:  jmp mwait
+@select:
+        lda mt
+        sta mgo
+        bne @hold
+        txa
+        beq @hold
+        and #$30
+        bne @icon
+        dex
+        beq @title
+        lda msel
+        eor #1
+        sta msel
+        jmp mwait
+@title: txa
+@other: sta mscr
+        jmp mshow
+
+mPictures:                              ; a black frame with the time to get this screen's pictures
+        lda INTIM
+        bne mPictures
+        sta WSYNC
+        lda #2
+        sta VSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        lda #0
+        sta VSYNC
+        lda #19
+        sta T1024T
+        ldx #15
+:       lda mfetch,x
+        sta mpat,x
+        dex
+        bpl :-
+        lda mscr
+        beq :+
+        lda #<(MDATA + 128)
+        sta mpat + 4
+        lda #>(MDATA + 128)
+        sta mpat + 5
+:       ldy #127
+        jsr mpat
+:       lda INTIM
+        bne :-
+        ldx #MREST
+:       sta WSYNC
+        dex
+        bne :-
+        lda #8                          ; the rest: until the next frame begins
+        sta TIM64T
+        rts
+MREST = 10
+mfetch: .byte $8D, $F5, $1F             ; runs in the RAM: sta $1FF5 (the first half's bank 1)
+        .byte $B9, <MDATA, >MDATA       ; lda MDATA,y
+        .byte $99, <SCW, >SCW           ; sta SCW,y
+        .byte $88, $10, $F7             ; dey, bpl
+        .byte $8D, $F9, $1F, $60        ; sta $1FF9, rts
+
+; ================================================================ bank 6
+        .segment "MUSIC"
+menuDraw:
+        ldx #0
+        stx REFP0
+        dex
+        stx mmask
+        lda mnew
+        beq :+
+        lsr mnew
+        jsr farGo
 :       jsr farMusic
-@played:
         ldx #MPATS - 1
 :       lda mpatCol,x
         sta mcol,x
@@ -191,27 +265,88 @@ title:  ldx #43
 @put:   tax
         lda mbit,x
         sta 0,y
-        ; the cube: a jump every 64 frames, a quarter turn each
+        ; the cube runs by, two dots a frame, and is away for a while: 0 .. at the left edge, 160 .. at the right one
+        ldy #$FF
         lda frames
-        and #63
-        cmp #32
+        asl
+        cmp #16
+        bcs @in
+        lsr                             ; as far in as it is, its right dots: they come round the screen's end
+        tax
+        cpx #6
         bcc :+
-        lda #0
-:       lsr
+        ldx #5                          ; (no way to put it further right)
+:       txa
+        asl
+        adc #154
+        ldy mbit,x
+        dey
+        jmp @there
+@in:    sta mt
+        cmp #160
+        bcc @whole
+        sbc #160
+        lsr
         tax
-        lda mjump,x
+        cpx #6
+        bcs @away
+        lda #0                          ; its left dots
+        sbc mbit,x
+        adc #1
+        tay
+@whole: lda mt
+        sec
+        sbc #6
+        bne @there
+@away:  ldy #0
+        lda #164
+@there: sta mcx
+        sty mmask
+        ; its jumps, half a turn each: the last one that has begun
+        ldx #3
+:       sec
+        lda frames
+        sbc mstart,x
+        bcs :+
+        dex
+        bpl :-
+:       cmp #32
+        bcc :+
+        lda #32
+:       sta mt
+        lsr
+        tay
+        lda mjump,y
         sta mup
-        txa
+        lda mt
+        asl
+        adc mt
         lsr
         lsr
-        tax
-        lda mangle,x
-        sta mcp
-        ldy #<mtint
-        cpx #0
-        beq :+
-        ldy #<(mtint + 12)
-:       sty mtp
+        lsr
+        lsr                             ; 0 .. 6
+        cpx #1
+        beq @second
+        cpx #3
+        beq @second
+        cpx #$FF
+        bne :+
+@second:
+        clc
+        adc #6
+:       ldy #0
+        cmp #7
+        bcc :+
+        cmp #12
+        beq @round
+        eor #$FF                        ; the other half of the turn: mirrored
+        adc #12
+        ldy #8
+        .byte $2C                       ; (bit: the next two bytes do nothing)
+@round:
+        lda #0
+:       sty mflip
+        jsr micon
         lda #5                          ; the button: player 0 its triangle, twice as wide, player 1 the cross, four times
         sta NUSIZ0
         lda #7
@@ -277,8 +412,13 @@ title:  ldx #43
         bpl @button
         jsr mclear
         sta CTRLPF
-        lda #XCUBE
-        ldx #0
+        lda mflip
+        sta REFP0
+        lda mcx                         ; (this far right its place takes a line more)
+        cmp #120
+        bcs :+
+        sta WSYNC
+:       ldx #0
         jsr mpos
         jsr mmove
         ldx #29                         ; tiles and the cube
@@ -307,7 +447,7 @@ title:  ldx #43
         sta PF1
         lda mg2
         sta PF2
-        ldx #25
+        ldx #24
         jsr lines
         jmp mdone
 
@@ -337,10 +477,8 @@ select: ldx msel
         tax
         lda mhop,x
         sta mup
-        lda #<mcubes
-        sta mcp
-        lda #<mtint
-        sta mtp
+        lda #0
+        jsr micon
         ldx #MTOP                       ; the corners: below, 3 double lines a step
 :       lda #4
         cpx #18
@@ -460,70 +598,36 @@ select: ldx msel
         jsr mpairs
         sta WSYNC
 
-; ---------------------------------------------------------------- after both: the stick, the button, the switches
+; ---------------------------------------------------------------- after both
 mdone:  lda #2
         sta VBLANK
         jsr mclear
         sta CTRLPF
         lda #36
         sta TIM64T
-        lda SWCHA
-        eor #$FF
-        and #$C0
-        sta mt
-        lda SWCHB
-        and #3
-        eor #3
-        ora mt                          ; 1: Reset, others: another level
-        tax
-        lda #$80                        ; the button. (`bit INPT4`, `bpl`: Stella looks for these to know that this is a
-        bit INPT4                       ; game for the joystick; without them it plugged in paddles)
-        bpl :+
-        lda #0
-:       sta mt
-        txa
-        ora mt
-        ldy mheld
-        sta mheld
-        tya
-        bne @over                       ; still held
-        lda mscr
-        bne @select
-        lda mt                          ; the title: on with the button
-        beq @over
-        lda #1
-        bne @other
-@select:
-        lda mt
-        sta mgo
-        bne @over
-        txa
-        beq @over
-        dex
-        beq @title
-        lda msel
-        eor #1
-        sta msel
-        jsr mGo
-        jmp @over
-@title: txa
-@other: sta mscr
-        jsr mCopy
-@over:  lda INTIM
-        bne @over
-        sta WSYNC
-        jmp mframe
+        rts
 
 ; ---------------------------------------------------------------- parts
-mCopy:  lda mscr                        ; the pictures of this screen
-        beq :+
-        lda #$80
-:       sta mcopy
-        jmp farCopy
-mGo:    lda msel
-        beq :+
-        jmp musicGo
-:       jmp farGo
+micon:  ldx saved                       ; the icon's picture A: a face has 7, the square 3, over and over
+        cpx #$40
+        bcs @face
+:       cmp #3
+        bcc @put
+        sbc #3
+        bcs :-
+@face:  adc #2
+@put:   tax
+        lda mangle,x
+        sta mcp
+        lda saved
+        rol
+        rol
+        rol
+        and #3
+        tax
+        lda mtintAt,x
+        sta mtp
+        rts
 
 vbEnd:  lda INTIM
         bne vbEnd
@@ -550,8 +654,9 @@ mclear2:
 
 mpos:   sec                             ; player X to column A, with mmove
         sta WSYNC
-:       sbc #15
-        bcs :-
+@far:   sbc #15
+        bcs @far
+        .assert >* = >@far, error, "mpos: page"
         eor #$F7
         asl
         asl
@@ -562,8 +667,9 @@ mpos:   sec                             ; player X to column A, with mmove
         rts
 mmove:  sta WSYNC                       ; HMOVE so late that it leaves no black mark at the left: only to the left, 0 - 15
         ldy #13
-:       dey
-        bne :-
+@late:  dey
+        bne @late
+        .assert >* = >@late, error, "mmove: page"
         nop
         nop
         sta HMOVE
@@ -604,6 +710,7 @@ mpairs: sta mend
         lda (mtp),y
         sta mt
         lda (mcp),y
+        and mmask
         jmp :+
 @none:  lda #0
 :       sta WSYNC

@@ -55,11 +55,11 @@ def search(high=False):
     return None
 
 
-def play(rom, lab, held, level):
+def play(rom, lab, held, level, icon=0):
     """the ROM, frame by frame: lines per frame, the time left in both halves, the music"""
     held = set(held)
     m = View(rom)
-    start(m, level)
+    start(m, level, icon)
     g = lambda n: m.ram[lab[n] - 128]
     read, left, asked = m.rd, {}, [None]
 
@@ -81,7 +81,7 @@ def play(rom, lab, held, level):
         n += g("pos") != x
         if n > 3:
             lines.add(m.frames[-1] - m.frames[-2])
-    print(f"the ROM: {n} frames, {'arrives' if g('over') else 'CRASHES'}, lines per frame {lines}, least time left {left}")
+    print(f"the ROM, icon {icon}: {n} frames, {'arrives' if g('over') else 'CRASHES'}, lines per frame {lines}, least time left {left}")
     song = [(a[0], b[0], a[1], b[1], a[2], b[2]) for a, b in zip(*tia_song.frames(build_game.A / "music" / f"{build_game.L['song']}.fur"))]
     heard = lambda t: tuple(v if i > 3 or t[4 + i % 2] else 0 for i, v in enumerate(t))
     wrong = min(sum(heard(s) != heard(w) for s, w in zip(sound[o:n], song)) for o in range(6))
@@ -97,7 +97,8 @@ def main():
         held, p = search()
         print(f"{build_game.L['key']}, a way: {len(held)} frames with the button down, {len(p.used)} things touched")
         (build_game.B / "way.txt").write_text(repr(held))
-        ok &= play(rom, labs[i], held, i)
+        for icon in (0, 3):                              # (a face takes the most time)
+            ok &= play(rom, labs[i], held, i, icon)
     return not ok
 
 
