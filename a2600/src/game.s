@@ -199,6 +199,84 @@ doUpdate = $FFD2
         .segment "COMMON3"
         common
 
+; (levels 2 and 3: these two are in the song's bank, for room)
+MOVED = HALF > 1
+EARLY = 24
+UPFAR = 16
+DOWNFAR = 55
+.macro placeCode
+; ---- the cube to its place
+place:  lda #$80                        ; what a late HMOVE does not move
+        sta HMP0
+        sta HMM0
+        sta HMBL
+        sta WSYNC
+        ldx #6
+@hw:    dex
+        bne @hw                         ; 31
+        nop
+        sta RESP0                       ; 36: x = 45 + 1, then to the left
+        lda #CUBEHM
+        sta HMP0
+        sta WSYNC
+        ldx #13
+@hw2:   dex
+        bne @hw2                        ; 66
+        nop
+        nop
+        sta HMOVE                       ; 73
+        nop
+        ldx #6
+@hw3:   dex
+        bne @hw3
+        lda #$80
+        sta HMP0
+        rts
+.endmacro
+.macro finishCode
+; ---- the level is done: the cube flies on into the wall at its end, turning, faster and faster
+finish: inc over
+        lda over
+        lsr
+        lsr
+        lsr
+        cmp #7
+        bcc :+
+        lda #7
+:       tax
+        lda over
+        cmp #FLIGHT
+        bcs @gone
+        lda rightHm,x
+        sta HMP0
+        sta WSYNC
+        sta HMOVE
+        lda angle
+        clc
+        adc #7
+        sta angle
+        nop
+        nop
+        nop
+        nop
+        lda #$80
+        sta HMP0
+@gone:  lda over                        ; and a tune: up, then a chord that fades
+        lsr
+        lsr
+        lsr
+        tax
+        cpx #16
+        bcc :+
+        ldx #15
+:       lda tune,x
+        sta AUDF0
+        lda tuneVol,x
+        sta AUDV0
+        rts
+        .include "tune.inc"
+.endmacro
+
 ; ==================================================================== bank 0
         .segment "KERNEL"
 shapes: .include "shapes.inc"           ; pages 1: GRP1 of the objects, 2: NUSIZ1, 3: icon 0
@@ -207,6 +285,9 @@ shapes: .include "shapes.inc"           ; pages 1: GRP1 of the objects, 2: NUSIZ
 
 ; ==================================================================== bank 1
         .segment "LOGIC"
+        .if HALF > 1
+        .include "menu.inc"             ; (Back on Track: the levels' names, a page)
+        .endif
         .include "screen.inc"           ; tables, each inside a page
 boot:   lda #19                         ; from the menu, after VSYNC: this takes a frame without a picture
         sta T1024T
@@ -229,7 +310,9 @@ boot:   lda #19                         ; from the menu, after VSYNC: this takes
         sta NUSIZ0
         lda #CUBECOL
         sta COLUP0
+        .if !MOVED
         jsr place
+        .endif
         jsr doStart
         jsr restart
 :       lda INTIM
@@ -264,14 +347,26 @@ frame:  lda #2
         sta AUDF0
         lda #8
         bne @one
-@won:   jsr finish
+@won:   .if MOVED
+        jsr doMusic
+        .else
+        jsr finish
+        .endif
         lda #4
 @one:   sta AUDC0
         lda #0
         sta AUDV1
 @on:    jsr view
         jsr build
-        jsr pages
+        .if HALF <> 1                   ; time left: the row that has come in already now, the camera waits for it
+        lda fresh                       ; (Stereo Madness's banks have no room for this)
+        bpl :+
+        ldy INTIM
+        cpy #EARLY
+        bcc :+
+        jsr doUpdate
+:       .endif
+        jsr pages                       ; (after that: the two share memory)
         jsr doDraw
         sta WSYNC
         lda #TIME2                      ; to the middle of a line, away from its ends
@@ -426,6 +521,10 @@ goOn:   lda pos
         jmp newStage
 @out:   rts
 
+        .if !FLIPS
+gdown = cube
+gup = cube
+        .endif
 ; ---- portals, pads, orbs and coins, one after another (src/sp_draw.c touch_object)
 touch:  ldx tnext
         .if PAIRED                      ; a coin above a pad: the next one may have begun as well
@@ -436,22 +535,26 @@ touch:  ldx tnext
 @one:   sec
         lda pos
         sbc txlo,x
-        tay
+        sta t1
         lda posh
         sbc txhi,x
         bcc @no                         ; not there yet
         bne @past
-        tya
-        cmp txw,x
+        ldy tkind,x
+        lda t1
+        cmp kindW,y
         bcs @past
-        lda tused
-        bne @no
+        inx                             ; (the last one used, + 1)
+        cpx tused
+        beq @no
+        dex
         sec
         lda cy
         sbc tylo,x
-        cmp tyh,x
+        cmp kindH,y
         bcs @no
-        lda tkind,x
+        inx
+        tya
         asl
         tay
         lda @jump+1,y
@@ -464,10 +567,16 @@ touch:  ldx tnext
         bne @no
         .endif
         inc tnext
-        lda #0
-        sta tused
 @no:    rts
-@jump:  .word cube-1, shipIn-1, gdown-1, gup-1, pad-1, orb-1, coin1-1, coin2-1, coin3-1, shipHigh-1
+@jump:  .word cube-1, shipIn-1, gdown-1, gup-1, pad-1, orb-1, coin1-1, coin2-1, coin3-1
+        .if LIFT
+        .word shipHigh-1
+        .elseif BLUE
+        .word cube-1
+        .endif
+        .if BLUE
+        .word blue-1, gdown-1
+        .endif
 coin1:  lda #1
         bne coin
 coin2:  lda #2
@@ -483,21 +592,24 @@ coin:   ora coins
 cube:   lda #0
         sta ship
         beq used
+        .if LIFT
 shipHigh:
         lda #$80 | LIFT                 ; its corridor starts that far above the ground
         bne :+
+        .endif
 shipIn: lda #$80
 :       bit ship
         sta ship
         bmi used
         bpl halve
+        .if FLIPS
 gdown:  lda #0
         beq :+
 gup:    lda #$80
 :       cmp flip
         beq used
         sta flip
-        .if FLIPS                       ; from here on it turns the other way: `spin` turns the picture's angle round
+                                        ; from here on it turns the other way: `spin` turns the picture's angle round
         lda #0
         sec
         sbc angle
@@ -513,8 +625,19 @@ halve:  lda vyh                         ; half the speed, towards 0
         inc vyl
         bne used
         inc vyh
-used:   inc tused
+used:   stx tused
         rts
+        .if BLUE
+blue:   lda flip                        ; gravity turns round; a push up
+        bne noTouch
+        sec
+        sbc angle
+        sta angle
+        lda #$80
+        sta flip
+        ldx #2
+        bne launch
+        .endif
 pad:    ldx #1
         bne launch
 orb:    bit spk
@@ -525,7 +648,7 @@ orb:    bit spk
         beq noTouch
 :       lda #0
         sta buff+W
-        inc tused
+        stx tused
         ldx #0
 launch: bit flip
         bpl :+
@@ -537,7 +660,13 @@ launch: bit flip
         sta vyh
 noTouch: rts
 forceLo: .byte <-1424, <-1984, <1424, <1984
+        .if BLUE
+        .byte <-928
+        .endif
 forceHi: .byte >-1424, >-1984, >1424, >1984
+        .if BLUE
+        .byte >-928
+        .endif
 
 ; ---- the cube turns, or jumps
 turn:   lda held                        ; (on the ground?)
@@ -664,8 +793,20 @@ camera: sec                             ; the player's top above the ground, dou
         bit ship
         bmi @ship
         sta t1                          ; not above t1 - 22, not below t1 - 69
+        .if BLUE                        ; on a long way up (gravity turned) or down it starts early: rows take time
+        ldx #69
+        bit flip
+        bpl :+
+        ldy vyh
+        bpl :+
+        ldx #UPFAR
+:       stx t2
+        sec
+        sbc t2
+        .else
         sec
         sbc #69
+        .endif
         bcs :+
         lda #0
 :       cmp #100
@@ -674,9 +815,22 @@ camera: sec                             ; the player's top above the ground, dou
 :       cmp cam
         beq :+
         bcs @to
-:       lda t1
+:       .if BLUE
+        ldx #22
+        ldy vyh
+        bmi :+
+        cpy #6
+        bcc :+
+        ldx #DOWNFAR
+:       stx t2
+        lda t1
+        sec
+        sbc t2
+        .else
+        lda t1
         sec
         sbc #22
+        .endif
         bcs :+
         lda #0
 :       cmp cam
@@ -792,78 +946,16 @@ colours: ldx stage
         .endrepeat
         rts
 
-; ---- the cube to its place
-place:  lda #$80                        ; what a late HMOVE does not move
-        sta HMP0
-        sta HMM0
-        sta HMBL
-        sta WSYNC
-        ldx #6
-@hw:    dex
-        bne @hw                         ; 31
-        nop
-        sta RESP0                       ; 36: x = 45 + 1, then to the left
-        lda #CUBEHM
-        sta HMP0
-        sta WSYNC
-        ldx #13
-@hw2:   dex
-        bne @hw2                        ; 66
-        nop
-        nop
-        sta HMOVE                       ; 73
-        nop
-        ldx #6
-@hw3:   dex
-        bne @hw3
-        lda #$80
-        sta HMP0
-        rts
-
-; ---- the level is done: the cube flies on into the wall at its end, turning, faster and faster
-finish: inc over
-        lda over
-        lsr
-        lsr
-        lsr
-        cmp #7
-        bcc :+
-        lda #7
-:       tax
-        lda over
-        cmp #FLIGHT
-        bcs @gone
-        lda rightHm,x
-        sta HMP0
-        sta WSYNC
-        sta HMOVE
-        lda angle
-        clc
-        adc #7
-        sta angle
-        nop
-        nop
-        nop
-        nop
-        lda #$80
-        sta HMP0
-@gone:  lda over                        ; and a tune: up, then a chord that fades
-        lsr
-        lsr
-        lsr
-        tax
-        cpx #16
-        bcc :+
-        ldx #15
-:       lda tune,x
-        sta AUDF0
-        lda tuneVol,x
-        sta AUDV0
-        rts
+        .if !MOVED
+        placeCode
+        finishCode
+        .endif
 
 ; ---- from the start
 restart:
+        .if !MOVED
         jsr place
+        .endif
         ldx #levelEnd - level - 1
         lda #0
 @z:     sta level,x
@@ -1008,10 +1100,16 @@ build:  lda #NOTHING
         .endrepeat
         ; the player: 3/4 double line per pixel
         lda #CUBENONE
+        .if STACKS                      ; (faster)
+        .repeat 9, I
+        sta cublo+I
+        .endrepeat
+        .else
         ldx #8
 @none:  sta cublo,x
         dex
         bpl @none
+        .endif
         lda dead
         beq @show
         cmp #41
@@ -1162,6 +1260,35 @@ object: lda (ot),y
         lda (ot),y
         tax
         .endif
+        .if STACKS                      ; one alone, as most are: the short way
+        lda tyCol,x
+        sta spc
+        lsr
+        bcc :+
+        and coins                       ; a coin: taken?
+        bne objBack
+        lda #COINCOL
+        sta spc
+:       lda (op),y
+        ldy tyNum,x                     ; how many of it
+        sec
+        sbc t3
+        dey
+        bne @several
+        asl                             ; its x / 4
+        asl
+        sec
+        sbc t2
+        bmi objBack
+        cmp #35
+        bcs objBack
+        sta spk
+        lda tyShape,x
+        bcc @put
+@several: iny
+        sty many
+        sta t0                          ; its first column on screen
+        .else
         lda (op),y
         sec
         sbc t3
@@ -1176,7 +1303,7 @@ object: lda (ot),y
         bne objBack
         lda #COINCOL
         sta spc
-:
+:       .endif
         lda t0
         asl                             ; its x / 4
         asl
@@ -1202,7 +1329,7 @@ object: lda (ot),y
         ldy many
         clc
         adc times12-1,y
-        ldx t5
+@put:   ldx t5
         sta grplo+W,x
         lda spc
         sta col1+W,x
@@ -1282,6 +1409,9 @@ musicStart:                             ; (over: from the menu, for its picture)
         beq musicGo
         jmp menuDraw
         .endif
+        .if MOVED
+        jsr place
+        .endif
 musicGo:
         ldx #2
 @ch:    lda starts,x
@@ -1297,6 +1427,13 @@ musicGo:
         bpl @ch
         rts
 musicIn: bcs musicStart
+        .if MOVED
+        lda over
+        bne finish
+        jmp music
+        finishCode
+        placeCode
+        .endif
 music:  ldx #2
 @write: lda ctl,x                       ; last frame's result: always at the same moment
         ldy half,x
@@ -1761,7 +1898,13 @@ column: ldy #0                          ; column rcol: its blocks from the botto
         rts
 
 ; ---- between two steps to the left there is time for one of: another row, rows 9 and 10, new colours
-update: jsr move
+update:
+        .if HALF <> 1
+        tay                             ; (0, or `fresh`)
+        bpl :+
+        jmp newRow
+:       .endif
+        jsr move
         lda dead
         bne pitsOk
         lda pos                         ; 4 pixels further?

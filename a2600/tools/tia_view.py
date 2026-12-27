@@ -57,7 +57,7 @@ def start(m, level, icon=0, state=None):
     """through the menu into a level; state: as for `picture`"""
     state = {} if state is None else state
     ways = [(0xFF, 0), (0xFF, 1), (0xFF, 0)] + [(0xDF, 0), (0xFF, 0)] * icon     # down: the next icon
-    ways += [(0x7F, 0), (0xFF, 0)] * ((level - 1) % 3)      # Stereo Madness first, Back on Track, Dry Out
+    ways += [(0x7F, 0), (0xFF, 0)] * ((level - 1) % 4)      # Stereo Madness first, Back on Track, Polargeist, Dry Out
     for m.joy, m.fire in ways:
         for _ in range(6):
             follow(m.frame(), state)

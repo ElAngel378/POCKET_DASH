@@ -6,9 +6,11 @@
 menuCold = 0
 menuBack = 0
 menuDraw = 0
+        .if HALF = 0
         .segment "LOGIC"
         .include "menu.inc"
         .segment "MUSIC"
+        .endif
 
         .else
 VDELP0 = $25
@@ -253,7 +255,7 @@ mget:   ldx #15                         ; to the cartridge's RAM: the title's pi
         ldy #59
 :       jmp mpat
 MREST = 10
-mnameLo: .byte <MNAMES, <(MNAMES + 60), <(MNAMES + 120)
+mnameLo: .byte <MNAMES, <(MNAMES + 60), <(MNAMES + 120), <(MNAMES + 180)
         .assert * - mnameLo = LEVELS, error, "menu: names"
 mstart: .byte 10, 46, 158, 222          ; when it jumps
 mfetch: .byte $8D, $E1, $1F             ; runs in the RAM: sta $1FE1 (bank 1)

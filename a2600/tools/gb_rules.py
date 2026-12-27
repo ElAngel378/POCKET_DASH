@@ -8,10 +8,10 @@ import re
 import sys
 from collections import namedtuple
 
-# gravity, jump, pad, orb, fastest fall, ship: rising held, falling held, falling, rising, fastest up, down
-Speeds = namedtuple("Speeds", "gravity jump pad orb fall up holdfall drop after vup vdown")
-GBC = Speeds(108, -1436, -2001, -1436, 1807, 42, 52, 34, 50, 880, 1100)
-ATARI = Speeds(107, -1424, -1984, -1424, 1792, 42, 52, 34, 50, 873, 1091)
+# gravity, jump, pad, orb, fastest fall, ship: rising held, falling held, falling, rising, fastest up, down; blue pad
+Speeds = namedtuple("Speeds", "gravity jump pad orb fall up holdfall drop after vup vdown blue")
+GBC = Speeds(108, -1436, -2001, -1436, 1807, 42, 52, 34, 50, 880, 1100, 936)
+ATARI = Speeds(107, -1424, -1984, -1424, 1792, 42, 52, 34, 50, 873, 1091, 928)
 HALF = lambda v: int(v / 2)
 WIDE = {7, 9}
 
@@ -19,7 +19,7 @@ WIDE = {7, 9}
 def spike(col, x, y):
     """src/player.c spike_shape"""
     return {0x17: y > 10, 8: 4 <= x <= 8 and 4 <= y <= 11, 0x10: 5 <= x <= 7 and y > 10, 0x11: 5 <= x <= 7 and y < 6,
-            0x34: y >= 8 and 2 <= x <= 5, 0x35: y >= 8 and 10 <= x <= 12}.get(col, False)
+            0x34: y >= 8 and 2 <= x <= 5, 0x35: y >= 8 and 10 <= x <= 12, 1: x >= 10 and 6 <= y <= 8}.get(col, False)
 
 
 class Player:
@@ -55,8 +55,8 @@ class Player:
                     if what == "ship" and not self.ship:
                         self.v = HALF(self.v)
                     self.ship = what == "ship"
-            elif what in ("down", "up"):
-                if box(1, 14, 4, 40):
+            elif what in ("down", "up", "flat"):         # (flat: a gravity portal lying on its side, to "down")
+                if box(4, 40, 1, 14) if what == "flat" else box(1, 14, 4, 40):
                     self.used.add(i)
                     if self.flipped != (what == "up"):
                         self.flipped = what == "up"
@@ -64,6 +64,9 @@ class Player:
             elif what == "pad":
                 if box(0, 15, 13, 3):
                     self.v = -self.k.pad if self.flipped else self.k.pad
+            elif what == "blue":                         # a pad: gravity turns round, too
+                if box(0, 15, 13, 3) and not self.flipped:
+                    self.flipped, self.v = True, -self.k.blue
             elif what == "orb":
                 if fire and box(0, 16, -1, 18) and (not self.last or self.buffered):
                     self.used.add(i)
@@ -128,7 +131,7 @@ class Player:
 def things():
     import build_game
     key = build_game.L["key"]
-    names = {0: "cube", 1: "ship", 8: "down", 9: "up", 10: "pad", 11: "orb", 7: "coin", 26: "coin", 27: "coin"}
+    names = {0: "cube", 1: "ship", 8: "down", 9: "up", 10: "pad", 11: "orb", 13: "blue", 16: "flat", 17: "flat", 7: "coin", 26: "coin", 27: "coin"}
     text = (build_game.REPO / "src" / "sprites" / f"{key}_sprites.c").read_text().split(f"{key}_sp[] = {{")[1].split("};")[0]
     return [(int(x), int(y), names[int(o)]) for x, y, o in re.findall(r"\{(\d+), (\d+), (\d+)\}", text) if int(o) in names]
 
