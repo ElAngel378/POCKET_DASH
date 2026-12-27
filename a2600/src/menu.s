@@ -199,15 +199,9 @@ mframe: lda #2
         lda mt                          ; the title: on with the button
         bne @other
         beq @hold
-@icon:  ldy #$40
-        txa
-        and #$10
-        beq :+
-        ldy #$C0
-:       tya
-        clc
-        adc saved
-        sta saved
+@icon:  lda #1                          ; up, down: the icon select (bank 11)
+        ldx #11
+        jsr far
 @hold:  jmp mwait
 @select:
         lda mt

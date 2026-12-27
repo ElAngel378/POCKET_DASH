@@ -104,5 +104,36 @@ def tables(levels, rows):
     return data
 
 
+def icon_select(rows):
+    """src/iconselect.s: tables for bank 11, for bank 10: pictures from the bottom up, all in one page"""
+    font = {"I": "### .#. .#. .#. ###", "C": "### #.. #.. #.. ###", "O": "### #.# #.# #.# ###", "N": "#..# ##.# #.## #..# #..#",
+            "S": "### #.. ### ..# ###"}
+    lines = [regs(("." * 10 + ".".join(font[c].split()[r] for c in "ICONS")).ljust(40, ".")) for r in range(4, -1, -1)]
+    assert not any(v[0] | v[5] for v in lines)
+    green, cyan = icons.GREEN, icons.CYAN
+    face = icons.face(0)
+    ships = [[cyan] * 6 + [green] * 6] + [icons.SHIPS[k] + icons.SHIPS[k][-1:] * 3 for k in (2, 3)]
+    out = "icons:\n"
+    out += rows("isquare", icons.square(0)[::-1]) + rows("iface", face[::-1])
+    for k, t in enumerate([icons.FLAT] + icons.TINTS[1:]):
+        out += rows(f"itint{k}", t[::-1])
+    for k, t in enumerate(ships):
+        out += rows(f"iships{k}", t[::-1])
+    out += rows("iship", icons.bits(icons.SHIP)[::-1])
+    out += "        .assert >(* - 1) = >icons, error, \"iconselect: pictures, page\"\n"
+    pictures = (rows("icubeLo", ("<isquare", "<iface", "<iface", "<iface")) + rows("itintLo", (f"<itint{k}" for k in range(4))) +
+                rows("ishipLo", ("<iships0", "<iships0", "<iships1", "<iships2")) + rows("idot", (0x80, 0x20, 0x08, 0x02)), out)
+    out = ""
+    out += rows("itext", [v[k] for k in (1, 2, 3, 4) for v in lines])
+    arrow = [0, 0, 1, 1, 2, 3, 3, 4, 3, 3, 2, 1, 1]
+    arrow = [0] * 6 + arrow[2:] + [0] * 7
+    out += rows("iarrow", [(0xE0 & 0xFF << 8 - min(w - 1, 3) if w > 1 else 0) | (w > 0) for w in arrow])
+    widths = (8, 5, 3, 2, 1, 1)
+    sides = [regs(("#" * n).ljust(40, ".")) for n in widths]
+    out += rows("icorner0", [v[0] for v in sides]) + rows("icorner1", [v[1] for v in sides])
+    out += rows("icornerC", [0xC8, CYAN] * 3) + "ITOP = 9\nIREST = 14\n"
+    return out, *pictures
+
+
 SELECT = 18                                              # double lines above the corners
 X = {"tri": 84, "cross": 74, "cube": 50, "name": 67, "coin": 70, "hop": 82}   # (`mpos` counts from 10)

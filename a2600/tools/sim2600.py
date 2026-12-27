@@ -13,7 +13,7 @@ class Sim:
         self.cyc = 0
         self.t_at, self.t_val, self.t_len = 0, 0, 64
         self.joy, self.tia, self.frames, self.aud = joy, bytearray(64), [], []
-        self.latch, self.switches = None, 255
+        self.latch, self.switches, self.strays = None, 255, []
         self.worst = 0                                   # latest WSYNC cycle in a line
         self.pc = self.rd(0xFFFC) | self.rd(0xFFFD) << 8
 
@@ -50,6 +50,17 @@ class Sim:
                 self.aud.append(tuple(self.tia[0x15:0x1B]))
             self.tia[r] = v
 
+    def stray(self, a, b):
+        """over a page's end the 6507 first reads in the wrong page, and the cartridge hears it: at a bank switch or where its
+        RAM is written that does harm (it did in the icon select, in Stella)"""
+        if a >> 8 != b >> 8:
+            a = (a & 0xFF00 | b & 255) & 0x1FFF
+            if self.first <= a < self.past and a != self.first + self.bank or 0x1000 <= a < 0x1080:
+                if (self.bank, self.pc, a) not in self.strays:
+                    print(f"STRAY READ: bank {self.bank}, {self.pc:04X} reads {a:04X}")
+                    self.strays.append((self.bank, self.pc, a))
+                self.rd(a)
+
     def nz(self, v):
         v &= 255
         self.n, self.z = v >> 7, v == 0
@@ -83,6 +94,7 @@ class Sim:
         elif op == 0xB3:                                 # lax (zp),y: the menu's words
             b = rdw(f())
             k = 5 + (b >> 8 != b + self.y >> 8)
+            self.stray(b, b + self.y)
             self.a = self.x = self.nz(self.rd(b + self.y))
         elif lo == 0x10:
             o = f()
@@ -91,6 +103,7 @@ class Sim:
             if bool(flag) == bool(op & 32):
                 t = self.pc + (o ^ 128) - 128
                 k += 1 + (t >> 8 != self.pc >> 8)
+                self.stray(self.pc, t)
                 self.pc = t
         elif op in IMPLIED:
             k = IMPLIED[op](self) or 2
@@ -119,12 +132,14 @@ class Sim:
                 b = f() | f() << 8
                 ea = b + (self.y if m == "aby" else ix)
                 k = 5 if store else 4 + (b >> 8 != ea >> 8)
+                self.stray(b, ea)
             elif m == "izx":
                 ea, k = rdw(f() + self.x), 6
             elif m == "izy":
                 b = rdw(f())
                 ea = b + self.y
                 k = 6 if store else 5 + (b >> 8 != ea >> 8)
+                self.stray(b, ea)
             elif m == "?":
                 raise RuntimeError(f"opcode {op:02x} at {self.pc - 1:04x}")
             if rmw:

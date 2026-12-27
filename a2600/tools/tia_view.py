@@ -56,7 +56,9 @@ class View(Sim):
 def start(m, level, icon=0, state=None):
     """through the menu into a level; state: as for `picture`"""
     state = {} if state is None else state
-    ways = [(0xFF, 0), (0xFF, 1), (0xFF, 0)] + [(0xDF, 0), (0xFF, 0)] * icon     # down: the next icon
+    ways = [(0xFF, 0), (0xFF, 1), (0xFF, 0)]
+    if icon:                                                # the icon select: down, to the right, back
+        ways += [(0xDF, 0), (0xFF, 0)] + [(0x7F, 0), (0xFF, 0)] * icon + [(0xEF, 0), (0xFF, 0)]
     ways += [(0x7F, 0), (0xFF, 0)] * ((level - 1) % 4)      # Stereo Madness first, Back on Track, Polargeist, Dry Out
     for m.joy, m.fire in ways:
         for _ in range(6):
@@ -80,6 +82,8 @@ def follow(log, state):
                 pos[p] = (pos[p] - (r[h] >> 4 ^ 8) + (0 if cyc % 76 in (73, 74) else 8)) % 160
         else:
             r[a] = v
+            if a in (27, 28):
+                state.setdefault("old", [0, 0])[28 - a] = r[55 - a]
 
 
 def picture(m, log, state):
@@ -133,8 +137,8 @@ def picture(m, log, state):
                     c = r[7]
                 if r[30] & 2 and (clk - pos[19] - o) % 160 < 1 << (r[5] >> 4 & 3):
                     c = r[7]
-            if r[4] & 7 == 5:                            # (pos: of the double one, a dot further)
-                k = (clk - pos[16]) % 160 // 2
+            if r[4] & 7 in (5, 7):                       # (pos: of the double one, a dot further)
+                k = (clk - pos[16]) % 160 // (2 if r[4] & 7 == 5 else 4)
                 if k < 8 and grp[0] >> (k if r[11] & 8 else 7 - k) & 1:
                     c = r[6]
             else:

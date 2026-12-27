@@ -664,6 +664,11 @@ def half(i, labs=None):
     if i == 1:                                           # where the menu finds the names
         text += f"MDATA = {labs[0]['mdata']}\nMNAMES = {labs[2]['namesAll']}\n"
     (B / "menu.inc").write_text(text)
+    if i == 2:
+        text, which, pics = menu.icon_select(rows)
+        (B / "iconwhich.inc").write_text(which)
+        (B / "iconpics.inc").write_text(pics)
+        (B / "iconselect.inc").write_text(text + f"IMUSIC = {labs[0]['music']}\n")
     src = (A / "src" / "musictest.s").read_text()
     a = src.index("music:  dec wait,x")
     (B / "player.inc").write_text(src[a:src.index("half:   .byte", a)].replace("music:  dec", "tick:   dec"))
@@ -745,7 +750,10 @@ def half(i, labs=None):
 
 def main():
     """the cartridge, the labels of each half"""
-    made = {i: half(i) for i in range(len(LEVELS)) if i != 1}
+    made = {}
+    for i in range(len(LEVELS)):
+        if i != 1:
+            made[i] = half(i, {k: lab for k, (_, lab) in made.items()})
     made[1] = half(1, {i: lab for i, (_, lab) in made.items()})
     made = [made[i] for i in range(len(LEVELS))]
     rom = b"".join(r for r, _ in made)

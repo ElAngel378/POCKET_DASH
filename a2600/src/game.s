@@ -1903,7 +1903,11 @@ update:
         tay                             ; (0, or `fresh`)
         bpl :+
         jmp newRow
+:       .if HALF = 2                    ; from the menu
+        beq :+
+        jmp iconScreen
 :       .endif
+        .endif
         jsr move
         lda dead
         bne pitsOk
@@ -2192,3 +2196,6 @@ high:   lsr
         tax
         lda mirrorHi,x
         rts
+        .if HALF = 2
+        .include "iconselect.s"
+        .endif
