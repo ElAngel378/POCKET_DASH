@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Make the first Atari 2600 versions of Back on Track from the Game Boy song: a2600/music/BackOnTrack_<key>.fur
+"""Make the first Atari 2600 version of Back on Track from the Game Boy song: a2600/music/BackOnTrack.fur
 
     python a2600/tools/make_backontrack.py [--force]
 
 Meant to be arranged further by hand in Furnace: a file that exists is never touched without --force.
 Channel 1: the lead, its last note again as an echo in the gaps. Channel 2: bass and drums (one row starts both). The bass
 jumps between two octaves: the low one is the buzz, the high one the low pure tone, which has the notes the buzz lacks.
-Keys: A is two semitones above the Game Boy's, B six.
+Six semitones above the Game Boy's key, the user's choice (two semitones up, --low, fits as well).
 """
 import math
 import sys
@@ -16,7 +16,7 @@ from furfile_gb import ARP, VOL, WAVE, Macro, Row, Song, fix
 
 SRC = md.REPO / "music" / "Furnace" / "BackOnTrack.fur"
 SQUARE, BUZZ, NOISE, LOW = 4, 1, 8, 12                   # AUDC
-KEYS = {"A": (2, -10, (0, 0, 0)), "B": (6, -5, (0, 0, 0))}
+KEYS = {"B": (2, -10, (0, 0, 0)) if "--low" in sys.argv else (6, -5, (0, 0, 0))}
 BODY = [10, 10, 9, 9, 8, 8, 8, 7, 7, 6, 5, 4]
 HIGH = [9, 9, 8, 7, 6, 6, 5, 4, 4, 3, 2, 2]
 HITS = {"Kick": [(8, 12, 12), (12, 11, 15), (12, 24, 15), (6, 13, 15), (6, 19, 13)],
@@ -46,7 +46,7 @@ INS = [("Lead", {VOL: Macro([13, 14, 13, 12, 12, 11, 11, 10, 10, 9, 9, 8, 8, 7])
 
 
 class Maker(md.Maker):
-    title, ins = "Back On Track ({})", INS
+    title, ins = "Back On Track", INS
     speeds = bytes([6, 6, 7, 6, 6, 7, 6, 6, 6, 7, 6, 6, 7, 6, 6, 7])      # 142.3 bpm (the GB: 142.0), every bar the same
 
     def __init__(self, s, key):
@@ -77,7 +77,7 @@ class Maker(md.Maker):
         for i, (R, b, d) in enumerate(zip(rows, g[0][o], g[3][o])):
             n = b.note - 60 if 0 <= b.note < 180 else None
             hit = {4: "Crash", 7: "Hat", 8: "Snare", 12: "Kick", 14: "Crash"}[d.ins] if d.note >= 0 and d.ins != 9 else None
-            if o == 6 and i < 12 and hit == "Crash":     # (the GB fades one hit by striking it again and again)
+            if o in (0, 6) and i < 12 and hit == "Crash":     # (the GB fades one hit by striking it again and again)
                 hit = "Crash" if i == 0 else None
             if o in (1, 3, 5) and i >= 48:               # (a rising noise on the GB: a roll)
                 late = i >= 56
@@ -96,7 +96,7 @@ class Maker(md.Maker):
 
 def main():
     for key in KEYS:
-        out = md.OUT / f"BackOnTrack_{key}.fur"
+        out = md.OUT / "BackOnTrack.fur"
         if out.exists() and "--force" not in sys.argv:
             print(f"{out.name}: kept (--force makes it again)")
             continue
