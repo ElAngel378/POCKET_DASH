@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Build a2600/bin/pocketdash.a26: a menu, Dry Out and Stereo Madness. 32 KB (F4) with 128 bytes of RAM (SC).
+"""Build a2600/bin/pocketdash.a26: a menu, Dry Out, Stereo Madness and Back on Track. 64 KB (EF) with 128 bytes of RAM (SC).
+(32 KB, the first two: git tag atari-2600-32k.)
 
     python a2600/tools/build_game.py
 
-A level has half of the cartridge to itself: src/game.s is assembled once for each. The levels come from the Game Boy
+A level has a quarter of the cartridge to itself: src/game.s is assembled once for each. The levels come from the Game Boy
 game's own files (levels/), the songs from a2600/music."""
 import functools
 import json
@@ -21,12 +22,15 @@ import tia_view
 from build_musictest import A, CC65, REPO, run
 
 # tall: long rows of big spikes, drawn by the playfield (below a ceiling, on the ground); half blocks in the lower half
-# of a cell; objects that share a row by a timetable
+# of a cell; objects that share a row by a timetable. low: such rows of teeth also near the ground, where no pit is close;
+# stacks: objects on top of each other are placed together (faster; Stereo Madness's bank has no room for it)
 LEVELS = [
-    {"key": "dryout", "song": "DryOut", "name": ("DRY", "OUT"), "tall": 0, "sky": 0x40,
+    {"key": "dryout", "song": "DryOut", "name": ("DRY", "OUT"), "tall": 0, "stacks": 1, "sky": 0x40,
      "deco": {"10044": "ball", "10045": "ball", "10046": "chain"}},
     {"key": "stereomadness", "song": "StereoMadness", "name": ("STEREO", "MADNESS"), "tall": 1, "sky": 0x80,
      "deco": {"6145": "ball", "6146": "ball", "6148": "ball", "6147": "hang", "6163": "hang"}},
+    {"key": "backontrack", "song": "BackOnTrack", "name": ("BACK ON", "TRACK"), "tall": 1, "low": 1, "stacks": 1, "sky": 0x50,
+     "deco": {"10044": "ball", "10045": "ball", "10046": "chain"}},
 ]
 CUBEX = 40
 L = B = COLS = None                                      # the level at hand, its build folder, its columns
@@ -212,7 +216,9 @@ def long_rows(cells, memo={}):
                     runs.append((-n, x, r, cells[x][r - 1] in SOLID))
                 x += n + 1
     for n, x, r, below in sorted(runs):
-        if below and r < 58 and all(r == q or x - n + 14 < a or b + 14 < x for a, b, q in taken):  # one row at a time, not with pits
+        near = [cells[c][63] for c in range(max(x - 14, 0), min(x - n + 15, COLS))]
+        free = r < 58 or L.get("low") and 0x17 not in near and not any(near[i:i + 4] == [near[i]] * 4 for i, v in enumerate(near) if v in (8, 0x10))
+        if below and free and all(r == q or x - n + 14 < a or b + 14 < x for a, b, q in taken):  # one row at a time, not with pits
             taken.append((x, x - n, r))
             out |= {(63 - r, x + i): "ceiling" for i in range(-n)}
         elif not below and r == 63:
@@ -509,9 +515,10 @@ def faded():
     now = {"sky": rgb(prop(top, "BG colour")), "floor": rgb(prop(top, "Ground colour"))}
     turns = {}
     for o in root.iter("object"):
-        if o.get("gid") in ("6359", "6360"):
-            turns.setdefault(int(float(o.get("x"))) // 16, {})["sky" if o.get("gid") == "6359" else "floor"] = \
-                rgb(prop(o, "Colour")), float(prop(o, "Fade").split()[0])
+        what = {"6359": "sky", "6360": "floor", "10257": "sky", "10258": "floor"}.get(o.get("gid"))
+        if what:
+            turns.setdefault(int(float(o.get("x"))) // 16, {})[what] = \
+                rgb(prop(o, "Colour")), float((prop(o, "Fade") or "0").split()[0])
     out = []
 
     def shown(c):                                        # Stella's reds are one step further
@@ -598,24 +605,31 @@ def touches():
         xo, w, yo, h = {"cube": (0, 16, -3, 52), "ship": (0, 16, -3, 52), "down": (1, 14, 4, 40), "up": (1, 14, 4, 40),
                         "pad": (0, 15, 13, 3), "orb": (0, 16, -1, 18), "coin": (1, 15, 1, 15)}[what]
         x0, x1, y0, y1 = x + xo - 16, x + xo + w - 1, y + yo - 16, y + yo + h - 1
-        assert y0 >= 0 and (not out or x0 > out[-1][0] + out[-1][1] + 8), (x, what)
+        assert y0 >= 0, (x, what)
         out.append((x0 - CUBEX, x1 - x0 + 1, y0, min(y1 - y0 + 1, 255), 9 if what == "ship" and lift(y + 768) else KIND[what] + coin * (what == "coin")))
         coin += what == "coin"
-    out.append((0x7000, 1, 0, 1, 0))
+    out.sort()
+    pairs = [(a, b) for a, b in zip(out, out[1:]) if b[0] <= a[0] + a[1] + 8]
+    assert all(a[4] in (4, 6, 7, 8) and b[4] in (4, 6, 7, 8) for a, b in pairs), pairs       # (pads and coins, two at a time)
+    assert all(c[0] > a[0] + a[1] + 8 for a, c in zip(out, out[2:]))
+    out += [(0x7000, 1, 0, 1, 0)] * 2
     x, w, y, h, k = zip(*out)
     return (rows("txlo", x) + rows("txhi", (v >> 8 for v in x)) + rows("txw", w) + rows("tylo", y) + rows("tyh", h) +
-            rows("tkind", k))
+            rows("tkind", k) + f"PAIRED = {int(bool(pairs))}\n")
 
 
-def half(i, first=None):
-    """a level's 16 KB, its labels; first: those of the first half"""
+def half(i, labs=None):
+    """a level's 16 KB, its labels; labs: those of the others, for the menu"""
     use(i)
     print(f"---- {L['key']}")
     cells = collision()
     map_text = level(cells)
     objs = objects(cells)
     at, cube_at = shapes(objs)
-    (B / "menu.inc").write_text(menu.tables(LEVELS, rows)[i] + (f"MDATA = {first['mdata']}\n" if i else ""))
+    text = menu.tables(LEVELS, rows)[i]
+    if i == 1:                                           # where the menu finds the names
+        text += f"MDATA = {labs[0]['mdata']}\nMNAMES = {labs[2]['namesAll']}\n"
+    (B / "menu.inc").write_text(text)
     src = (A / "src" / "musictest.s").read_text()
     a = src.index("music:  dec wait,x")
     (B / "player.inc").write_text(src[a:src.index("half:   .byte", a)].replace("music:  dec", "tick:   dec"))
@@ -633,14 +647,33 @@ def half(i, first=None):
     when = timetable(objs) if L["tall"] else [15] * len(objs)
     print("objects by how many of 4 frames they show in:", [sum(f"{w:b}".count("1") == n for w in when) for n in (1, 2, 3, 4)])
     typed = [(*o[1:], w) for o, w in zip(objs, when)]
-    types = sorted(set(typed))
+    if L.get("stacks"):                                  # (row, kind, how many, when, what stands on it)
+        there = {(o[0], t[0]): t for o, t in zip(objs, typed)}
+
+        def stands(x, t):
+            u = there.get((x, t[0] + 1))
+            return u and t[2] == u[2] == 1 and t[3] == u[3] and KINDS[t[1]][1] == KINDS[u[1]][1] and KINDS[t[1]][1] & 1 == 0 and u
+        chain = lambda x, t: (*t, chain(x, u) if (u := stands(x, t)) else ())
+        carried = {(o[0], u[0]) for o, t in zip(objs, typed) if (u := stands(o[0], t))}
+        both = [(o, chain(o[0], t)) for o, t in zip(objs, typed) if (o[0], t[0]) not in carried]
+        objs, typed = [o for o, _ in both], [t for _, t in both]
+        all_ = set(typed)
+        while new := {t[4] for t in all_ if t[4]} - all_:
+            all_ |= new
+        types = sorted(all_, key=lambda t: (t[0], repr(t)))
+        print(f"{len(carried)} objects stand on others, {len(objs)} left")
+    else:
+        types = sorted(set(typed))
     text = rows("obcol", [o[0] for o in objs] + [COLS + 100]) + rows("obtype", [types.index(t) for t in typed] + [0])
     text += rows("tyRow", [t[0] for t in types]) + rows("tyShape", [at[t[1]] for t in types])
     text += rows("tyCol", [KINDS[t[1]][1] for t in types]) + rows("tyNum", [t[2] for t in types])
     if L["tall"]:
         text += rows("tyWhen", [t[3] for t in types])
+    text += f"STACKS = {L.get('stacks', 0)}\nFLIPS = {int(any(w == 'up' for _, _, w in gb_rules.things()))}\n"
+    if L.get("stacks"):
+        text += rows("tyNext", [types.index(t[4]) if t[4] else 0 for t in types])
     text += touches() + st + rows("shades", lums) + rows("blockShade", BLOCK[::-1])
-    text += f"TIME1 = {38 if L['tall'] else 43}\nTIME2 = {41 if L['tall'] else 36}\n"
+    text += f"TIME1 = {42 if not L['tall'] else 41 if L.get('stacks') else 38}\nTIME2 = {37 if not L['tall'] else 38 if L.get('stacks') else 41}\n"
     text += f"SPEED = 711\nENDX = {(COLS - 10) * 16 - CUBEX}\n"
     text += f"LIFT = {max(lift(y) for x, y, what in gb_rules.things() if what == 'ship')}\n"
     text += rows("times12", (0, 12, 24)) + rows("cubeAt", cube_at) + views()
@@ -673,15 +706,18 @@ def half(i, first=None):
     assert at_ == lab["stream"]
     print(", ".join(f"{seg} {int(size, 16)}" for seg, size in re.findall(
         r"^(KERNEL|LOGIC|MUSIC|SPARE|ZEROPAGE)\s+\w+\s+\w+\s+(\w+)", (A / "build" / f"{key}.map").read_text(), re.M)),
-        "bytes (a bank: 3776)")
+        "bytes (a bank: 3773)")
     return rom, lab
 
 
 def main():
     """the cartridge, the labels of each half"""
-    made = [half(0)]
-    made.append(half(1, made[0][1]))
+    made = {i: half(i) for i in range(len(LEVELS)) if i != 1}
+    made[1] = half(1, {i: lab for i, (_, lab) in made.items()})
+    made = [made[i] for i in range(len(LEVELS))]
     rom = b"".join(r for r, _ in made)
+    assert all(len(set(rom[a + 0xFC0:a + 0xFD4])) > 9 and rom[a + 0xFC0:a + 0xFD4] == rom[0xFC0:0xFD4] for a in range(0, len(rom), 4096))
+    rom += (b"\xff" * 0xFC0 + rom[0xFC0:0x1000]) * (16 - len(rom) // 4096)          # nothing, but the way to the title
     assert stella_guess.joystick(rom) and not stella_guess.paddles(rom), ("Stella would plug in paddles", stella_guess.paddles(rom))
     out = A / "bin" / "pocketdash.a26"
     out.write_bytes(rom)

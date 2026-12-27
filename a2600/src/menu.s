@@ -1,11 +1,10 @@
-; The title and the level select: in the second half, the pictures in its music bank, all else (the frame, the stick) in bank
-; 5. The first half has what did not fit: `mdata`, by its boot (128 bytes for the cartridge's RAM for each screen), and the
-; menu's song, by its own. `saved`: the coins of finished levels, 3 bits each, and the icon. A level's start (boot) clears
+; The title and the level select: in Stereo Madness's banks, the pictures in its music bank, all else (the frame, the stick) in
+; bank 5. What did not fit goes to the cartridge's RAM: 128 bytes for the title (`mdata`, bank 1), 60 for a level's name (`MNAMES`,
+; bank 9). The menu's song is in bank 2. A level's start (boot) clears
 ; everything else.
-        .if HALF = 0
+        .if HALF <> 1
 menuCold = 0
 menuBack = 0
-menuBack2 = 0
 menuDraw = 0
         .segment "LOGIC"
         .include "menu.inc"
@@ -33,6 +32,7 @@ mg0 = mpat + 48       ; the ground's playfield
 mg1 = mpat + 49
 mg2 = mpat + 50
 ml = mpat + 51
+        .assert ml < saved, error, "menu: memory"
 mptr = mvars + 10       ; 6 columns of the name
 mcol = mvars + 22       ; the colours of the patterns
 mnew = mvars + 33       ; the song starts
@@ -45,8 +45,8 @@ mrnd = mvars + 38
 
 ; ================================================================ bank 5
         .segment "LOGIC"
+menuIn: bcs menuBack
 menuCold:
-        sei
         cld
         lda INTIM                       ; whatever is there: by chance
         eor mstep
@@ -65,20 +65,38 @@ menuCold:
         jmp msong
 menuBack:                               ; from level A
         sta msel
-menuBack2:
         ldx #$FF
         txs
         stx mscr
         inx
         stx mgo
-        stx mstep
         stx mseam
-        stx VDELP0
 msong:  lda #1
         sta mnew
 mshow:  lda #$80
         sta mheld
-        jsr mPictures
+mPictures:                              ; a black frame with the time to get this screen's pictures
+        lda INTIM
+        bne mPictures
+        sta WSYNC
+        lda #2
+        sta VSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        lda #0
+        sta VSYNC
+        lda #19
+        sta T1024T
+        jsr mget
+:       lda INTIM
+        bne :-
+        ldx #MREST
+:       sta WSYNC
+        dex
+        bne :-
+        lda #8                          ; the rest: until the next frame begins
+        sta TIM64T
 mwait:  lda INTIM
         bne mwait
         sta WSYNC
@@ -93,21 +111,21 @@ mframe: lda #2
         sta VSYNC
         lda mgo
         beq @stay
-        lda msel
+        lda msel                        ; bank 1 of its four
+        asl
+        asl
+        tax
+        inx
+        cpx #5
         bne :+
-        jmp doOther
-:       jmp boot
+        jmp boot
+:       jmp far
 @stay:  lda #43
         sta TIM64T
         inc frames
         bne :+
         inc mstep
-:       lda mstep                       ; the title's sky changes slowly
-        and #7
-        tax
-        lda mhues,x
-        sta mhue
-        lda frames                      ; its ground goes by: a seam every 20 dots
+:       lda frames                      ; its ground goes by: a seam every 20 dots
         lsr
         bcs :+
         dec mseam
@@ -181,7 +199,7 @@ mframe: lda #2
         beq @hold
 @icon:  ldy #$40
         txa
-        and #$50
+        and #$10
         beq :+
         ldy #$C0
 :       tya
@@ -199,57 +217,50 @@ mframe: lda #2
         bne @icon
         dex
         beq @title
-        lda msel
-        eor #1
-        sta msel
-        jmp mwait
+        ldy msel
+        cpx #$3F                        ; to the left
+        beq @back
+        iny
+        cpy #LEVELS
+        bcc @level
+        ldy #0
+        beq @level
+@back:  dey
+        bpl @level
+        ldy #LEVELS - 1
+@level: sty msel
+        jsr mget
+        bmi @hold
 @title: txa
 @other: sta mscr
         jmp mshow
 
-mPictures:                              ; a black frame with the time to get this screen's pictures
-        lda INTIM
-        bne mPictures
-        sta WSYNC
-        lda #2
-        sta VSYNC
-        sta WSYNC
-        sta WSYNC
-        sta WSYNC
-        lda #0
-        sta VSYNC
-        lda #19
-        sta T1024T
-        ldx #15
+mget:   ldx #15                         ; to the cartridge's RAM: the title's pictures, or the level's name
 :       lda mfetch,x
         sta mpat,x
         dex
         bpl :-
+        ldy #127
         lda mscr
         beq :+
-        lda #<(MDATA + 128)
+        ldx msel
+        lda mnameLo,x
         sta mpat + 4
-        lda #>(MDATA + 128)
+        lda #>MNAMES
         sta mpat + 5
-:       ldy #127
-        jsr mpat
-:       lda INTIM
-        bne :-
-        ldx #MREST
-:       sta WSYNC
-        dex
-        bne :-
-        lda #8                          ; the rest: until the next frame begins
-        sta TIM64T
-        rts
+        lda #$E9                        ; bank 9
+        sta mpat + 1
+        ldy #59
+:       jmp mpat
 MREST = 10
-mhues:  .byte $80, $70, $60, $50, $60, $70, $80, $90
+mnameLo: .byte <MNAMES, <(MNAMES + 60), <(MNAMES + 120)
+        .assert * - mnameLo = LEVELS, error, "menu: names"
 mstart: .byte 10, 46, 158, 222          ; when it jumps
-mfetch: .byte $8D, $F5, $1F             ; runs in the RAM: sta $1FF5 (the first half's bank 1)
+mfetch: .byte $8D, $E1, $1F             ; runs in the RAM: sta $1FE1 (bank 1)
         .byte $B9, <MDATA, >MDATA       ; lda MDATA,y
         .byte $99, <SCW, >SCW           ; sta SCW,y
         .byte $88, $10, $F7             ; dey, bpl
-        .byte $8D, $F9, $1F, $60        ; sta $1FF9, rts
+        .byte $8D, $E5, $1F, $60        ; sta $1FE5, rts
 
 ; ================================================================ bank 6
         .segment "MUSIC"
@@ -280,7 +291,11 @@ title:  ldx #43
         sta mpat,x
         dex
         bpl :-
-        lda mhue
+        lda mstep                       ; the sky changes slowly
+        and #7
+        tax
+        lda mhues,x
+        sta mhue
         ora #2
         ldx #3
 :       sta mcol,x
@@ -495,12 +510,13 @@ title:  ldx #43
         jmp mdone
 
 ; ---------------------------------------------------------------- the level select
+mhues:  .byte $80, $70, $60, $50, $60, $70, $80, $90
 select: ldx msel
         lda mskies,x
         sta mhue
         ora #2
         sta COLUBK
-        lda mnameAt,x                   ; the name's columns
+        lda #<mnames + 5                ; the name's columns
         ldx #0
 :       sta mptr,x
         ldy #>mnames
@@ -591,9 +607,11 @@ select: ldx msel
         jsr mclear
         sta VDELP0
         sta VDELP1
-        lda saved                       ; the coins: player 0 the rings, player 1 those brought home
-        ldx msel
-        beq :+
+        lda msel                        ; the coins: player 0 the rings, player 1 those brought home
+        lsr
+        tax
+        lda saved,x
+        bcc :+
         lsr
         lsr
         lsr

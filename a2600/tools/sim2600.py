@@ -4,8 +4,10 @@ WR = {}
 
 class Sim:
     def __init__(self, rom, joy=0xFF):
-        self.first = 0x1FF4 if len(rom) == 32768 else 0x1FF6             # the bank switches: F4 or F6
-        self.rom, self.bank, self.ram = rom, 3, bytearray(128)
+        n = len(rom) // 4096
+        self.first = {16: 0x1FE0, 8: 0x1FF4}.get(n, 0x1FF6)              # the bank switches: EF, F4 or F6
+        self.past = self.first + n
+        self.rom, self.bank, self.ram = rom, 3 if n < 16 else 15, bytearray(128)
         self.a = self.x = self.y = 0
         self.s, self.n, self.z, self.c, self.v, self.d = 0xFF, 0, 0, 0, 0, 0
         self.cyc = 0
@@ -18,7 +20,7 @@ class Sim:
     def rd(self, a):
         a &= 0x1FFF
         if a & 0x1000:
-            if self.first <= a <= 0x1FF9 + (self.first == 0x1FF4) * 2:
+            if self.first <= a < self.past:
                 self.bank = a - self.first
             return self.rom[self.bank * 4096 + (a & 4095)]
         if a & 0x280 == 0x80:

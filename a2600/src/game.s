@@ -1,5 +1,5 @@
-; Pocket Dash for the Atari 2600. 32 KB cartridge (F4) with 128 bytes of RAM (SC). Assembled once for each level, HALF = 0
-; or 1 (tools/build_game.py, LEVELS); a half's banks: 0 drawing (kernel.inc: tools/gen_kernel.py), 1 the frame, what is on
+; Pocket Dash for the Atari 2600. 64 KB cartridge (EF) with 128 bytes of RAM (SC). Assembled once for each level, HALF = 0
+; .. (tools/build_game.py, LEVELS): 16 KB, a "half" (once there were two); its banks: 0 drawing (kernel.inc: tools/gen_kernel.py), 1 the frame, what is on
 ; screen, 2 music and the menu (menu.s), 3 the level, the player's rules (those of src/player.c and src/sp_draw.c:
 ; tools/check_hits.py), scrolling. TALL: see LEVELS.
 ; Heights: the player's y (`cy`) counts Game Boy pixels down from map row 48, as the Game Boy's collision window; rows of
@@ -41,7 +41,7 @@ TIM64T = $296
 SWCHA = $280
 SWCHB = $282
 T1024T = $297
-BANK0 = $1FF4 + 4 * HALF
+BANK0 = $1FE0 + 4 * HALF
 
 
 ; ---- cartridge RAM: read at $F080, written at $F000
@@ -69,7 +69,7 @@ wreg = SCR + 127        ; the row with teeth below a ceiling, FF: none
 W = SCW - SCR           ; add this to write
 TOPCOL = $0E
 CUBEX = 40
-BOOTREST = 15 + HALF
+BOOTREST = 15
 
         .segment "ZEROPAGE"
 ptr:    .res 4          ; music (see musictest.s)
@@ -142,42 +142,54 @@ spr:    .res 1
 spk:    .res 1
 spm:    .res 1
 spc:    .res 1
-bb:     .res 6
-saved:  .res 1          ; bits 0 - 5 the coins brought home, 3 a level; 6, 7 the icon
+bb      = gp            ; (6: the drawing's, free while the game goes on)
+        .res 5                  ; free in a level (the menu's: mpat)
+saved:  .res 2          ; bits 0 - 5 the coins brought home, 3 a level; 6, 7 the icon; then the next levels' coins
 ground = bb + 5
 many = spm
 kp = t0                 ; the picture: the player's colours
 
-; ---- the same in every bank: the ways from one to another
+; ---- the same in every bank: the ways from one to another. (Cartridge EF: 1FE0 - 1FEF switch banks, no code there;
+; "EFSC" tells Stella.) A bank is entered at `entry`.
 .macro common
-        sta $1FF9               ; reset: the title
-        jmp menuCold
-        sta BANK0 + 2           ; +6: music
-        jsr music
+        clc                     ; reset: the title
+        ldx #5
+        sta $1FE0,x             ; +3: to bank X for good; into the menu's with C = 1, A = the level left
+        jmp entry
+        sec                     ; +9: the song from its start
+        .byte $24               ; (bit: skips the next byte, 2C: two)
+        clc                     ; +11: music
+        ldx #2
+        .byte $2C
+        ldx #0                  ; +15: a picture
+        .byte $2C
+        ldx #3                  ; +18: the game goes on
+        sta BANK0,x
+        jsr entry
         sta BANK0 + 1
         rts
-        sta BANK0 + 2           ; +16: the song from its start
-        jsr musicStart
-        sta BANK0 + 1
-        rts
-        sta BANK0               ; +26: a picture
-        jsr draw
-        sta BANK0 + 1
-        rts
-        sta BANK0 + 3           ; +36: the game goes on
-        jsr update
-        sta BANK0 + 1
-        rts
-        sta $1FFA - 4 * HALF    ; +46: the other half's: from the menu to a level, or back
-        jmp menuSwitch
-        .res $3A - 52, $FF      ; (FFF4 - FFFB switch banks: no code there)
-        .word $FFC0, $FFC0, $FFC0
+        .res $38 - 30, $FF
+        .byte "EFSC"
+        .word $FFC0, $FFC0
 .endmacro
-doMusic = $FFC6
-doStart = $FFD0
-doDraw = $FFDA
-doUpdate = $FFE4
-doOther = $FFEE
+entry = $FFBD
+far = $FFC3
+doStart = $FFC9
+doMusic = $FFCB
+doDraw = $FFCF
+doUpdate = $FFD2
+        .segment "ENTRY0"
+        jmp draw
+        .segment "ENTRY1"
+        .if HALF = 1
+        jmp menuIn
+        .else
+        jmp boot
+        .endif
+        .segment "ENTRY2"
+        jmp musicIn
+        .segment "ENTRY3"
+        jmp update
         .segment "COMMON0"
         common
         .segment "COMMON1"
@@ -198,16 +210,14 @@ shapes: .include "shapes.inc"           ; pages 1: GRP1 of the objects, 2: NUSIZ
         .include "screen.inc"           ; tables, each inside a page
 boot:   lda #19                         ; from the menu, after VSYNC: this takes a frame without a picture
         sta T1024T
-        ldy saved
         ldx #0
         txa
-@clear: dex
-        txs
-        pha
+@clear: sta 0,x                         ; (the TIA's too)
+        inx
+        cpx #saved
         bne @clear
-        dex
+        ldx #$FF
         txs
-        sty saved
         lda #2
         sta VBLANK
         ldx #$7F
@@ -276,13 +286,13 @@ frame:  lda #2
         cmp #150
         bcc @over
         lda coins                       ; brought home; back to the menu
-        .if HALF
+        .if HALF & 1
         asl
         asl
         asl
         .endif
-        ora saved
-        sta saved
+        ora saved + HALF / 2
+        sta saved + HALF / 2
         jmp @menu
 @dead:  dec dead                        ; the last two frames: the song's start, then the level's
         beq @again
@@ -297,10 +307,12 @@ frame:  lda #2
         cmp #3
         beq :+
 @menu:  lda #HALF
-        .if HALF
+        .if HALF = 1
         jmp menuBack
         .else
-        jmp doOther
+        sec
+        ldx #5
+        jmp far
         .endif
 :       lda INTIM
         bne :-
@@ -416,7 +428,12 @@ goOn:   lda pos
 
 ; ---- portals, pads, orbs and coins, one after another (src/sp_draw.c touch_object)
 touch:  ldx tnext
-        sec
+        .if PAIRED                      ; a coin above a pad: the next one may have begun as well
+        inx
+        jsr @one
+        ldx tnext
+        .endif
+@one:   sec
         lda pos
         sbc txlo,x
         tay
@@ -442,7 +459,11 @@ touch:  ldx tnext
         lda @jump,y
         pha
         rts
-@past:  inc tnext
+@past:  .if PAIRED
+        cpx tnext
+        bne @no
+        .endif
+        inc tnext
         lda #0
         sta tused
 @no:    rts
@@ -454,7 +475,11 @@ coin2:  lda #2
 coin3:  lda #4
 coin:   ora coins
         sta coins+W
+        .if PAIRED
+        rts                             ; (not `used`: that would be the pad's)
+        .else
         bne used
+        .endif
 cube:   lda #0
         sta ship
         beq used
@@ -472,6 +497,12 @@ gup:    lda #$80
 :       cmp flip
         beq used
         sta flip
+        .if FLIPS                       ; from here on it turns the other way: `spin` turns the picture's angle round
+        lda #0
+        sec
+        sbc angle
+        sta angle
+        .endif
 halve:  lda vyh                         ; half the speed, towards 0
         asl
         ror vyh
@@ -911,6 +942,16 @@ view:   sec
 :       sta wrow
         rts
 
+.macro spin
+        lda angle
+        .if FLIPS
+        bit flip
+        bpl :+
+        eor #$FF
+        clc
+        adc #1
+:       .endif
+.endmacro
 ; ---- which picture the player has now: A (of cubeAt); Y stays
 pose:   ldx #0
         stx REFP0
@@ -919,13 +960,13 @@ pose:   ldx #0
         lda saved
         cmp #$40
         bcs @face
-        lda angle                       ; icon 0: 8 angles, each quarter turn looks the same
+        spin                            ; icon 0: 8 angles, each quarter turn looks the same
         and #63
         lsr
         lsr
         lsr
         rts
-@face:  lda angle                       ; a face: 12 angles, the last five the other way round
+@face:  spin                            ; a face: 12 angles, the last five the other way round
         lsr
         lsr
         sta t1
@@ -1088,19 +1129,39 @@ object: lda (ot),y
         and t1
         beq objOut
         .endif
+        .if STACKS
+@row:   .endif
         sec
         lda tyRow,x                     ; its band
         sbc base
+        .if STACKS
+        bcc @up
+        .else
         bcc objOut
+        .endif
         cmp #9
         bcs objOut
         sta t5
+        .if STACKS
+        stx spx
+        tax
+        lda grplo,x
+        beq :+
+        ldx spx
+@up:    lda tyNext,x                    ; what stands on it
+        beq objOut
+        tax
+        bne @row
+:       sty t4
+        ldx spx
+        .else
         tax
         lda grplo,x                     ; that one is taken
         bne objOut
         sty t4
         lda (ot),y
         tax
+        .endif
         lda (op),y
         sec
         sbc t3
@@ -1161,40 +1222,50 @@ object: lda (ot),y
         sta vechi+W,x
         lda slotHm,y
         sta hmv+W,x
+        .if STACKS
+@more:  ldy spx                         ; what stands on it: the same place, a row higher
+        lda tyNext,y
+        beq @last
+        sta spx
+        inx
+        cpx #9
+        bcs @last
+        tay
+        lda grplo,x
+        bne @more
+        lda tyShape,y
+        sta grplo+W,x
+        lda spc
+        sta col1+W,x
+        cpx wrow
+        bne :+
+        sta col1+W+9
+:       ldy spk
+        lda slotLo,y
+        sta veclo+W,x
+        lda slotHi,y
+        sta vechi+W,x
+        lda slotHm,y
+        sta hmv+W,x
+        jmp @more
+@last:  .endif
         ldy t4
         rts
 
 ; ==================================================================== bank 2
         .segment "MUSIC"
-farMusic:                               ; from the menu in the other half: this half's song
-        sta $1FF6
+        .if HALF < 2
+farMusic:                               ; from the menu (bank 6): the song in bank 2; the same place in both
+        sta $1FE2
         jsr music
-        sta $1FFA
+        sta $1FE6
         rts
-farGo:  sta $1FF6
+farGo:  sta $1FE2
         jsr loopGo
-        sta $1FFA
+        sta $1FE6
         rts
-        .if HALF
-musicStart:                             ; (over: from the menu, for its picture)
-        lda over
-        beq musicGo
-        jmp menuDraw
-menuSwitch:                             ; from the other half's level: on in bank 5
-        sta z:msel
-        lda #>(menuBack2 - 1)
-        pha
-        lda #<(menuBack2 - 1)
-        pha
-        jmp doMusic + 6
-loopGo:
-        .else
-menuSwitch:                             ; from the menu to this level: `boot` in bank 1, by the end of the music's way back
-        lda #>(boot - 1)
-        pha
-        lda #<(boot - 1)
-        pha
-        jmp doMusic + 6
+        .endif
+        .if HALF = 0
 loopGo: jsr musicStart                  ; the menu's song
         ldx #3
 :       lda loops,x
@@ -1202,7 +1273,14 @@ loopGo: jsr musicStart                  ; the menu's song
         dex
         bpl :-
         rts
-musicStart:
+        .else
+loopGo:
+        .endif
+musicStart:                             ; (over: from the menu, for its picture)
+        .if HALF = 1
+        lda over
+        beq musicGo
+        jmp menuDraw
         .endif
 musicGo:
         ldx #2
@@ -1218,6 +1296,7 @@ musicGo:
         dex
         bpl @ch
         rts
+musicIn: bcs musicStart
 music:  ldx #2
 @write: lda ctl,x                       ; last frame's result: always at the same moment
         ldy half,x
@@ -1240,16 +1319,6 @@ half:   .byte 0, 0, 1
 ; ==================================================================== bank 3
         .segment "SPARE"
         .include "level.inc"            ; tables, each inside a page
-update: jsr move
-        lda dead
-        bne @out
-        lda pos                         ; 4 pixels further?
-        eor t5
-        and #4
-        beq @calm
-        jmp scroll
-@calm:  jmp tasks
-@out:   rts
 
 ; ---- blocks and spikes (src/player.c player_update)
 move:   ldy #0                          ; the two columns, as seen through 8 of the 16 rows
@@ -1692,7 +1761,15 @@ column: ldy #0                          ; column rcol: its blocks from the botto
         rts
 
 ; ---- between two steps to the left there is time for one of: another row, rows 9 and 10, new colours
-tasks:  lda fresh
+update: jsr move
+        lda dead
+        bne pitsOk
+        lda pos                         ; 4 pixels further?
+        eor t5
+        and #4
+        beq :+
+        jmp scroll
+:       lda fresh
         bpl :+
         jmp newRow
 :

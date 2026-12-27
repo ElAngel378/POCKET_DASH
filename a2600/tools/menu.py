@@ -12,8 +12,11 @@ FONT = {
 WIDE = {"S": "#######|##.....|#######|.....##|#######", "T": "#######|..###..|..###..|..###..|..###..",
         "E": "#######|##.....|#####..|##.....|#######", "R": "######.|##...##|######.|##..##.|##...##",
         "O": "#######|##...##|##...##|##...##|#######", "D": "######.|##...##|##...##|##...##|######.",
-        "Y": "##...##|##...##|.#####.|..###..|..###..", "U": "##...##|##...##|##...##|##...##|#######"}
-NARROW = {"M": "#...##|##.###|######|#.#.##|#...##", "A": "######|##..##|######|##..##|##..##",
+        "A": "#######|##...##|#######|##...##|##...##", "C": "#######|##.....|##.....|##.....|#######",
+        "K": "##...##|##..##.|#####..|##..##.|##...##", "Y": "##...##|##...##|.#####.|..###..|..###..", "U": "##...##|##...##|##...##|##...##|#######"}
+NARROW = {"B": "#####.|##..##|#####.|##..##|#####.", "C": "######|##....|##....|##....|######", "K": "##..##|##.##.|####..|##.##.|##..##",
+          "O": "######|##..##|##..##|##..##|######", " ": "..|..|..|..|..",
+          "M": "#...##|##.###|######|#.#.##|#...##", "A": "######|##..##|######|##..##|##..##",
           "D": "#####.|##..##|##..##|##..##|#####.", "N": "##..##|###.##|######|##.###|##..##",
           "E": "######|##....|#####.|##....|######", "S": "######|##....|######|....##|######"}
 JUMP = (0, 4, 7, 10, 12, 14, 15, 16, 16, 15, 14, 12, 10, 7, 4, 2)
@@ -49,7 +52,7 @@ def regs(line):
 
 
 def tables(levels, rows):
-    """everything counts down: the lowest line first; for each half"""
+    """everything counts down: the lowest line first; for each level's banks"""
     cubes = [icons.square(a) for a in (0, 30, 60)] + [icons.face(30 * i) for i in range(icons.STEPS)]
     logo = [regs(".".join(FONT[c].split()[r] for c in "ATARIDASH").center(40, ".")) for r in range(4, -1, -1)]
     pats = [regs(v + "." * 20)[:3] for _, v in PATTERNS]
@@ -59,14 +62,14 @@ def tables(levels, rows):
     arrow = [1, 1, 2, 3, 3, 4, 3, 3, 2, 1, 1]            # how far it reaches from dot 4
     names = []
     for lv in levels:
+        names.append([])
         one, two = (word(w) for w in lv["name"])
         for k in range(6):
-            names += [two[r][k] for r in range(4, -1, -1)] + [one[r][k] for r in range(4, -1, -1)]
+            names[-1] += [two[r][k] for r in range(4, -1, -1)] + [one[r][k] for r in range(4, -1, -1)]
     # in the first half: 128 bytes for the cartridge's RAM for each screen
     far = [[("mlogo", [v[k] for k in range(6) for v in logo]), ("mlogoC", (0xC6, 0xC8, 0xCA, 0xCC, 0xCE)), ("mtiles", TILES[:44]),
             ("mbutG1", CROSS), ("mbutC", [0xC6] * 6 + [0xCC] * 6), ("mbutG0", TRIANGLE),
-            ("mbutP2", [0x30 if v == 0x3C else 0 for v in CROSS])],
-           [("mnames", names), ("mhop", (1, 3, 5, 6, 7, 6, 5, 3))]]
+            ("mbutP2", [0x30 if v == 0x3C else 0 for v in CROSS])]]
     data, text = "mdata:\n", ""
     for screen in far:
         n = 0
@@ -76,10 +79,13 @@ def tables(levels, rows):
             n += len(v)
         assert n <= 128, n
         data += rows(f"fpad{len(data)}", [0] * (128 - n)) if n < 128 else ""
+    data = [data] + [""] * (len(levels) - 1)
+    data[2] = "        .align 256\n" + rows("namesAll", [v for n in names for v in n])
+    text += f"mnames = SCR\nLEVELS = {len(levels)}\n"
     text += "".join(f"X{k.upper()} = {v}\n" for k, v in X.items())
     text += f"MPATS = {len(PATTERNS)}\nMTOP = {len(select) - 1}\n"
     text += rows("mthird", [i // 3 for i in range(18)]) + "        .assert >mthird = >(mthird + 14), error, \"menu: cubes, page\"\n"
-    text += rows("mnameAt", (f"<mnames + {60 * i + 5}" for i in range(2))) + rows("mangle", (f"<(mcubes + {12 * i})" for i in range(len(cubes))))
+    text += rows("mangle", (f"<(mcubes + {12 * i})" for i in range(len(cubes))))
     text += rows("mskies", [lv["sky"] for lv in levels])
     text += rows("mpatCol", [c for c, _ in PATTERNS])
     text += "".join(rows(f"mpatP{k}", [p[k] for p in pats]) for k in range(3))
@@ -92,7 +98,8 @@ def tables(levels, rows):
     # (last: they need the last page)
     text += "        .align 256\n" + rows("mcubes", [v for c in cubes for v in c[::-1]]) + rows("mship", icons.bits(icons.SHIP)[::-1]) + rows("mtint", [v for t in icons.TINTS for v in t[::-1]])
     text += "        .assert >mcubes = >(mtint + 47), error, \"menu: cubes, page\"\n"
-    return data, text
+    data[1] = text + rows("mhop", (1, 3, 5, 6, 7, 6, 5, 3))
+    return data
 
 
 SELECT = 18                                              # double lines above the corners
