@@ -146,8 +146,9 @@ bb      = gp            ; (6: the drawing's, free while the game goes on)
 drift:  .res 1          ; until the song waits a frame (a level's only; the menu has these five: mpat)
 paus:   .res 1          ; 20: a pause
 down:   .res 1          ; the stick a frame before: 0 down, 20 not
-        .res 2                  ; free in a level
-saved:  .res 2          ; bits 0 - 5 the coins brought home, 3 a level; 6, 7 the icon; then the next levels' coins
+        .res 1                  ; free in a level
+icon:   .res 1          ; bits 6, 7
+saved:  .res 2          ; bits 0 - 5 the coins brought home, 3 a level; 6, 7: the level has been beaten; then the next two levels
 ground = bb + 5
 many = spm
 kp = t0                 ; the picture: the player's colours
@@ -298,7 +299,7 @@ boot:   lda #19                         ; from the menu, after VSYNC: this takes
         txa
 @clear: sta 0,x                         ; (the TIA's too)
         inx
-        cpx #saved
+        cpx #icon
         bne @clear
         ldx #$FF
         txs
@@ -405,6 +406,7 @@ frame:  lda #2
         asl
         asl
         .endif
+        ora #$40 << (HALF & 1)
         ora saved + HALF / 2
         sta saved + HALF / 2
         jmp @menu
@@ -438,7 +440,7 @@ pages:  lda #>shapes
         sta gp+1
         lda #>(shapes+256)
         sta np+1
-        lda saved                       ; the icon
+        lda icon
         rol
         rol
         rol
@@ -1077,7 +1079,7 @@ pose:   ldx #0
         stx REFP0
         bit ship
         bmi @ship
-        lda saved
+        lda icon
         cmp #$40
         bcs @face
         spin                            ; icon 0: 8 angles, each quarter turn looks the same

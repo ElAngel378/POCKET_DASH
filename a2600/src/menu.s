@@ -1,5 +1,5 @@
 ; The title and the level select: in Stereo Madness's banks, the pictures in its music bank, all else (the frame, the stick) in
-; bank 5. What did not fit goes to the cartridge's RAM: 128 bytes for the title (`mdata`, bank 1), 60 for a level's name (`MNAMES`,
+; bank 5. What did not fit goes to the cartridge's RAM: 128 bytes for the title (`mdata`, bank 1), 107 for a level's name and what is around it (`MNAMES`,
 ; bank 9). The menu's song is in bank 2. A level's start (boot) clears
 ; everything else.
         .if HALF <> 1
@@ -33,8 +33,8 @@ mseam = mpat + 47
 mg0 = mpat + 48       ; the ground's playfield
 mg1 = mpat + 49
 mg2 = mpat + 50
-ml = mpat + 51
-        .assert ml < saved, error, "menu: memory"
+ml = mg0
+        .assert mg2 < icon, error, "menu: memory"
 mptr = mvars + 10       ; 6 columns of the name
 mcol = mvars + 22       ; the colours of the patterns
 mnew = mvars + 33       ; the song starts
@@ -136,8 +136,7 @@ mframe: lda #2
         sta mseam
 :       lda mscr                        ; who: on the title anyone, another one each time
         beq :+
-        lda saved
-        and #$C0
+        lda icon
         jmp @who
 :       lda frames
         and #127
@@ -202,6 +201,7 @@ mframe: lda #2
 @icon:  lda #1                          ; up, down: the icon select (bank 11)
         ldx #11
         jsr far
+        jsr mget                        ; (its pictures were in the same memory)
 @hold:  jmp mwait
 @select:
         lda mt
@@ -242,15 +242,16 @@ mget:   ldx #15                         ; to the cartridge's RAM: the title's pi
         ldx msel
         lda mnameLo,x
         sta mpat + 4
-        lda #>MNAMES
+        lda mnameHi,x
         sta mpat + 5
         lda #$E9                        ; bank 9
         sta mpat + 1
-        ldy #59
+        ldy #NAMES - 1
 :       jmp mpat
 MREST = 10
-mnameLo: .byte <MNAMES, <(MNAMES + 60), <(MNAMES + 120), <(MNAMES + 180)
-        .assert * - mnameLo = LEVELS, error, "menu: names"
+mnameLo: .byte <MNAMES, <(MNAMES + NAMES), <(MNAMES + 2 * NAMES), <(MNAMES + 3 * NAMES)
+mnameHi: .byte >MNAMES, >(MNAMES + NAMES), >(MNAMES + 2 * NAMES), >(MNAMES + 3 * NAMES)
+        .assert * - mnameHi = LEVELS, error, "menu: names"
 mstart: .byte 10, 46, 158, 222          ; when it jumps
 mfetch: .byte $8D, $E1, $1F             ; runs in the RAM: sta $1FE1 (bank 1)
         .byte $B9, <MDATA, >MDATA       ; lda MDATA,y
@@ -577,8 +578,28 @@ select: ldx msel
         lda #1
         sta VDELP0
         sta VDELP1
-        ldx #19
+        ldx #MCROWN
         jsr lines
+        lda msel                        ; a crown on the box: the level has been beaten
+        lsr
+        tax
+        lda saved,x
+        bcs :+
+        asl
+:       tax                             ; (its sign)
+        bmi :+
+        lda mhue                        ; none
+        ora #2
+        .byte $2C                       ; (bit: skips two bytes)
+:       lda #$1E
+        sta COLUPF
+        ldy #3
+@crown: lda mcrown,y
+        sta PF2
+        ldx #4
+        jsr lines
+        dey
+        bpl @crown
         jsr medge
         ldx #8
         jsr lines

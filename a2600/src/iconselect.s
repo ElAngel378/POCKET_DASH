@@ -49,9 +49,9 @@ ilogic: lda #0
         bne @same
 @turn:  tya
         clc
-        adc saved
-        sta saved
-@same:  lda saved                       ; the icon
+        adc icon
+        sta icon
+@same:  lda icon
         rol
         rol
         rol

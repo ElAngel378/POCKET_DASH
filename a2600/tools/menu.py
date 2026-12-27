@@ -82,7 +82,6 @@ def tables(levels, rows):
         assert n <= 128, n
         data += rows(f"fpad{len(data)}", [0] * (128 - n)) if n < 128 else ""
     data = [data] + [""] * (len(levels) - 1)
-    data[2] = "        .align 256\n" + rows("namesAll", [v for n in names for v in n])
     text += f"mnames = SCR\nLEVELS = {len(levels)}\n"
     text += "".join(f"X{k.upper()} = {v}\n" for k, v in X.items())
     text += f"MPATS = {len(PATTERNS)}\nMTOP = {len(select) - 1}\n"
@@ -93,10 +92,18 @@ def tables(levels, rows):
     text += "".join(rows(f"mpatP{k}", [p[k] for p in pats]) for k in range(3))
     text += rows("mbit", [1 << i for i in range(8)]) + rows("mjump", JUMP + (0,))
     text += rows("mtintAt", (f"<(mtint + {12 * i})" for i in range(4)))
-    text += rows("marrow0", [0xE0 & 0xFF << 8 - min(w - 1, 3) if w > 1 else 0 for w in arrow])
-    text += rows("mring", up(RING)) + rows("mfull", up(FULL))
+    # (with each level's name, there was room in that bank: what the level select shows)
+    more = [("marrow0", [0xE0 & 0xFF << 8 - min(w - 1, 3) if w > 1 else 0 for w in arrow]), ("mring", up(RING)), ("mfull", up(FULL)),
+            ("mcoinN", (0, 0, 0, 1, 0, 2, 1, 3)), ("mcrown", (0xF0, 0xF0, 0xB0, 0x90))]
+    n = len(names[0])
+    for name, v in more:
+        text += f"{name} = SCR + {n}\n"
+        n += len(v)
+    text += f"NAMES = {n}\nMCROWN = 3\n"
+    assert n <= 128
+    data[2] = "        .align 256\n" + rows("namesAll", [v for k in names for v in k + [w for _, m in more for w in m]])
     x = X["coin"]
-    text += rows("mcoinN", (0, 0, 0, 1, 0, 2, 1, 3)) + rows("mcoinX", (x, x, x + 16, x, x + 32, x, x + 16, x))
+    text += rows("mcoinX", (x, x, x + 16, x, x + 32, x, x + 16, x))
     # (last: they need the last page)
     text += "        .align 256\n" + rows("mcubes", [v for c in cubes for v in c[::-1]]) + rows("mship", icons.bits(icons.SHIP)[::-1]) + rows("mtint", [v for t in icons.TINTS for v in t[::-1]])
     text += "        .assert >mcubes = >(mtint + 47), error, \"menu: cubes, page\"\n"
