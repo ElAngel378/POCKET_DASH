@@ -352,8 +352,7 @@ COIN = [(g, 0) for g in (0, 0, 0x3C, 0x7E, 0xE7, 0xDF, 0xDF, 0xE7, 0x7E, 0x3C, 0
 PORTALS = {"cube": 0xCA, "ship": 0x5A, "up": 0x1C, "down": 0x9A}
 DOUBLE = lambda k: k in ("left", "right", "pad", "orb") or k[:4] in ("coin", "cube", "ship") or k[:2] == "up" and k != "up" or k[:4] == "down" and k != "down"
 GREEN, CYAN = icons.GREEN, icons.CYAN
-SHIP = ["........", "........", "...###..", "...#.#..", "...###..", "#..###..", "##......", "###.####", "########", ".#######", "..#####.",
-        "...##..."]
+SHIP = icons.SHIP
 
 
 def portal(h):

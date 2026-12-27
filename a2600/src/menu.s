@@ -26,6 +26,7 @@ mcp = mvars + 6
 mtp = mvars + 8
 mend = mpat + 44
 mhue = mpat + 45
+mj = mtp                ; from bank 5: how far the jump is
 mstep = mpat + 46     ; which hue of the title, and where its ground is
 mseam = mpat + 47
 mg0 = mpat + 48       ; the ground's playfield
@@ -38,6 +39,8 @@ mnew = mvars + 33       ; the song starts
 mmask = mvars + 34      ; which dots of the cube show,
 mflip = mvars + 35      ; whether it is mirrored, where it is
 mcx = mvars + 36
+micn = mvars + 37       ; who is on the screen: bits 6, 7 the icon, 0: its ship
+mrnd = mvars + 38
 
 
 ; ================================================================ bank 5
@@ -45,6 +48,9 @@ mcx = mvars + 36
 menuCold:
         sei
         cld
+        lda INTIM                       ; whatever is there: by chance
+        eor mstep
+        tay
         ldx #0
         txa
 @clear: dex
@@ -54,6 +60,8 @@ menuCold:
         ldx #$FF
         txs
         inc msel
+        sty mrnd
+        sty micn
         jmp msong
 menuBack:                               ; from level A
         sta msel
@@ -94,7 +102,55 @@ mframe: lda #2
         inc frames
         bne :+
         inc mstep
-:       lda #1                          ; the picture, by the way of the song's start; the next wait has begun after it
+:       lda mstep                       ; the title's sky changes slowly
+        and #7
+        tax
+        lda mhues,x
+        sta mhue
+        lda frames                      ; its ground goes by: a seam every 20 dots
+        lsr
+        bcs :+
+        dec mseam
+        bpl :+
+        lda #19
+        sta mseam
+:       lda mscr                        ; who: on the title anyone, another one each time
+        beq :+
+        lda saved
+        and #$C0
+        jmp @who
+:       lda frames
+        and #127
+        cmp #90
+        bne @same
+        lda mrnd                        ; (all 256 numbers, then again)
+        asl
+        asl
+        clc
+        adc mrnd
+        clc
+        adc #113
+        sta mrnd
+        and #63
+        cmp #13                         ; one in five: a ship
+        lda mrnd
+        and #$C0
+        bcs @who
+        ora #1
+@who:   sta micn
+@same:  ldx #3                          ; the last jump that has begun: how long ago
+:       sec
+        lda frames
+        sbc mstart,x
+        bcs :+
+        dex
+        bpl :-
+:       cmp #32
+        bcc :+
+        lda #32
+:       sta mj
+        stx mup
+        lda #1                          ; the picture, by the way of the song's start; the next wait has begun after it
         sta over
         jsr doStart
 
@@ -117,14 +173,12 @@ mframe: lda #2
         ldy mheld
         sta mheld
         tya
-        bne mwait                       ; still held
+        bne @hold                       ; still held
         lda mscr
         bne @select
-        lda mt                          ; the title: on with the button, any way: another icon
+        lda mt                          ; the title: on with the button
         bne @other
-        txa
-        and #$F0
-        beq mwait
+        beq @hold
 @icon:  ldy #$40
         txa
         and #$50
@@ -189,6 +243,8 @@ mPictures:                              ; a black frame with the time to get thi
         sta TIM64T
         rts
 MREST = 10
+mhues:  .byte $80, $70, $60, $50, $60, $70, $80, $90
+mstart: .byte 10, 46, 158, 222          ; when it jumps
 mfetch: .byte $8D, $F5, $1F             ; runs in the RAM: sta $1FF5 (the first half's bank 1)
         .byte $B9, <MDATA, >MDATA       ; lda MDATA,y
         .byte $99, <SCW, >SCW           ; sta SCW,y
@@ -214,7 +270,6 @@ menuDraw:
         bpl :-
         lda #>mcubes
         sta mcp+1
-        sta mtp+1
         lda mscr
         beq title
         jmp select
@@ -225,11 +280,7 @@ title:  ldx #43
         sta mpat,x
         dex
         bpl :-
-        lda mstep                       ; the sky's colour changes slowly
-        and #7
-        tax
-        lda mhues,x
-        sta mhue
+        lda mhue
         ora #2
         ldx #3
 :       sta mcol,x
@@ -238,15 +289,7 @@ title:  ldx #43
         lda mhue
         ora #4
         sta COLUBK
-        ; the ground goes by: a seam every 20 dots
-        lda frames
-        lsr
-        bcs @seam
-        dec mseam
-        bpl @seam
-        lda #19
-        sta mseam
-@seam:  lda #0
+        lda #0                          ; the ground's seams
         sta mg0
         sta mg1
         sta mg2
@@ -302,25 +345,16 @@ title:  ldx #43
         lda #164
 @there: sta mcx
         sty mmask
-        ; its jumps, half a turn each: the last one that has begun
-        ldx #3
-:       sec
-        lda frames
-        sbc mstart,x
-        bcs :+
-        dex
-        bpl :-
-:       cmp #32
-        bcc :+
-        lda #32
-:       sta mt
+        ; its jumps, half a turn each
+        ldx mup
+        lda mj
         lsr
         tay
         lda mjump,y
         sta mup
-        lda mt
+        lda mj
         asl
-        adc mt
+        adc mj
         lsr
         lsr
         lsr
@@ -347,7 +381,16 @@ title:  ldx #43
         lda #0
 :       sty mflip
         jsr micon
-        lda #5                          ; the button: player 0 its triangle, twice as wide, player 1 the cross, four times
+        lda micn
+        lsr
+        bcc :+
+        inc mup
+        inc mup
+        lda #<mship
+        sta mcp
+        lda #0
+        sta mflip
+:       lda #5                          ; the button: player 0 its triangle, twice as wide, player 1 the cross, four times
         sta NUSIZ0
         lda #7
         sta NUSIZ1
@@ -608,7 +651,7 @@ mdone:  lda #2
         rts
 
 ; ---------------------------------------------------------------- parts
-micon:  ldx saved                       ; the icon's picture A: a face has 7, the square 3, over and over
+micon:  ldx micn                       ; the icon's picture A: a face has 7, the square 3, over and over
         cpx #$40
         bcs @face
 :       cmp #3
@@ -619,7 +662,7 @@ micon:  ldx saved                       ; the icon's picture A: a face has 7, th
 @put:   tax
         lda mangle,x
         sta mcp
-        lda saved
+        lda micn
         rol
         rol
         rol
@@ -627,6 +670,8 @@ micon:  ldx saved                       ; the icon's picture A: a face has 7, th
         tax
         lda mtintAt,x
         sta mtp
+        lda #>mcubes
+        sta mtp+1
         rts
 
 vbEnd:  lda INTIM

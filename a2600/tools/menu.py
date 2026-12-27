@@ -80,17 +80,17 @@ def tables(levels, rows):
     text += f"MPATS = {len(PATTERNS)}\nMTOP = {len(select) - 1}\n"
     text += rows("mthird", [i // 3 for i in range(18)]) + "        .assert >mthird = >(mthird + 14), error, \"menu: cubes, page\"\n"
     text += rows("mnameAt", (f"<mnames + {60 * i + 5}" for i in range(2))) + rows("mangle", (f"<(mcubes + {12 * i})" for i in range(len(cubes))))
-    text += rows("mskies", [lv["sky"] for lv in levels]) + rows("mhues", (0x80, 0x70, 0x60, 0x50, 0x60, 0x70, 0x80, 0x90))
+    text += rows("mskies", [lv["sky"] for lv in levels])
     text += rows("mpatCol", [c for c, _ in PATTERNS])
     text += "".join(rows(f"mpatP{k}", [p[k] for p in pats]) for k in range(3))
-    text += rows("mbit", [1 << i for i in range(8)]) + rows("mjump", JUMP + (0,)) + rows("mstart", (10, 46, 158, 222))
+    text += rows("mbit", [1 << i for i in range(8)]) + rows("mjump", JUMP + (0,))
     text += rows("mtintAt", (f"<(mtint + {12 * i})" for i in range(4)))
     text += rows("marrow0", [0xE0 & 0xFF << 8 - min(w - 1, 3) if w > 1 else 0 for w in arrow])
     text += rows("mring", up(RING)) + rows("mfull", up(FULL))
     x = X["coin"]
     text += rows("mcoinN", (0, 0, 0, 1, 0, 2, 1, 3)) + rows("mcoinX", (x, x, x + 16, x, x + 32, x, x + 16, x))
-    # (last: they need one page)
-    text += rows("mcubes", [v for c in cubes for v in c[::-1]]) + rows("mtint", [v for t in icons.TINTS for v in t[::-1]])
+    # (last: they need the last page)
+    text += "        .align 256\n" + rows("mcubes", [v for c in cubes for v in c[::-1]]) + rows("mship", icons.bits(icons.SHIP)[::-1]) + rows("mtint", [v for t in icons.TINTS for v in t[::-1]])
     text += "        .assert >mcubes = >(mtint + 47), error, \"menu: cubes, page\"\n"
     return data, text
 

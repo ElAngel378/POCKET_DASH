@@ -15,7 +15,13 @@ TINTS = [[GREEN] * 3 + [CYAN] * 6 + [GREEN] * 3,
 FLAT = [GREEN] * 4 + [CYAN] * 6 + [GREEN] * 2            # icon 0 on the ground
 # the upper nine lines of icon 2's and 3's ship; the others have icon 0's cyan and green
 SHIPS = {2: [0xDE] * 5 + [0xCE, 0xCC, 0xCA, 0xC8], 3: [0xAE] * 5 + [0x1E, 0x1E, 0x1C, 0x1A]}
+SHIP = ["........", "........", "...###..", "...#.#..", "...###..", "#..###..", "##......", "###.####", "########", ".#######", "..#####.",
+        "...##..."]
 STEPS = 7                                                # the face: 0, 30 .. 180 degrees; the other half is mirrored
+
+
+def bits(art):
+    return [int(v.replace("#", "1").replace(".", "0"), 2) for v in art]
 
 
 def flat(art):
