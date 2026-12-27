@@ -30,7 +30,7 @@ from build_musictest import A, CC65, REPO, run
 LEVELS = [
     {"key": "dryout", "song": "DryOut", "beat": (145, 24.75), "name": ("DRY", "OUT"), "tall": 0, "stacks": 1, "sky": 0x40,
      "deco": {"10044": "ball", "10045": "ball", "10046": "chain"}},
-    {"key": "stereomadness", "song": "StereoMadness", "time": (38, 41), "beat": (160, 22.5), "name": ("STEREO", "MADNESS"), "tall": 1, "sky": 0x80,
+    {"key": "stereomadness", "song": "StereoMadness", "slab": 0, "time": (38, 41), "beat": (160, 22.5), "name": ("STEREO", "MADNESS"), "tall": 1, "sky": 0x80,
      "deco": {"6145": "ball", "6146": "ball", "6148": "ball", "6147": "hang", "6163": "hang"}},
     {"key": "backontrack", "song": "BackOnTrack", "beat": (142, 25.25), "name": ("BACK ON", "TRACK"), "tall": 1, "low": 1, "stacks": 1, "crowd": 5, "sky": 0x50,
      "deco": {"10044": "ball", "10045": "ball", "10046": "chain"}},
