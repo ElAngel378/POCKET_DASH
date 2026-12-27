@@ -84,8 +84,24 @@ def play(rom, lab, held, level, icon=0):
     print(f"the ROM, icon {icon}: {n} frames, {'arrives' if g('over') else 'CRASHES'}, lines per frame {lines}, least time left {left}")
     song = [(a[0], b[0], a[1], b[1], a[2], b[2]) for a, b in zip(*tia_song.frames(build_game.A / "music" / f"{build_game.L['song']}.fur"))]
     heard = lambda t: tuple(v if i > 3 or t[4 + i % 2] else 0 for i, v in enumerate(t))
-    wrong = min(sum(heard(s) != heard(w) for s, w in zip(sound[o:n], song)) for o in range(6))
-    print(f"music: {wrong} of {n} frames differ from the song")
+
+    def differ(o):
+        """now and then it waits a frame (build_game.hold)"""
+        wrong = waits = 0
+        for i, s in enumerate(sound[o:n]):
+            j = i - waits
+            if j >= len(song):
+                break
+            if heard(s) != heard(song[j]):
+                if j and heard(s) == heard(song[j - 1]):
+                    waits += 1
+                else:
+                    wrong += 1
+        return wrong, waits
+    wrong, waits = min(differ(o) for o in range(6))
+    every = 2 * build_game.hold()
+    print(f"music: {wrong} of {n} frames differ from the song, {waits} waits (every {every} frames)")
+    wrong = wrong or abs(waits - (n / every if every else 0)) > 1.5
     return bool(g("over")) and lines == {262} and not wrong
 
 

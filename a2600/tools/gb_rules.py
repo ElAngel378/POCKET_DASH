@@ -133,7 +133,7 @@ def things():
     key = build_game.L["key"]
     names = {0: "cube", 1: "ship", 8: "down", 9: "up", 10: "pad", 11: "orb", 13: "blue", 16: "flat", 17: "flat", 7: "coin", 26: "coin", 27: "coin"}
     text = (build_game.REPO / "src" / "sprites" / f"{key}_sprites.c").read_text().split(f"{key}_sp[] = {{")[1].split("};")[0]
-    return [(int(x), int(y), names[int(o)]) for x, y, o in re.findall(r"\{(\d+), (\d+), (\d+)\}", text) if int(o) in names]
+    return [(int(x) + 16 * build_game.LEAD, int(y), names[int(o)]) for x, y, o in re.findall(r"\{(\d+), (\d+), (\d+)\}", text) if int(o) in names]
 
 
 def main():
@@ -155,7 +155,7 @@ def main():
         y += (base - 37 * 16) * 256
         if v > 32767:
             v -= 65536
-        p.x = x
+        p.x = x + 16 * build_game.LEAD
         b = rows[i - 1][0]                                # (the button: as it was a frame before)
         fire = i > 0 and (b % 150 < 40 or b % 370 < 9)
         p.things_first(fire)

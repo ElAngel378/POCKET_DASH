@@ -143,7 +143,10 @@ spk:    .res 1
 spm:    .res 1
 spc:    .res 1
 bb      = gp            ; (6: the drawing's, free while the game goes on)
-        .res 5                  ; free in a level (the menu's: mpat)
+drift:  .res 1          ; until the song waits a frame (a level's only; the menu has these five: mpat)
+paus:   .res 1          ; 20: a pause
+down:   .res 1          ; the stick a frame before: 0 down, 20 not
+        .res 2                  ; free in a level
 saved:  .res 2          ; bits 0 - 5 the coins brought home, 3 a level; 6, 7 the icon; then the next levels' coins
 ground = bb + 5
 many = spm
@@ -338,6 +341,8 @@ frame:  lda #2
         bne @crash
         lda over
         bne @won
+        lda paus                        ; (20: no volume)
+        bne @quiet
         jsr doMusic
         jmp @on
 @crash: lsr
@@ -346,6 +351,8 @@ frame:  lda #2
         eor #15
         sta AUDF0
         lda #8
+        bne @one
+@quiet: sta AUDV0
         bne @one
 @won:   .if MOVED
         jsr doMusic
@@ -374,6 +381,18 @@ frame:  lda #2
         lda dead
         ora over
         bne @still
+        lda SWCHA                       ; the stick down: a pause; again: on
+        and #$20
+        cmp down
+        sta down
+        beq :+
+        tax
+        bne :+
+        lda paus
+        eor #$20
+        sta paus
+:       lda paus
+        bne @over
         jsr goOn
         jmp @over
 @still: lda over
@@ -939,11 +958,20 @@ colours: ldx stage
         clc
         adc base
         tay
-        .repeat 9, I
+        ldx #0
+@sky:   .repeat 3, I
         lda shades+I,y
         ora t0
-        sta bk+W+I
+        sta bk+W+I,x
         .endrepeat
+        iny
+        iny
+        iny
+        inx
+        inx
+        inx
+        cpx #9
+        bne @sky
         rts
 
         .if !MOVED
@@ -1100,16 +1128,9 @@ build:  lda #NOTHING
         .endrepeat
         ; the player: 3/4 double line per pixel
         lda #CUBENONE
-        .if STACKS                      ; (faster)
         .repeat 9, I
         sta cublo+I
         .endrepeat
-        .else
-        ldx #8
-@none:  sta cublo,x
-        dex
-        bpl @none
-        .endif
         lda dead
         beq @show
         cmp #41
@@ -1413,6 +1434,10 @@ musicStart:                             ; (over: from the menu, for its picture)
         jsr place
         .endif
 musicGo:
+        .if HOLD
+        lda #HOLD
+        sta drift
+        .endif
         ldx #2
 @ch:    lda starts,x
         sta ptr,x
@@ -1427,6 +1452,16 @@ musicGo:
         bpl @ch
         rts
 musicIn: bcs musicStart
+        .if HOLD                        ; the song is this little bit faster than the level: now and then it waits a frame
+        lda frames
+        lsr
+        bcs :+
+        dec drift
+        bne :+
+        lda #HOLD
+        sta drift
+        rts
+:       .endif
         .if MOVED
         lda over
         bne finish
@@ -1456,6 +1491,9 @@ half:   .byte 0, 0, 1
 ; ==================================================================== bank 3
         .segment "SPARE"
         .include "level.inc"            ; tables, each inside a page
+        .if HALF <> 1
+        .include "mirror.inc"
+        .endif
 
 ; ---- blocks and spikes (src/player.c player_update)
 move:   ldy #0                          ; the two columns, as seen through 8 of the 16 rows
@@ -2196,6 +2234,9 @@ high:   lsr
         tax
         lda mirrorHi,x
         rts
+        .if HALF = 1                    ; (here: so that no branch over a page's end reads a bank switch, see `stray` in sim2600.py)
+        .include "mirror.inc"
+        .endif
         .if HALF = 2
         .include "iconselect.s"
         .endif
